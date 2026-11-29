@@ -33057,7 +33057,7 @@ G.RU = {
         '...TT.yyy....',
         '..TT..f.f....',
       ]] },
-    petryk: { name: 'Петрик', cardSc: 1.4, menuSc: 0.7, menuStill: true, desc: 'Той самий Петрик з мему. Капусточку ігнорує, а ТЦК б\'є задніми лапами.', pal: { g: '#9a8a78', h: '#bcae9c', d: '#6e604f', c: '#ece3d3', p: '#eaa9b2', P: '#cf8494', k: '#1a1418', w: '#ffffff', n: '#d9808f', t: '#f6f2ea' },
+    petryk: { name: 'Петрик', cardSc: 1.4, gameSc: 0.65, menuSc: 0.7, menuStill: true, desc: 'Той самий Петрик з мему. Капусточку ігнорує, а ТЦК б\'є задніми лапами.', pal: { g: '#9a8a78', h: '#bcae9c', d: '#6e604f', c: '#ece3d3', p: '#eaa9b2', P: '#cf8494', k: '#1a1418', w: '#ffffff', n: '#d9808f', t: '#f6f2ea' },
       fr: [[
         '.............hd.hd....',
         '............hgdhgd....',
@@ -33131,6 +33131,7 @@ G.RU = {
   function drawPet(ctx, id, x, y, sc, fr, left) {
     const im = petImg(id, fr || 0, left); if (!im) return;
     sc = sc || 1;
+    if (sc <= 1 && PETS[id] && PETS[id].gameSc) sc *= PETS[id].gameSc; // у грі великий Петрик — до розміру інших улюбленців
     ctx.drawImage(im, Math.round(x - im.width * sc / 2), Math.round(y - im.height * sc), im.width * sc, im.height * sc);
   }
 
