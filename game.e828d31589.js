@@ -32890,13 +32890,15 @@ G.RU = {
   // улюбленець (профіль, дивиться праворуч): дивиться в бік повороту героя; розворот — з «пружинкою», контурне світло
   function drawPetCrisp(ctx, id, cx, feetY, k, ang, lift, fr) {
     const TAU = Math.PI * 2, a = ((ang % TAU) + TAU) % TAU, left = a > Math.PI * 0.5 && a < Math.PI * 1.5;
+    const pm = G.pass && G.pass.PET_MENU ? G.pass.PET_MENU(id) : { sc: 1, still: false }; // великий Петрик — менший і без «бігу» в меню
+    if (pm.still) fr = 0;
     const img = G.pass && G.pass.petImg ? G.pass.petImg(id, fr || 0, left) : null;
     if (!img) return false;
     const ks = 'pet|' + Math.round(cx) + '|' + Math.round(feetY), ts = turns[ks] || (turns[ks] = { sec: left, t: -1e9 });
     const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     if (ts.sec !== left) { ts.sec = left; ts.t = now; }
     const el = (now - ts.t) / 160, sq = el < 1 ? Math.sin(el * Math.PI) * 0.1 : 0;
-    k = Math.max(1, Math.floor(k)); const w = img.width * k, h = img.height * k, x0 = -Math.round(w / 2), y0 = -h;
+    k = Math.max(1, Math.floor(k)) * pm.sc; const w = Math.round(img.width * k), h = Math.round(img.height * k), x0 = -Math.round(w / 2), y0 = -h;
     ctx.save(); ctx.imageSmoothingEnabled = false;
     ctx.translate(Math.round(cx), Math.round(feetY - (lift || 0)));
     if (sq) ctx.scale(1 + sq, 1 - sq);
@@ -33054,7 +33056,7 @@ G.RU = {
         '...TT.yyy....',
         '..TT..f.f....',
       ]] },
-    petryk: { name: 'Петрик', cardSc: 1.4, desc: 'Той самий Петрик з мему. Капусточку ігнорує, а ТЦК б\'є задніми лапами.', pal: { g: '#9a8a78', h: '#bcae9c', d: '#6e604f', c: '#ece3d3', p: '#eaa9b2', P: '#cf8494', k: '#1a1418', w: '#ffffff', n: '#d9808f', t: '#f6f2ea' },
+    petryk: { name: 'Петрик', cardSc: 1.4, menuSc: 0.7, menuStill: true, desc: 'Той самий Петрик з мему. Капусточку ігнорує, а ТЦК б\'є задніми лапами.', pal: { g: '#9a8a78', h: '#bcae9c', d: '#6e604f', c: '#ece3d3', p: '#eaa9b2', P: '#cf8494', k: '#1a1418', w: '#ffffff', n: '#d9808f', t: '#f6f2ea' },
       fr: [[
         '.............hd.hd....',
         '............hgdhgd....',
@@ -33466,7 +33468,7 @@ G.RU = {
     legendFx, legendDraw, isLegend: (id) => !!LEGEND[id],
     SEASON, MAXL, LV_XP, PETS, REW,
     get level() { return level(); }, get xp() { return st.xp; }, get cur() { return lvCur(); },
-    get canClaim() { return canClaim(); }, get pet() { return st.pet; }, get pets() { return st.pets.slice(); }, PET_SC: (id) => (PETS[id] && PETS[id].cardSc) || 2, PET_LVL: { patron: 1, cat: 10, pigeon: 20, petryk: 30 }, PET_FREE: { petryk: 1 },
+    get canClaim() { return canClaim(); }, get pet() { return st.pet; }, get pets() { return st.pets.slice(); }, PET_SC: (id) => (PETS[id] && PETS[id].cardSc) || 2, PET_MENU: (id) => ({ sc: (PETS[id] && PETS[id].menuSc) || 1, still: !!(PETS[id] && PETS[id].menuStill) }), PET_LVL: { patron: 1, cat: 10, pigeon: 20, petryk: 30 }, PET_FREE: { petryk: 1 },
     got: (L, tr) => gotList(tr).indexOf(L) >= 0, get premium() { return !!st.prem; }, PREM_PRICE, FREE, PREM,
     setPet(id) { st.pet = id && st.pets.indexOf(id) >= 0 ? id : null; save(); },
     claim, claimAll, weekly, addXp, drawPet, petRaw, petImg, daysLeft, weekDaysLeft, rewName,
