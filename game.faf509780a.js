@@ -22772,9 +22772,11 @@ G.RU = {
       const opts = { type: this.type, dir: this.dir, frame: this.frame };
       if (this.stun > 0 && !this.ko) { opts.variant = 'stunned'; opts.frame = Math.floor(G.realTime * 8) % 4; }
       else if (this.grabAnim > 0) opts.frame = 4;
-      let img = G.sprites.get('tck', opts);
-      if (this.bossTint) img = tinted(img, this.bossTint);
-      const K = this.bossK || 1, IW = Math.round(img.width * K), IH = Math.round(img.height * K);
+      let img = this.bossSkin ? bossImg(this.bossSkin, this.dir === 'up', this.stun > 0 ? 0 : Math.floor(G.realTime * (Math.abs(this.vx || this._vx || 0) + Math.abs(this.vy || this._vy || 0) > 8 ? 7 : 1.5)) % 2) : G.sprites.get('tck', opts);
+      if (this.bossSkin && this.dir === 'left') img = flipC(img);
+      if (!this.bossSkin && this.bossTint) img = tinted(img, this.bossTint);
+      if (this.bossSkin) bossStep(this);
+      const K = this.bossSkin ? 1 : (this.bossK || 1), IW = Math.round(img.width * K), IH = Math.round(img.height * K);
       const top = this.y + this.h / 2 - IH;
       ctx.save();
       ctx.globalAlpha = this.alpha;
@@ -22811,6 +22813,75 @@ G.RU = {
   }
   G.Tck = Tck;
 
+
+  // ═══ Боси «Втечі»: власні великі моделі (Майор, Рекс, Спецназ ТЦК) — малюються піксель за пікселем, з контуром ═══
+  const bossCache = {};
+  function bossImg(kind, back, frame) {
+    const key = kind + (back ? 'B' : 'F') + (frame & 1);
+    if (bossCache[key]) return bossCache[key];
+    const D = { major: [30, 46], rex: [36, 48], spec: [26, 40] }[kind] || [30, 46], W = D[0], H = D[1];
+    const c = G.util.makeCanvas(W + 2, H + 2), x = c.getContext('2d');
+    const R = (cx, cy, w, h, col) => { x.fillStyle = col; x.fillRect(cx + 1, cy + 1, w, h); };
+    const E = (cx, cy, rx, ry, col) => { x.fillStyle = col; for (let yy = -ry; yy <= ry; yy++) { const hw = Math.round(rx * Math.sqrt(Math.max(0, 1 - (yy * yy) / (ry * ry)))); x.fillRect(cx - hw + 1, cy + yy + 1, hw * 2 + 1, 1); } };
+    const f = frame & 1, lA = f ? -2 : 1, lB = f ? 1 : -2, bob = f ? 1 : 0;
+    if (kind === 'major') {
+      const OL = '#5f6c3a', OD = '#4a5530', OH = '#76844a', SK = '#f0b48c', SD = '#d4906a', GO = '#ffd23a';
+      R(9, 36 + Math.min(0, lA), 5, 8 - Math.min(0, lA), OD); R(17, 36 + Math.min(0, lB), 5, 8 - Math.min(0, lB), OD); // ноги
+      R(8, 43 + Math.min(0, lA), 7, 3, '#16121a'); R(16, 43 + Math.min(0, lB), 7, 3, '#16121a');
+      E(15, 27 + bob, 12, 10, OL); E(18, 29 + bob, 8, 7, OD); E(12, 25 + bob, 6, 5, OH);     // пузо
+      R(4, 33 + bob, 23, 2, '#5a3a1c'); R(14, 33 + bob, 3, 2, GO);                             // ремінь
+      for (let i = 0; i < 4; i++) R(15, 20 + i * 3 + bob, 1, 1, GO);                           // ґудзики
+      R(1, 19 + bob, 5, 12, OL); R(25, 19 + bob, 5, 12, OD); R(1, 31 + bob, 5, 3, SK); R(25, 31 + bob, 5, 3, SK); // руки
+      R(3, 17 + bob, 7, 2, GO); R(21, 17 + bob, 7, 2, GO);                                     // погони
+      if (!back) { R(26, 24 + bob, 4, 5, '#c8c8d0'); R(28, 22 + bob, 2, 9, '#e8e8f0'); R(26, 26 + bob, 2, 1, '#d8443a'); } // мегафон
+      E(15, 11 + bob, 7, 7, SK); R(15, 12 + bob, 7, 6, SD);
+      if (!back) { R(11, 10 + bob, 2, 2, '#1a1418'); R(18, 10 + bob, 2, 2, '#1a1418'); R(11, 10 + bob, 1, 1, '#fff'); R(18, 10 + bob, 1, 1, '#fff');
+        R(10, 13 + bob, 11, 2, '#5a3424'); R(9, 12 + bob, 2, 2, '#e87070'); R(20, 12 + bob, 2, 2, '#e87070'); R(13, 16 + bob, 5, 1, '#a04848'); }
+      E(15, 4 + bob, 10, 3, OL); R(6, 5 + bob, 19, 3, OD); R(6, 6 + bob, 19, 1, '#d8443a');   // кашкет
+      if (!back) { R(7, 8 + bob, 17, 1, '#16121a'); R(14, 3 + bob, 3, 3, GO); }
+    } else if (kind === 'rex') {
+      const SK = '#d8a078', SD = '#b47e58', SH = '#efc098', TS = '#3e4a2a', TD = '#2e3820', CA = ['#5a5a3a', '#3e4030', '#6e6a46'];
+      for (let i = 0; i < 2; i++) { const lx = i ? 20 : 10, ly = i ? lB : lA; for (let yy = 36 + Math.min(0, ly); yy < 45; yy++) for (let xx = lx; xx < lx + 7; xx++) { x.fillStyle = CA[(xx * 7 + yy * 3) % 3]; x.fillRect(xx + 1, yy + 1, 1, 1); } R(lx - 1, 45, 9, 3, '#16121a'); }
+      for (let yy = 0; yy < 18; yy++) { const hw = Math.round(17 - yy * 0.45); R(18 - hw, 18 + yy + bob, hw * 2, 1, yy > 14 ? TD : TS); } // V-торс
+      R(11, 21 + bob, 6, 1, TD); R(19, 21 + bob, 6, 1, TD); R(17, 22 + bob, 2, 10, TD);       // м'язи
+      E(3, 27 + bob, 4, 9, SK); E(33, 27 + bob, 4, 9, SK); E(2, 24 + bob, 2, 4, SH); E(32, 24 + bob, 2, 4, SH); // біцепси
+      E(3, 37 + bob, 3, 3, SD); E(33, 37 + bob, 3, 3, SD);                                     // кулаки
+      R(13, 15 + bob, 10, 4, SD);                                                              // шия
+      R(12, 4 + bob, 12, 12, SK); R(12, 3 + bob, 12, 3, '#2a1e18'); R(20, 5 + bob, 4, 10, SD);
+      if (!back) { R(11, 8 + bob, 14, 3, '#121216'); R(13, 8 + bob, 3, 1, '#6a7a9a'); R(20, 8 + bob, 3, 1, '#6a7a9a'); R(15, 13 + bob, 6, 1, '#8a4a3a'); R(14, 19 + bob, 8, 1, GOLD); }
+    } else { // spec
+      const BK = '#1d1e24', BD = '#121318', VE = '#2c3038', PO = '#3a3f4a';
+      R(7, 29 + Math.min(0, lA), 5, 9 - Math.min(0, lA), BD); R(14, 29 + Math.min(0, lB), 5, 9 - Math.min(0, lB), BD);
+      R(6, 37 + Math.min(0, lA), 7, 3, '#0c0c10'); R(13, 37 + Math.min(0, lB), 7, 3, '#0c0c10');
+      R(5, 15 + bob, 16, 15, BK); R(6, 17 + bob, 14, 11, VE); R(7, 24 + bob, 3, 3, PO); R(11, 24 + bob, 3, 3, PO); R(16, 24 + bob, 3, 3, PO);
+      if (!back) { R(8, 19 + bob, 10, 3, '#e8e8ee'); R(9, 20 + bob, 8, 1, BK); } // нашивка
+      R(1, 16 + bob, 4, 11, BK); R(21, 16 + bob, 4, 11, BK); R(1, 19 + bob, 4, 2, '#c82a2a'); R(1, 27 + bob, 4, 3, '#2a2a30'); R(21, 27 + bob, 4, 3, '#2a2a30');
+      E(13, 9 + bob, 6, 6, BK);                                                                // балаклава
+      if (!back) { R(9, 8 + bob, 9, 3, '#e0a888'); R(10, 9 + bob, 2, 1, '#1a1418'); R(15, 9 + bob, 2, 1, '#1a1418'); R(9, 8 + bob, 9, 1, '#c8906c'); }
+      E(13, 4 + bob, 7, 3, '#2e3238'); R(6, 5 + bob, 15, 2, '#262a30'); R(10, 2 + bob, 3, 1, '#4a505a'); // шолом
+    }
+    // контур
+    const img = x.getImageData(0, 0, W + 2, H + 2), d = img.data, o = new Uint8ClampedArray(d);
+    const A = (xx, yy) => xx >= 0 && yy >= 0 && xx < W + 2 && yy < H + 2 && d[(yy * (W + 2) + xx) * 4 + 3] > 0;
+    for (let yy = 0; yy < H + 2; yy++) for (let xx = 0; xx < W + 2; xx++) { const i = (yy * (W + 2) + xx) * 4; if (d[i + 3]) continue; if (A(xx - 1, yy) || A(xx + 1, yy) || A(xx, yy - 1) || A(xx, yy + 1)) { o[i] = 20; o[i + 1] = 12; o[i + 2] = 24; o[i + 3] = 235; } }
+    img.data.set(o); x.putImageData(img, 0, 0);
+    bossCache[key] = c; return c;
+  }
+  const GOLD = '#ffd23a';
+  G.tck_bossImg = bossImg;
+  const flipCache = new WeakMap();
+  function flipC(img) { let f = flipCache.get(img); if (f) return f; f = G.util.makeCanvas(img.width, img.height); const g = f.getContext('2d'); g.translate(img.width, 0); g.scale(-1, 1); g.drawImage(img, 0, 0); flipCache.set(img, f); return f; }
+  // важкі кроки боса: земля трусится (сильніше, що ближче до гравця) і пил з-під чобіт
+  function bossStep(t) {
+    const mv = Math.abs(t.vx || t._vx || 0) + Math.abs(t.vy || t._vy || 0) > 8 && !t.ko && !(t.stun > 0);
+    const ph = Math.floor(G.realTime * 3.5);
+    if (!mv || ph === t._stepPh) { t._stepPh = ph; return; }
+    t._stepPh = ph;
+    const p = G.player, d = p ? Math.hypot(p.x - t.x, p.y - t.y) : 999;
+    const pow = t.bossSkin === 'rex' ? 4 : t.bossSkin === 'major' ? 3 : 1.5;
+    if (d < 220 && G.camera && G.camera.shake) G.camera.shake(pow * (1 - d / 260), 140);
+    if (G.juice && G.juice.dust) try { G.juice.dust(t.x, t.y + t.h / 2, 4); } catch (e) { /* */ }
+  }
   function hasSprites() { return !!(G.sprites && G.sprites.has); }
   // «чорна» форма (спецназ-бос): затемнена копія спрайта з червоним відблиском, кешується
   const tintCache = new WeakMap();
@@ -39346,8 +39417,8 @@ G.RU = {
     const rex = kind === 'rex', n = rex ? 3 : 4;
     G.bus.spawnDrop(110, 320, { crew: n, crewTypes: rex ? ['rude', 'rude', 'rude'] : ['sprinter', 'sly', 'sprinter', 'rude'], onCrew: (t) => {
       t.isMajor = true; t.isBoss = true; t.stamina = 999;
-      if (rex) { t.bossK = 2.3; t.maxHp = t.hp = bossHp(120); t.speed = Math.min(t.speed, 70); }
-      else { t.bossK = 1.5; t.bossTint = 'rgba(16,16,24,0.62)'; t.maxHp = t.hp = bossHp(70); t.speed = Math.max(t.speed, 98); }
+      if (rex) { t.bossSkin = 'rex'; t.w = 14; t.maxHp = t.hp = bossHp(240); t.speed = Math.min(t.speed, 72); }
+      else { t.bossSkin = 'spec'; t.maxHp = t.hp = bossHp(130); t.speed = Math.max(t.speed, 102); }
       S.bossList.push(t);
       if (S.bossList.length === 1 && G.ui && G.ui.bubble) G.ui.bubble(t, rex ? 'МИ — РЕКСИ! ДОКУМЕНТИ!' : 'СПЕЦНАЗ! ВСІМ СТОЯТИ!', 2200, { style: 'shout' });
     } });
@@ -39362,7 +39433,7 @@ G.RU = {
     if (G.tck.forceChase) G.tck.forceChase('major');
     G.bus.spawnDrop(110, 320, { crew: 3, crewTypes: ['rude', 'polite', 'tired'], onCrew: (mj, i) => {
       if (i !== 0) return;
-      mj.isMajor = true; mj.isBoss = true; mj.bossK = 2; mj.bossTint = 'rgba(255,196,40,0.26)'; mj.maxHp = mj.hp = bossHp(180); mj.speed = Math.min(mj.speed, 76); mj.stamina = 999;
+      mj.isMajor = true; mj.isBoss = true; mj.bossSkin = 'major'; mj.w = 14; mj.maxHp = mj.hp = bossHp(360); mj.speed = Math.min(mj.speed, 76); mj.stamina = 999;
       S.major = mj;
       if (G.ui && G.ui.bubble) G.ui.bubble(mj, MEGA[0], 2200, { style: 'shout' });
     } });
@@ -42795,7 +42866,7 @@ G.RU = {
     const k = [];
     if (G.tck) for (const t of G.tck.list) {
       if (!t.alive || !near(t.x, t.y)) continue;
-      k.push([t.id, t.type, r1(t.x), r1(t.y), dirI(t.dir), t.frame | 0, t.state, t.stun > 0 ? 1 : 0, t.ko ? 1 : 0, t.koSide || 1, t.hp, t.maxHp, Math.round((t.alpha == null ? 1 : t.alpha) * 100), Math.round((t.notice || 0) * 10), t.grabAnim > 0 ? 1 : 0, t.pant > 0 ? 1 : 0, Math.round(t.vx || 0), Math.round(t.vy || 0), t.bossK ? Math.round(t.bossK * 100) : 0, t.bossTint || 0]);
+      k.push([t.id, t.type, r1(t.x), r1(t.y), dirI(t.dir), t.frame | 0, t.state, t.stun > 0 ? 1 : 0, t.ko ? 1 : 0, t.koSide || 1, t.hp, t.maxHp, Math.round((t.alpha == null ? 1 : t.alpha) * 100), Math.round((t.notice || 0) * 10), t.grabAnim > 0 ? 1 : 0, t.pant > 0 ? 1 : 0, Math.round(t.vx || 0), Math.round(t.vy || 0), t.bossK ? Math.round(t.bossK * 100) : 0, t.bossTint || 0, t.bossSkin || 0]);
     }
     out.k = k;
     const b = [];
@@ -43118,7 +43189,7 @@ G.RU = {
         mirrors.set(id, t); G.addEntity(t); G.tck.list.push(t);
       }
       addS(t, sT, a[2], a[3]); t._tx = a[2]; t._ty = a[3]; t.type = a[1]; t.dir = DIRS[a[4]] || 'down'; t.frame = a[5]; t.state = a[6];
-      t.stun = a[7] ? 1 : 0; t.ko = !!a[8]; t.koSide = a[9]; t.hp = a[10]; t.maxHp = a[11]; t.alpha = a[12] / 100; t.notice = a[13] / 10; t.grabAnim = a[14] ? 0.2 : 0; t.pant = a[15] ? 1 : 0; t._vx = a[16] || 0; t._vy = a[17] || 0; t.bossK = a[18] ? a[18] / 100 : 0; t.bossTint = a[19] || null;
+      t.stun = a[7] ? 1 : 0; t.ko = !!a[8]; t.koSide = a[9]; t.hp = a[10]; t.maxHp = a[11]; t.alpha = a[12] / 100; t.notice = a[13] / 10; t.grabAnim = a[14] ? 0.2 : 0; t.pant = a[15] ? 1 : 0; t._vx = a[16] || 0; t._vy = a[17] || 0; t.bossK = a[18] ? a[18] / 100 : 0; t.bossTint = a[19] || null; t.bossSkin = a[20] || null;
     }
     for (const [id, t] of mirrors) if (!seen.has(id)) { t.alive = false; mirrors.delete(id); }
     G.tck.list = G.tck.list.filter((t) => t.alive);
