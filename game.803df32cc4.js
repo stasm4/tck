@@ -33335,20 +33335,27 @@ G.RU = {
       // ── супровід ──
       if (this.id === 'pigeon') { const ft = 11 + Math.sin(this.t * 3.2) * 2.5; this.fly += (ft - this.fly) * Math.min(1, dt * 4); }
       else if (this.fly > 0) this.fly = Math.max(0, this.fly - dt * 40);
-      const side = p.dir === 'left' ? 1 : p.dir === 'right' ? -1 : (this.x < p.x ? -1 : 1);
+      // бік, з якого біжить улюбленець, міняється не одразу: різкі розвороти й «змійка» його не смикають
+      const want = p.dir === 'left' ? 1 : p.dir === 'right' ? -1 : (this.side || (this.x < p.x ? -1 : 1));
+      if (!this.side) this.side = want;
+      if (want !== this.side) { this.sideT = (this.sideT || 0) + dt; if (this.sideT > 0.6) { this.side = want; this.sideT = 0; } } else this.sideT = 0;
+      const side = this.side;
+      this.flipT = Math.max(0, (this.flipT || 0) - dt);
+      const face = (v) => { if (v !== this.faceL && this.flipT <= 0) { this.faceL = v; this.flipT = 0.3; } };
+      const pdir = p.dir === 'left' ? true : p.dir === 'right' ? false : null;
       const tx = p.x + side * 16, ty = p.y + 5;
       const dx = tx - this.x, dy = ty - this.y, d = Math.hypot(dx, dy);
       if (d > 260 || p.inMetro || p.riding) { this.x = tx; this.y = ty; return; }
       const sp = d > 30 ? 190 : d > 6 ? 110 : 0;
       const bunny = this.id === 'petryk';
-      if (this.id === 'pigeon') { this.hop = 0; this.fr = Math.floor(this.t * (sp ? 12 : 8)) % 2; if (sp) { this.x += dx / d * Math.min(d, sp * dt); this.y += dy / d * Math.min(d, sp * dt); this.faceL = dx < 0; } else if (Math.abs(p.x - this.x) > 2) this.faceL = p.x < this.x; return; }
-      if (sp) { this.idle = 0; this.x += dx / d * Math.min(d, sp * dt); this.y += dy / d * Math.min(d, sp * dt); this.faceL = dx < 0; if (bunny) { const ph = (this.t * 4.5) % 1; this.hop = Math.sin(ph * Math.PI) * 6; this.fr = ph < 0.5 ? 1 : 0; } else { this.fr = Math.floor(this.t * 10) % 2; this.hop = Math.abs(Math.sin(this.t * 14)) * 2; } }
+      if (this.id === 'pigeon') { this.hop = 0; this.fr = Math.floor(this.t * (sp ? 12 : 8)) % 2; if (sp) { this.x += dx / d * Math.min(d, sp * dt); this.y += dy / d * Math.min(d, sp * dt); face(pdir != null ? pdir : dx < 0); } else if (Math.abs(p.x - this.x) > 6) face(p.x < this.x); return; }
+      if (sp) { this.idle = 0; this.x += dx / d * Math.min(d, sp * dt); this.y += dy / d * Math.min(d, sp * dt); face(Math.abs(dx) > 10 ? dx < 0 : (pdir != null ? pdir : this.faceL)); if (bunny) { const ph = (this.t * 4.5) % 1; this.hop = Math.sin(ph * Math.PI) * 6; this.fr = ph < 0.5 ? 1 : 0; } else { this.fr = Math.floor(this.t * 10) % 2; this.hop = Math.abs(Math.sin(this.t * 14)) * 2; } }
       else {
         this.fr = 0; this.hop = 0;
         this.idle = (this.idle || 0) + dt;
         if (bunny && this.idle > 7 && !this.snub) { this.snub = 2.2; this.idle = 0; if (G.ui && G.ui.bubble) G.ui.bubble(p, 'Петрику, капусточка!', 1600); }
         if (this.snub > 0) { this.snub -= dt; this.faceL = !(p.x < this.x); if (this.snub < 1.2 && !this.snubSaid) { this.snubSaid = true; if (G.ui && G.ui.bubble) G.ui.bubble(this, '…', 900); } if (this.snub <= 0) { this.snub = 0; this.snubSaid = false; } }
-        else if (Math.abs(p.x - this.x) > 2) this.faceL = p.x < this.x;
+        else if (Math.abs(p.x - this.x) > 6) face(p.x < this.x);
       }
     }
     draw(ctx) {
