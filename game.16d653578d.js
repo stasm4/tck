@@ -2721,7 +2721,14 @@ G.RU = {
 "Він мені на голову сів!": "Он мне на голову сел!",
 "Хто тут свистить?!": "Кто тут свистит?!",
 "• пес Патрон уже на 1-му рівні, кіт і папуга": "• пёс Патрон уже на 1-м уровне, кот и попугай",
-"Безкоштовний пас «Білий квиток», рівень": "Бесплатный пасс «Белый билет», уровень"
+"Безкоштовний пас «Білий квиток», рівень": "Бесплатный пасс «Белый билет», уровень",
+"Ящик кефіру": "Ящик кефира",
+"Щохвилі поруч 2 пляшки кефіру — жбурляй у ТЦК.": "Каждую волну рядом 2 бутылки кефира — швыряй в ТЦК.",
+"Термос кави": "Термос кофе",
+"На початку кожної хвилі 8 с прискорення.": "В начале каждой волны 8 с ускорения.",
+"Оберіг від бабусі": "Оберег от бабушки",
+"Кожна хвиля: повне здоровʼя і 5 с недоторканності.": "Каждая волна: полное здоровье и 5 с неуязвимости.",
+"ПРОЙДЕНО · перк — після наступної": "ПРОЙДЕНА · перк — после следующей"
 };
 
 
@@ -38460,6 +38467,9 @@ G.RU = {
     { id: 'belly', name: 'Пузаті призовники', rar: 'rare', max: 2, icon: 'tck', desc: 'Нові ТЦК бігають на 8% повільніше.' },
     { id: 'otgul', name: 'Відгул', rar: 'rare', max: 2, icon: 'clock', desc: 'Хвилі коротші на 10 с.' },
     { id: 'adrenaline', name: 'Адреналін', rar: 'rare', max: 1, icon: 'run', desc: 'Коли HP < 30% — ще +20% швидкості.' },
+    { id: 'kefir', name: 'Ящик кефіру', rar: 'common', max: 2, icon: 'banana', desc: 'Щохвилі поруч 2 пляшки кефіру — жбурляй у ТЦК.' },
+    { id: 'termos', name: 'Термос кави', rar: 'common', max: 2, icon: 'bolt', desc: 'На початку кожної хвилі 8 с прискорення.' },
+    { id: 'oberig', name: 'Оберіг від бабусі', rar: 'epic', max: 1, icon: 'cross', desc: 'Кожна хвиля: повне здоровʼя і 5 с недоторканності.' },
     { id: 'prayer', name: 'Бабусина молитва', rar: 'epic', max: 3, icon: 'cross', desc: 'Один раз тебе вирвуть із рук ТЦК. Бабуся молилась.' },
     { id: 'traffic', name: 'Корки на Харківському', rar: 'epic', max: 2, icon: 'bus', desc: 'Буси приїжджають на 25% рідше.' },
   ];
@@ -38868,7 +38878,7 @@ G.RU = {
     if (fd > 0 && G.bus && G.bus.spawnT < 1000) G.bus.spawnT += fd;
     if (S && fd > 0) S.dispatchAt += Math.min(4, fd * 0.4); // «Знайомий у ТЦК» — перший бус хвилі трохи пізніше
   }
-  function spawnBananas(n) {
+  function spawnBananas(n, kind) {
     const p = G.player, W = G.world;
     if (!p || !G.items || !G.items.spawn || !W) return;
     let k = 0;
@@ -38877,7 +38887,7 @@ G.RU = {
       const x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r;
       if (!W.isWalkable(Math.floor(x / T), Math.floor(y / T))) continue;
       if (W.onCarriage && W.onCarriage(x, y)) continue;
-      G.items.spawn('banana', x, y); k++;
+      G.items.spawn(kind || 'banana', x, y); k++;
     }
   }
 
@@ -39018,6 +39028,9 @@ G.RU = {
       if (stacks('radar')) p.addBuff('radar', 25);
       if (stacks('hood')) p.addBuff('disguise', 15);
       if (stacks('banana')) spawnBananas(2 * stacks('banana'));
+      if (stacks('kefir')) spawnBananas(2 * stacks('kefir'), 'bottle');
+      if (stacks('termos')) p.addBuff('speed', 8 * stacks('termos'));
+      if (stacks('oberig')) { p.heal(p.maxHp); p.invuln = Math.max(p.invuln || 0, 5); }
       for (let i = 0; i < stacks('granny'); i++) G.after(2500 + i * 1500, () => spawnGranny(), {});
     }
     G.events.emit('mode:wave', { wave: n, goal: g ? { kind: g.kind, x: g.x, y: g.y, label: g.label } : null, mods: S.mods.slice(), dur: S.waveDur });
@@ -39036,6 +39049,12 @@ G.RU = {
     S.wavesCleared++;
     if (S.majorThisWave) S.majorWaves++;
     clearPickups();
+    if (S.wave % 2 === 1) { // непарна хвиля — без вибору перка, далі одразу наступна
+      sfx('unlock');
+      if (G.ui && G.ui.toast) G.ui.toast('ХВИЛЮ ' + S.wave + ' ПРОЙДЕНО · перк — після наступної', 2200);
+      startWave(S.wave + 1, false);
+      return;
+    }
     S.offers = rollOffers(S.wave);
     sfx('unlock');
     G.setState('perk', { wave: S.wave, offers: S.offers });
