@@ -2703,7 +2703,6 @@ G.RU = {
 "авто (УЛЬТРА)": "авто (УЛЬТРА)",
 "кинути": "бросить",
 "готово": "готово",
-"Заєць Петрик": "Заяц Петрик",
 "Той самий Петрик з мему. Капусточку ігнорує, а ТЦК б'є задніми лапами.": "Тот самый Петрик из мема. Капусточку игнорирует, а ТЦК бьёт задними лапами.",
 "Петрику, капусточка!": "Петрику, капусточка!",
 "ТУП-ТУП!": "ТУП-ТУП!",
@@ -2711,7 +2710,8 @@ G.RU = {
 "Ай! Він б'ється ногами!": "Ай! Он бьётся ногами!",
 "Це заєць чи кенгуру?!": "Это заяц или кенгуру?!",
 "Петрику, ну ти шо!": "Петрик, ну ты шо!",
-"Безкоштовний пас «Білий квиток», рівень 29": "Бесплатный пасс «Белый билет», уровень 29"
+"Безкоштовний пас «Білий квиток», рівень 29": "Бесплатный пасс «Белый билет», уровень 29",
+"Петрик": "Петрик"
 };
 
 
@@ -27668,7 +27668,7 @@ G.RU = {
       U.panel(ctx, r.x, r.y, r.w, r.h, { fill: it.owned ? (it.equipped ? 'rgba(94,152,70,0.55)' : 'rgba(69,41,63,0.95)') : 'rgba(30,24,36,0.95)', border: sel ? '#fde98f' : '#1a0e20' });
       if (it.id && PS) {
         ctx.save(); if (!it.owned) ctx.globalAlpha = 0.35;
-        PS.drawPet(ctx, it.id, r.x + r.w / 2, r.y + r.h - 16 - (sel && it.owned ? Math.abs(Math.sin(t * 6)) * 2 : 0), 2, sel ? Math.floor(t * 8) % 2 : 0, false);
+        PS.drawPet(ctx, it.id, r.x + r.w / 2, r.y + r.h - 16 - (sel && it.owned ? Math.abs(Math.sin(t * 6)) * 2 : 0), PS.PET_SC ? PS.PET_SC(it.id) : 2, sel ? Math.floor(t * 8) % 2 : 0, false);
         ctx.restore();
       } else U.text(ctx, '—', r.x + r.w / 2, r.y + 16, { size: 16, align: 'center', color: '#8c8494' });
       if (!it.owned) { U.icon(ctx, 'star', r.x + 3, r.y + r.h - 11); U.text(ctx, String(it.lvl), r.x + r.w / 2 + 4, r.y + r.h - 12, { size: 8, align: 'center', color: '#c08af0' }); }
@@ -33044,45 +33044,47 @@ G.RU = {
         '......o..o......',
         '................',
       ]] },
-    petryk: { name: 'Заєць Петрик', desc: 'Той самий Петрик з мему. Капусточку ігнорує, а ТЦК б\'є задніми лапами.', pal: { g: '#8c7b68', d: '#5a4c40', l: '#cbbca8', e: '#d9a7a0', k: '#141018', n: '#b97878', w: '#efe8dc' },
+    petryk: { name: 'Петрик', cardSc: 1.4, desc: 'Той самий Петрик з мему. Капусточку ігнорує, а ТЦК б\'є задніми лапами.', pal: { g: '#9a8a78', h: '#bcae9c', d: '#6e604f', c: '#ece3d3', p: '#eaa9b2', P: '#cf8494', k: '#1a1418', w: '#ffffff', n: '#d9808f', t: '#f6f2ea' },
       fr: [[
-        '..........dd.dd...',
-        '..........dg.dg...',
-        '..........ge.ge...',
-        '..........ge.ge...',
-        '..........ge.ge...',
-        '..........ge.ge...',
-        '..........ge.ge...',
-        '..........gg.gg...',
-        '.........ggggggg..',
-        '........ggggggkgl.',
-        '........ggggggglln',
-        '...dggggggggglll..',
-        '..dggggggggggll...',
-        '.dggggggggggggg...',
-        'wdgggggggglllgg...',
-        '.ddgggggglllgg....',
-        '..dgg.....lgg.....',
-        '..ll......ll......',
+        '.............hd.hd....',
+        '............hgdhgd....',
+        '............gpdgpd....',
+        '............gpdgpd....',
+        '............gpdgpd....',
+        '............gPdgPd....',
+        '............ggdggd....',
+        '...........hhgggggh...',
+        '..........hgggggggg...',
+        '.....hhhhhggggkwggc...',
+        '....hgggggggggkkgccn..',
+        '...hggggggggggggccc...',
+        '..hgggggggggggcccc....',
+        '..ggggggggggggcc......',
+        '.tgggggggggggccc......',
+        'ttggggggggggcccc......',
+        '.tdggggggggdcccc......',
+        '..ddggggggddcc.cc.....',
+        '...dddddddd.cc..cc....',
       ], [
-        '.......dd.........',
-        '.......dgd........',
-        '........gdd.......',
-        '........dgdd......',
-        '........ge.dg.....',
-        '.........ge.ge....',
-        '..........ge.ge...',
-        '..........gg.gg...',
-        '.........ggggggg..',
-        '........ggggggkgl.',
-        '.......gggggggglln',
-        '..dgggggggggglll..',
-        '.dggggggggggggl...',
-        'wdggggggggggggg...',
-        '.ddggggggggggg....',
-        'ddg......lgg......',
-        'll........ll......',
-        '..................',
+        '......................',
+        '..........hd..........',
+        '..........gpd...hd....',
+        '...........gpd.hgpd...',
+        '............gpdgppd...',
+        '............ggdgpd....',
+        '............gggggd....',
+        '...........hhgggggh...',
+        '..........hgggggggg...',
+        '...hhhhhhhggggkwggc...',
+        '.hhgggggggggggkkgccn..',
+        'tgggggggggggggggccc...',
+        'tggggggggggggggcc.....',
+        '.dggggggggggggcc......',
+        '..ddddgggggcccc.......',
+        '.ddc......cc..........',
+        'dcc.......cc..........',
+        '......................',
+        '......................',
       ]] },
   };
   const petCache = new Map();
@@ -33454,7 +33456,7 @@ G.RU = {
     legendFx, legendDraw, isLegend: (id) => !!LEGEND[id],
     SEASON, MAXL, LV_XP, PETS, REW,
     get level() { return level(); }, get xp() { return st.xp; }, get cur() { return lvCur(); },
-    get canClaim() { return canClaim(); }, get pet() { return st.pet; }, get pets() { return st.pets.slice(); }, PET_LVL: { patron: 1, cat: 10, pigeon: 20, petryk: 30 }, PET_FREE: { petryk: 1 },
+    get canClaim() { return canClaim(); }, get pet() { return st.pet; }, get pets() { return st.pets.slice(); }, PET_SC: (id) => (PETS[id] && PETS[id].cardSc) || 2, PET_LVL: { patron: 1, cat: 10, pigeon: 20, petryk: 30 }, PET_FREE: { petryk: 1 },
     got: (L, tr) => gotList(tr).indexOf(L) >= 0, get premium() { return !!st.prem; }, PREM_PRICE, FREE, PREM,
     setPet(id) { st.pet = id && st.pets.indexOf(id) >= 0 ? id : null; save(); },
     claim, claimAll, weekly, addXp, drawPet, petRaw, petImg, daysLeft, weekDaysLeft, rewName,
@@ -33484,7 +33486,7 @@ G.RU = {
       u.icon(ctx, 'coin', cx - 6, cy - 12, 2);
       u.text(ctx, '+' + r.n, cx, cy + 2, { size: 10, align: 'center', color: '#f7c948', shadow: true });
     } else if (r.k === 'pet') {
-      drawPet(ctx, r.id, cx, cy + 10 - Math.abs(Math.sin(G.realTime * 5)) * 2, 2, Math.floor(G.realTime * 6) % 2, false);
+      drawPet(ctx, r.id, cx, cy + 10 - Math.abs(Math.sin(G.realTime * 5)) * 2, (PETS[r.id] && PETS[r.id].cardSc) || 2, Math.floor(G.realTime * 6) % 2, false);
     } else if (r.k === 'skin') {
       const img = skinImg(r.id);
       if (img) ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(cy + 14 - img.height));
