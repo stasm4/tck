@@ -32892,6 +32892,7 @@ G.RU = {
     const TAU = Math.PI * 2, a = ((ang % TAU) + TAU) % TAU, left = a > Math.PI * 0.5 && a < Math.PI * 1.5;
     const pm = G.pass && G.pass.PET_MENU ? G.pass.PET_MENU(id) : { sc: 1, still: false }; // великий Петрик — менший і без «бігу» в меню
     if (pm.still) fr = 0;
+    if (pm.fly) { const tt = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000; fr = Math.floor(tt * 9) % 2; lift = (lift || 0) + Math.round((12 + Math.sin(tt * 3) * 3) * Math.max(1, Math.floor(k)) / 2); } // Кеша літає
     const img = G.pass && G.pass.petImg ? G.pass.petImg(id, fr || 0, left) : null;
     if (!img) return false;
     const ks = 'pet|' + Math.round(cx) + '|' + Math.round(feetY), ts = turns[ks] || (turns[ks] = { sec: left, t: -1e9 });
@@ -33026,7 +33027,7 @@ G.RU = {
         '...l...l.l...l..',
         '................',
       ]] },
-    pigeon: { name: 'Папуга Кеша', cardSc: 1.7, desc: 'Жовтенький хвилястий. Гучний, балакучий, а ТЦК терпіти не може.', pal: { y: '#f6d84a', Y: '#fff2a0', G: '#c6d86a', k: '#3a3a2a', c: '#7fb0ff', o: '#f0a040', w: '#ffffff', T: '#5aa8c8', f: '#e8a0a0' },
+    pigeon: { name: 'Папуга Кеша', cardSc: 1.7, menuFly: true, desc: 'Жовтенький хвилястий. Гучний, балакучий, а ТЦК терпіти не може.', pal: { y: '#f6d84a', Y: '#fff2a0', G: '#c6d86a', k: '#3a3a2a', c: '#7fb0ff', o: '#f0a040', w: '#ffffff', T: '#5aa8c8', f: '#e8a0a0' },
       fr: [[
         '........YYY..',
         '.......YyyyY.',
@@ -33331,13 +33332,15 @@ G.RU = {
         return;
       }
       // ── супровід ──
-      if (this.fly > 0) this.fly = Math.max(0, this.fly - dt * 40);
+      if (this.id === 'pigeon') { const ft = 11 + Math.sin(this.t * 3.2) * 2.5; this.fly += (ft - this.fly) * Math.min(1, dt * 4); }
+      else if (this.fly > 0) this.fly = Math.max(0, this.fly - dt * 40);
       const side = p.dir === 'left' ? 1 : p.dir === 'right' ? -1 : (this.x < p.x ? -1 : 1);
       const tx = p.x + side * 16, ty = p.y + 5;
       const dx = tx - this.x, dy = ty - this.y, d = Math.hypot(dx, dy);
       if (d > 260 || p.inMetro || p.riding) { this.x = tx; this.y = ty; return; }
       const sp = d > 30 ? 190 : d > 6 ? 110 : 0;
       const bunny = this.id === 'petryk';
+      if (this.id === 'pigeon') { this.hop = 0; this.fr = Math.floor(this.t * (sp ? 12 : 8)) % 2; if (sp) { this.x += dx / d * Math.min(d, sp * dt); this.y += dy / d * Math.min(d, sp * dt); this.faceL = dx < 0; } else if (Math.abs(p.x - this.x) > 2) this.faceL = p.x < this.x; return; }
       if (sp) { this.idle = 0; this.x += dx / d * Math.min(d, sp * dt); this.y += dy / d * Math.min(d, sp * dt); this.faceL = dx < 0; if (bunny) { const ph = (this.t * 4.5) % 1; this.hop = Math.sin(ph * Math.PI) * 6; this.fr = ph < 0.5 ? 1 : 0; } else { this.fr = Math.floor(this.t * 10) % 2; this.hop = Math.abs(Math.sin(this.t * 14)) * 2; } }
       else {
         this.fr = 0; this.hop = 0;
@@ -33468,7 +33471,7 @@ G.RU = {
     legendFx, legendDraw, isLegend: (id) => !!LEGEND[id],
     SEASON, MAXL, LV_XP, PETS, REW,
     get level() { return level(); }, get xp() { return st.xp; }, get cur() { return lvCur(); },
-    get canClaim() { return canClaim(); }, get pet() { return st.pet; }, get pets() { return st.pets.slice(); }, PET_SC: (id) => (PETS[id] && PETS[id].cardSc) || 2, PET_MENU: (id) => ({ sc: (PETS[id] && PETS[id].menuSc) || 1, still: !!(PETS[id] && PETS[id].menuStill) }), PET_LVL: { patron: 1, cat: 10, pigeon: 20, petryk: 30 }, PET_FREE: { petryk: 1 },
+    get canClaim() { return canClaim(); }, get pet() { return st.pet; }, get pets() { return st.pets.slice(); }, PET_SC: (id) => (PETS[id] && PETS[id].cardSc) || 2, PET_MENU: (id) => ({ sc: (PETS[id] && PETS[id].menuSc) || 1, still: !!(PETS[id] && PETS[id].menuStill), fly: !!(PETS[id] && PETS[id].menuFly) }), PET_LVL: { patron: 1, cat: 10, pigeon: 20, petryk: 30 }, PET_FREE: { petryk: 1 },
     got: (L, tr) => gotList(tr).indexOf(L) >= 0, get premium() { return !!st.prem; }, PREM_PRICE, FREE, PREM,
     setPet(id) { st.pet = id && st.pets.indexOf(id) >= 0 ? id : null; save(); },
     claim, claimAll, weekly, addXp, drawPet, petRaw, petImg, daysLeft, weekDaysLeft, rewName,
