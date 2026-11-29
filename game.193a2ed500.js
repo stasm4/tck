@@ -2728,7 +2728,9 @@ G.RU = {
 "На початку кожної хвилі 8 с прискорення.": "В начале каждой волны 8 с ускорения.",
 "Оберіг від бабусі": "Оберег от бабушки",
 "Кожна хвиля: повне здоровʼя і 5 с недоторканності.": "Каждая волна: полное здоровье и 5 с неуязвимости.",
-"ПРОЙДЕНО · перк — після наступної": "ПРОЙДЕНА · перк — после следующей"
+"ПРОЙДЕНО · перк — після наступної": "ПРОЙДЕНА · перк — после следующей",
+"Втеча · Онлайн": "Побег · Онлайн",
+"КВИТОК": "БИЛЕТ"
 };
 
 
@@ -26748,11 +26750,14 @@ G.RU = {
   // Round 11: ГРАТИ (кампанія, ◀ ▶ — місія, E / ☰ — екран місій) · ВТЕЧА · ЩОДЕННА · ПРОКАЧКА · ГАРДЕРОБ · КРАМНИЦЯ · КЕРУВАННЯ
   const MENU_X = 14, MENU_W = 190, MY0 = 56;
   // Round 21: велика картка ГРАТИ + сітка 2×3 з іконками + рядок КЕРУВАННЯ
-  const MENU_ICON = { settings: 'gear', heroes: 'person', escape: 'run', daily: 'cal', upgrades: 'fist', wardrobe: 'shirt', shop: 'coin', controls: 'gear', leaders: 'star', coop: 'person' };
-  const MENU_COL = { settings: '#b4abb2', heroes: '#e5483c', escape: '#f7c948', daily: '#93c25b', upgrades: '#ef8a3b', wardrobe: '#8fc7e4', shop: '#f7c948', controls: '#b4abb2', leaders: '#f7c948', coop: '#93c25b' };
+  const MENU_ICON = { pass: 'star', settings: 'gear', heroes: 'person', escape: 'run', daily: 'cal', upgrades: 'fist', wardrobe: 'shirt', shop: 'coin', controls: 'gear', leaders: 'star', coop: 'person' };
+  const MENU_COL = { pass: '#fde98f', settings: '#b4abb2', heroes: '#e5483c', escape: '#f7c948', daily: '#93c25b', upgrades: '#ef8a3b', wardrobe: '#8fc7e4', shop: '#f7c948', controls: '#b4abb2', leaders: '#f7c948', coop: '#93c25b' };
   // Round 34: ГРАТИ (сюжет) і РЕЖИМИ — великі картки; знизу — док з 6 іконок (Герої, Гардероб, Крамниця, Прокачка, Лідери, ⚙)
-  const DOCK = ['heroes', 'wardrobe', 'shop', 'upgrades', 'leaders', 'settings'];
-  const DOCK_LABEL = { heroes: 'ГЕРОЇ', wardrobe: 'ГАРДЕРОБ', shop: 'КРАМНИЦЯ', upgrades: 'ПРОКАЧКА', leaders: 'ЛІДЕРИ', controls: 'КЕРУВАННЯ', settings: 'НАЛАШТУВАННЯ' };
+  const DOCK = ['pass', 'wardrobe', 'shop', 'upgrades', 'leaders', 'settings']; // героїв прибрано: замість них — Білий квиток
+  // вибір героїв прибрано: граєш завжди Андрієм (скіни з гардероба, прокачка)
+  function andriyOnly() { const P = G.progress; try { if (P && P.heroSel && P.heroSel !== 'andriy' && P.selectHero) P.selectHero('andriy'); } catch (e) { /* */ } }
+  setTimeout(andriyOnly, 0);
+  const DOCK_LABEL = { pass: 'КВИТОК', heroes: 'ГЕРОЇ', wardrobe: 'ГАРДЕРОБ', shop: 'КРАМНИЦЯ', upgrades: 'ПРОКАЧКА', leaders: 'ЛІДЕРИ', controls: 'КЕРУВАННЯ', settings: 'НАЛАШТУВАННЯ' };
   function menuItems() {
     const it = [{ id: 'start', label: 'ГРАТИ', r: { x: MENU_X, y: MY0, w: MENU_W - 26, h: 40 } },
       { id: 'modes', label: 'РЕЖИМИ', r: { x: MENU_X, y: MY0 + 46, w: MENU_W, h: 44 } }];
@@ -27088,9 +27093,10 @@ G.RU = {
       click();
       if (G.progress && G.progress.selectDay) G.progress.selectDay(M.day);
       G.setState('intro');
-    } else if (id === 'escape' && G.modes) { click('pickup'); G.setState('heroes', { then: 'escape' }); } // Round 14: спершу — вибір героя
+    } else if (id === 'escape' && G.modes) { click('pickup'); andriyOnly(); G.modes.start('escape'); } // героїв більше нема — завжди Андрій зі своїм скіном
     else if (id === 'modes') { click('pickup'); G.setState('modes'); }
     else if (id === 'heroes') { click(); G.setState('heroes'); }
+    else if (id === 'pass' && G.scenes.pass) { click(); G.setState('pass'); }
     else if (id === 'daily' && G.scenes.daily) { click(); G.setState('daily'); }
     else if (id === 'upgrades' && G.scenes.upgrades) { click(); G.setState('upgrades'); }
     else if (id === 'wardrobe') { click(); G.setState('wardrobe'); }
@@ -27244,7 +27250,7 @@ G.RU = {
     const T4 = [['run', '#f7c948'], ['cal', '#93c25b'], ['person', '#8fc7e4'], ['clip', '#e5483c']];
     T4.forEach(([ic, c], i) => { const x = r.x + 8 + i * 15, y = r.y + 8; U.rect(ctx, '#120a18', x - 1, y - 1, 14, 14); U.rect(ctx, c, x, y, 12, 12); U.rect(ctx, 'rgba(255,255,255,0.3)', x, y, 12, 1); const sz = U.iconSize(ic); U.icon(ctx, ic, x + Math.round((12 - sz.w) / 2), y + Math.round((12 - sz.h) / 2)); });
     U.text(ctx, 'РЕЖИМИ', r.x + 72 + (r.w - 72) / 2, r.y + 5, { size: 16, align: 'center', color: '#fff8e0', outline: '#0e2a40' });
-    U.text(ctx, 'Втеча · Щоденна · Онлайн', r.x + r.w / 2, r.y + 28, { size: 7, align: 'center', color: '#d8f0ff' });
+    U.text(ctx, 'Втеча · Онлайн', r.x + r.w / 2, r.y + 28, { size: 7, align: 'center', color: '#d8f0ff' });
     const on = Math.sin(G.realTime * 6) > -0.3, bw = U.measure('НОВЕ', 7) + 6;
     U.rect(ctx, '#1a0e20', r.x + r.w - bw - 3, r.y - 5, bw + 2, 11); U.rect(ctx, on ? '#ff4a3a' : '#c8302a', r.x + r.w - bw - 2, r.y - 4, bw, 9);
     U.text(ctx, 'НОВЕ', r.x + r.w - bw + 1, r.y - 3, { size: 7, color: '#fff8e0' });
@@ -27273,7 +27279,6 @@ G.RU = {
   const MODE_CARDS = [
     { id: 'story', title: 'СЮЖЕТ', icon: 'clip', col: '#e5483c', d: ['30 місій історії Андрія:', 'робота, Катя, ТЦК і Перемога'] },
     { id: 'escape', title: 'ВТЕЧА', icon: 'run', col: '#f7c948', d: ['Хвилі ТЦК, перки, рекорд.', 'Скільки протримаєшся?'] },
-    { id: 'daily', title: 'ЩОДЕННА', icon: 'cal', col: '#93c25b', d: ['Один забіг на день —', 'однаковий для всієї країни'] },
     { id: 'coop', title: 'ОНЛАЙН', icon: 'person', col: '#8fc7e4', d: ['До 5 гравців разом.', 'Більше вас — більше ТЦК'] },
   ];
   function modeRects() {
@@ -27295,8 +27300,7 @@ G.RU = {
   function modeGo(id) {
     G._modesBack = true;
     if (id === 'story') { click(); G.setState(G.scenes.missions ? 'missions' : 'menu'); }
-    else if (id === 'escape' && G.modes) { click('pickup'); G.setState('heroes', { then: 'escape' }); }
-    else if (id === 'daily' && G.scenes.daily) { click(); G.setState('daily'); }
+    else if (id === 'escape' && G.modes) { click('pickup'); andriyOnly(); G.modes.start('escape'); }
     else if (id === 'coop' && G.scenes.coop) { click('pickup'); G.setState('coop'); }
   }
   G.scenes.modes = {
@@ -33220,7 +33224,7 @@ G.RU = {
     { id: 'w_star3', kind: 'star3', need: 2, text: 'Отримай 3 ★ у двох місіях' },
     { id: 'w_wave', kind: 'wave', need: 4, abs: true, text: 'Дійди до 4-ї хвилі у ВТЕЧІ' },
     { id: 'w_surv', kind: 'survive', need: 180, abs: true, text: 'Протримайся 3 хв в одній ВТЕЧІ', fmt: (c, n) => Math.floor(c / 60) + ':' + String(Math.floor(c % 60)).padStart(2, '0') + '/' + Math.floor(n / 60) + ':00' },
-    { id: 'w_daily', kind: 'daily', need: 3, text: 'Зіграй щоденну втечу 3 рази' },
+    { id: 'w_daily', kind: 'daily', need: 3, text: 'Зіграй щоденну втечу 3 рази', off: true },
     { id: 'w_esc', kind: 'escRun', need: 3, abs: true, text: 'Втечи 3 рази за один забіг' },
     { id: 'w_combo', kind: 'combo', need: 5, abs: true, text: 'Зроби комбо ×5' },
   ];
@@ -33925,7 +33929,7 @@ G.RU = {
     { id: 'mission', kind: 'mission', need: 1, reward: 40, text: 'Пройди будь-яку місію' },
     { id: 'surv3', kind: 'survive', need: 90, abs: true, reward: 50, text: 'Протримайся 1:30 у ВТЕЧІ', fmt: (c, n) => Math.floor(c / 60) + ':' + pad2(c % 60) + '/' + Math.floor(n / 60) + ':' + pad2(n % 60) },
     { id: 'slip3', kind: 'slip', need: 1, reward: 40, text: 'Посади ТЦК на банан', off: true },
-    { id: 'daily', kind: 'daily', need: 1, reward: 30, text: 'Зіграй щоденну втечу' },
+    { id: 'daily', kind: 'daily', need: 1, reward: 30, text: 'Зіграй щоденну втечу', off: true },
     { id: 'star3', kind: 'star3', need: 1, reward: 60, text: 'Отримай 3 ★ у місії', off: true },
     { id: 'throw5', kind: 'throw', need: 3, reward: 30, text: 'Кинь 3 предмети' },
   ];
@@ -42134,7 +42138,6 @@ G.RU = {
   const TABS = [
     { id: 'solo', label: 'ВТЕЧА', sub: 'Одиночна втеча · рекорд за весь час', col: '#f7c948' },
     { id: 'team', label: 'КОМАНДА', sub: 'Онлайн-втеча вдвох–вп\'ятьох · кращий результат команди', col: '#93c25b' },
-    { id: 'day', label: 'ДЕНЬ', sub: 'Щоденна втеча · сьогоднішній маршрут, завтра — новий', col: '#8fc7e4' },
   ];
   const LB = { t: 0, scroll: 0, focus: 0, drag: null, tab: 'solo', sel: -1 };
   const btns = () => [
