@@ -2702,7 +2702,16 @@ G.RU = {
 "авто (мінімальна)": "авто (минимальная)",
 "авто (УЛЬТРА)": "авто (УЛЬТРА)",
 "кинути": "бросить",
-"готово": "готово"
+"готово": "готово",
+"Заєць Петрик": "Заяц Петрик",
+"Той самий Петрик з мему. Капусточку ігнорує, а ТЦК б'є задніми лапами.": "Тот самый Петрик из мема. Капусточку игнорирует, а ТЦК бьёт задними лапами.",
+"Петрику, капусточка!": "Петрику, капусточка!",
+"ТУП-ТУП!": "ТУП-ТУП!",
+"*ігнорує капусточку*": "*игнорирует капусточку*",
+"Ай! Він б'ється ногами!": "Ай! Он бьётся ногами!",
+"Це заєць чи кенгуру?!": "Это заяц или кенгуру?!",
+"Петрику, ну ти шо!": "Петрик, ну ты шо!",
+"Безкоштовний пас «Білий квиток», рівень 29": "Бесплатный пасс «Белый билет», уровень 29"
 };
 
 
@@ -27563,7 +27572,7 @@ G.RU = {
     if (t === 'pets') { // Round 41: улюбленці з пасу «Білий квиток»
       const PS = G.pass; if (!PS) return [];
       const out = [{ id: null, name: 'Без улюбленця', desc: 'Гуляєш сам. Теж варіант.', owned: true, equipped: !PS.pet }];
-      for (const id of ['patron', 'cat', 'pigeon']) { const d = PS.PETS[id]; out.push({ id, name: d.name, desc: d.desc, owned: PS.pets.indexOf(id) >= 0, equipped: PS.pet === id, lvl: PS.PET_LVL[id] }); }
+      for (const id of ['patron', 'cat', 'pigeon', 'petryk']) { const d = PS.PETS[id]; out.push({ id, name: d.name, desc: d.desc, owned: PS.pets.indexOf(id) >= 0, equipped: PS.pet === id, lvl: PS.PET_LVL[id] }); }
       return out;
     }
     return G.progress && G.progress.accItems ? G.progress.accItems(t) : [];
@@ -32934,7 +32943,7 @@ G.RU = {
   const FREE = [null,
     m(30), m(40), a('hat_beanie_blue'), m(50), a('beard_stubble'), m(60), m(70), a('hat_beanie_red'), m(80), m(100),
     m(80), a('top_hoodie'), m(90), m(100), a('hat_cap'), m(100), m(110), a('beard_mustache'), m(120), m(150),
-    m(120), m(130), a('top_puffer_red'), m(140), m(150), m(150), a('hat_panama'), m(180), m(200), skin('mykolai')];
+    m(120), m(130), a('top_puffer_red'), m(140), m(150), m(150), a('hat_panama'), m(180), skin('mykolai'), pet('petryk')]; // 30 — заєць Петрик (мем)
   // преміум — «імба»: усі улюбленці, 5 яскравих скінів, великі гроші; у фіналі — ЛЕГЕНДАРНИЙ
   const PREM = [null,
     pet('patron'), m(150), a('top_sport'), a('beard_goatee'), skin('kozak'), a('hat_ushanka'), m(250), a('top_deer'), m(300), pet('cat'),
@@ -33034,6 +33043,46 @@ G.RU = {
         '.......o.o......',
         '......o..o......',
         '................',
+      ]] },
+    petryk: { name: 'Заєць Петрик', desc: 'Той самий Петрик з мему. Капусточку ігнорує, а ТЦК б\'є задніми лапами.', pal: { g: '#8c7b68', d: '#5a4c40', l: '#cbbca8', e: '#d9a7a0', k: '#141018', n: '#b97878', w: '#efe8dc' },
+      fr: [[
+        '..........dd.dd...',
+        '..........dg.dg...',
+        '..........ge.ge...',
+        '..........ge.ge...',
+        '..........ge.ge...',
+        '..........ge.ge...',
+        '..........ge.ge...',
+        '..........gg.gg...',
+        '.........ggggggg..',
+        '........ggggggkgl.',
+        '........ggggggglln',
+        '...dggggggggglll..',
+        '..dggggggggggll...',
+        '.dggggggggggggg...',
+        'wdgggggggglllgg...',
+        '.ddgggggglllgg....',
+        '..dgg.....lgg.....',
+        '..ll......ll......',
+      ], [
+        '.......dd.........',
+        '.......dgd........',
+        '........gdd.......',
+        '........dgdd......',
+        '........ge.dg.....',
+        '.........ge.ge....',
+        '..........ge.ge...',
+        '..........gg.gg...',
+        '.........ggggggg..',
+        '........ggggggkgl.',
+        '.......gggggggglln',
+        '..dgggggggggglll..',
+        '.dggggggggggggl...',
+        'wdggggggggggggg...',
+        '.ddggggggggggg....',
+        'ddg......lgg......',
+        'll........ll......',
+        '..................',
       ]] },
   };
   const petCache = new Map();
@@ -33198,6 +33247,7 @@ G.RU = {
   const SAY = {
     patron: { pet: ['ГРРР!', 'ГАВ-ГАВ!', 'Р-Р-Р-Р!'], tck: ['Ай! Заберіть пса!', 'Він мене кусає!', 'Хто пустив собаку?!'] },
     cat: { pet: ['Ш-Ш-Ш!', 'МЯУ!!!', 'ФРРР!'], tck: ['Ай, кіт дряпається!', 'Мої штани!', 'Заберіть це руде!'] },
+    petryk: { pet: ['ТУП-ТУП!', '*ігнорує капусточку*', 'Х-Х-Х!'], tck: ['Ай! Він б\'ється ногами!', 'Це заєць чи кенгуру?!', 'Петрику, ну ти шо!'] },
     pigeon: { pet: ['КУРЛИ!', 'КУР-КУР!', 'ФЛАП-ФЛАП!'], tck: ['Голуб! Мої очі!', 'Відчепись, птаха!', 'Він мене клює!'] },
   };
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -33222,7 +33272,7 @@ G.RU = {
       // ── напад ──
       if (this.st === 'follow' && this.cd <= 0 && !p.hidden && !p.inMetro && !p.riding) {
         const t = this.threat();
-        if (t) { this.st = 'run'; this.tg = t; this.at = 0; if (G.ui && G.ui.bubble) G.ui.bubble(this, pick(SAY[this.id].pet), 1100, { style: 'shout' }); try { G.audio && G.audio.sfx && G.audio.sfx(this.id === 'patron' ? 'bark' : this.id === 'cat' ? 'hiss' : 'coo', { x: this.x, y: this.y }); } catch (e) { /* */ } }
+        if (t) { this.st = 'run'; this.tg = t; this.at = 0; if (G.ui && G.ui.bubble) G.ui.bubble(this, pick(SAY[this.id].pet), 1100, { style: 'shout' }); try { G.audio && G.audio.sfx && G.audio.sfx(this.id === 'patron' ? 'bark' : this.id === 'cat' ? 'hiss' : this.id === 'petryk' ? 'step' : 'coo', { x: this.x, y: this.y }); } catch (e) { /* */ } }
       }
       if (this.st === 'run' || this.st === 'attack') {
         const t = this.tg;
@@ -33246,6 +33296,11 @@ G.RU = {
         } else if (this.id === 'cat') { // підскоки й удари лапою
           this.hop = Math.abs(Math.sin(k * 15)) * 5; this.x = tx + Math.sin(k * 20) * 1.5; this.y = ty; this.fr = Math.floor(k * 16) % 2;
           if (Math.random() < dt * 7) this.fx.push({ kind: 'claw', x: t.x + (Math.random() - 0.5) * 8, y: t.y - 8 - Math.random() * 12, vx: 0, vy: 0, t: 0, life: 0.28, flip: Math.random() < 0.5 });
+        } else if (this.id === 'petryk') { // високий стрибок на ТЦК, потім удари задніми лапами
+          if (k < 0.38) { const q = k / 0.38; this.hop = Math.sin(q * Math.PI) * 16; this.fr = 1; this.x = tx + (this.faceL ? 1 : -1) * (1 - q) * 10; this.y = ty; }
+          else { const q = (k - 0.38) * 14; this.hop = Math.max(0, Math.sin(q)) * 3; this.fr = Math.floor(q / Math.PI) % 2; this.x = tx + (this.faceL ? -1 : 1) * Math.max(0, Math.sin(q)) * 3; this.y = ty;
+            if (Math.random() < dt * 12) this.fx.push({ kind: 'dust', x: this.x + (this.faceL ? 5 : -5), y: this.y + 1, vx: (this.faceL ? 1 : -1) * (20 + Math.random() * 30), vy: -8 - Math.random() * 10, t: 0, life: 0.45 });
+            if (Math.random() < dt * 6) this.fx.push({ kind: 'kick', x: t.x + (Math.random() - 0.5) * 6, y: t.y - 6 - Math.random() * 8, vx: 0, vy: 0, t: 0, life: 0.22 }); }
         } else { // голуб: кружляє над головою і пікірує
           const a = k * 9; this.fly = 14 + Math.sin(k * 18) * 6; this.x = t.x + Math.cos(a) * 9; this.y = t.y + 2 + Math.sin(a) * 3; this.faceL = Math.sin(a) > 0; this.fr = Math.floor(k * 18) % 2;
           if (Math.random() < dt * 10) this.fx.push({ kind: 'feather', x: this.x, y: this.y - this.fly, vx: (Math.random() - 0.5) * 40, vy: -20 - Math.random() * 10, g: 60, t: 0, life: 0.9, c: Math.random() < 0.5 ? '#b8c0d0' : '#8a93a6' });
@@ -33268,8 +33323,15 @@ G.RU = {
       const dx = tx - this.x, dy = ty - this.y, d = Math.hypot(dx, dy);
       if (d > 260 || p.inMetro || p.riding) { this.x = tx; this.y = ty; return; }
       const sp = d > 30 ? 190 : d > 6 ? 110 : 0;
-      if (sp) { this.x += dx / d * Math.min(d, sp * dt); this.y += dy / d * Math.min(d, sp * dt); this.faceL = dx < 0; this.fr = Math.floor(this.t * 10) % 2; this.hop = Math.abs(Math.sin(this.t * 14)) * 2; }
-      else { this.fr = 0; this.hop = 0; if (Math.abs(p.x - this.x) > 2) this.faceL = p.x < this.x; }
+      const bunny = this.id === 'petryk';
+      if (sp) { this.idle = 0; this.x += dx / d * Math.min(d, sp * dt); this.y += dy / d * Math.min(d, sp * dt); this.faceL = dx < 0; if (bunny) { const ph = (this.t * 4.5) % 1; this.hop = Math.sin(ph * Math.PI) * 6; this.fr = ph < 0.5 ? 1 : 0; } else { this.fr = Math.floor(this.t * 10) % 2; this.hop = Math.abs(Math.sin(this.t * 14)) * 2; } }
+      else {
+        this.fr = 0; this.hop = 0;
+        this.idle = (this.idle || 0) + dt;
+        if (bunny && this.idle > 7 && !this.snub) { this.snub = 2.2; this.idle = 0; if (G.ui && G.ui.bubble) G.ui.bubble(p, 'Петрику, капусточка!', 1600); }
+        if (this.snub > 0) { this.snub -= dt; this.faceL = !(p.x < this.x); if (this.snub < 1.2 && !this.snubSaid) { this.snubSaid = true; if (G.ui && G.ui.bubble) G.ui.bubble(this, '…', 900); } if (this.snub <= 0) { this.snub = 0; this.snubSaid = false; } }
+        else if (Math.abs(p.x - this.x) > 2) this.faceL = p.x < this.x;
+      }
     }
     draw(ctx) {
       // рух — тут: G.updatePlay оновлює лише свої модулі, а не довільні сутності
@@ -33288,6 +33350,7 @@ G.RU = {
           for (let q = 0; q < 3; q++) { const o = q * 2 - 2, s2 = f.flip ? -1 : 1; ctx.moveTo(X + o - 3 * s2, Y - 3); ctx.lineTo(X + o + 3 * s2, Y + 3); }
           ctx.stroke(); ctx.strokeStyle = 'rgba(255,90,90,0.8)'; ctx.beginPath(); ctx.moveTo(X - 3, Y - 2); ctx.lineTo(X + 3, Y + 4); ctx.stroke(); ctx.restore();
         } else if (f.kind === 'feather') { ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = f.c; ctx.fillRect(X, Y, 2, 1); ctx.fillRect(X + 1, Y + 1, 1, 1); ctx.restore(); }
+        else if (f.kind === 'kick') { ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#fff4c0'; ctx.fillRect(X - 3, Y, 7, 1); ctx.fillRect(X, Y - 3, 1, 7); ctx.fillRect(X - 2, Y - 2, 1, 1); ctx.fillRect(X + 2, Y + 2, 1, 1); ctx.fillRect(X + 2, Y - 2, 1, 1); ctx.fillRect(X - 2, Y + 2, 1, 1); ctx.restore(); }
         else if (f.kind === 'star') { ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#ffe070'; ctx.fillRect(X, Y, 1, 1); ctx.fillRect(X - 1, Y, 3, 1); ctx.fillRect(X, Y - 1, 1, 3); ctx.restore(); }
       }
     }
@@ -33391,7 +33454,7 @@ G.RU = {
     legendFx, legendDraw, isLegend: (id) => !!LEGEND[id],
     SEASON, MAXL, LV_XP, PETS, REW,
     get level() { return level(); }, get xp() { return st.xp; }, get cur() { return lvCur(); },
-    get canClaim() { return canClaim(); }, get pet() { return st.pet; }, get pets() { return st.pets.slice(); }, PET_LVL: { patron: 1, cat: 10, pigeon: 20 },
+    get canClaim() { return canClaim(); }, get pet() { return st.pet; }, get pets() { return st.pets.slice(); }, PET_LVL: { patron: 1, cat: 10, pigeon: 20, petryk: 30 }, PET_FREE: { petryk: 1 },
     got: (L, tr) => gotList(tr).indexOf(L) >= 0, get premium() { return !!st.prem; }, PREM_PRICE, FREE, PREM,
     setPet(id) { st.pet = id && st.pets.indexOf(id) >= 0 ? id : null; save(); },
     claim, claimAll, weekly, addXp, drawPet, petRaw, petImg, daysLeft, weekDaysLeft, rewName,
@@ -33766,7 +33829,7 @@ G.RU = {
       desc: 'Синій костюм, жовтий плащ, тризуб на грудях. Супергерой, якого не можна мобілізувати — він уже на службі в добра.', reaction: 'Хто ви такий?! Плащ здайте!' },
     { id: 'molfar', name: 'Мольфар', kind: 'pass', need: 1, condText: 'Преміум-пас «Білий квиток», рівень 22',
       desc: 'Гуцульський кептар, крисаня з пір\'ям. Наврочить бусик — і той заглохне.', reaction: 'Тільки не дивіться на мене так…' },
-    { id: 'mykolai', name: 'Святий Миколай', kind: 'pass', need: 1, condText: 'Безкоштовний пас «Білий квиток», рівень 30',
+    { id: 'mykolai', name: 'Святий Миколай', kind: 'pass', need: 1, condText: 'Безкоштовний пас «Білий квиток», рівень 29',
       desc: 'Золота митра, біла борода, червоні ризи. Під подушку кладе не повістку, а подарунки.', reaction: 'Миколаю… а ви список хороших дітей нам не покажете?' },
     { id: 'president', name: 'Характерник', kind: 'pass', need: 1, legend: true, condText: 'Преміум-пас «Білий квиток», рівень 28',
       desc: 'ЛЕГЕНДАРНИЙ. Козак-чаклун: сивий оселедець, бурштинові очі світяться, бордовий жупан із золотою вишивкою й оберіг. Лише в преміум-пасі.',
