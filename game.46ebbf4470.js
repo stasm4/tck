@@ -2780,7 +2780,30 @@ G.RU = {
 "Ти вийшов з акаунта. Прогрес на цьому пристрої лишився": "Ты вышел из аккаунта. Прогресс на этом устройстве остался",
 "Акаунт відновлено! Перезавантажуємо…": "Аккаунт восстановлен! Перезагружаем…",
 "Акаунти запрацюють з наступним оновленням": "Аккаунты заработают со следующим обновлением",
-"Увійшли, але не вдалося синхронізувати. Спробуй пізніше": "Вошли, но не удалось синхронизировать. Попробуй позже"
+"Увійшли, але не вдалося синхронізувати. Спробуй пізніше": "Вошли, но не удалось синхронизировать. Попробуй позже",
+"ВХІД": "ВХОД",
+"РЕЄСТРАЦІЯ": "РЕГИСТРАЦИЯ",
+"Створи акаунт — прогрес, скіни, пас і друзі збережуться, навіть якщо видалиш гру.": "Создай аккаунт — прогресс, скины, пасс и друзья сохранятся, даже если удалишь игру.",
+"Увійди, щоб завантажити свій прогрес.": "Войди, чтобы загрузить свой прогресс.",
+"пароль": "пароль",
+"повтори пароль": "повтори пароль",
+"новий пароль": "новый пароль",
+"Забув пароль?": "Забыл пароль?",
+"ЗАРЕЄСТРУВАТИСЯ": "ЗАРЕГИСТРИРОВАТЬСЯ",
+"Пароль — мінімум 6 символів": "Пароль — минимум 6 символов",
+"Паролі не збігаються": "Пароли не совпадают",
+"Створюємо акаунт…": "Создаём аккаунт…",
+"Входимо…": "Входим…",
+"Неправильна пошта або пароль": "Неправильная почта или пароль",
+"Ця пошта вже зареєстрована — увійди": "Эта почта уже зарегистрирована — войди",
+"Спершу підтверди пошту — відкрий лист від нас": "Сначала подтверди почту — открой письмо от нас",
+"Пароль занадто простий — мінімум 6 символів": "Пароль слишком простой — минимум 6 символов",
+"Впиши пошту, і ми надішлемо посилання": "Впиши почту, и мы пришлём ссылку",
+"НОВИЙ ПАРОЛЬ": "НОВЫЙ ПАРОЛЬ",
+"Придумай новий пароль для акаунта": "Придумай новый пароль для аккаунта",
+"ЗБЕРЕГТИ ПАРОЛЬ": "СОХРАНИТЬ ПАРОЛЬ",
+"Пароль змінено!": "Пароль изменён!",
+"АКАУНТ (ПОШТА І ПАРОЛЬ)": "АККАУНТ (ПОЧТА И ПАРОЛЬ)"
 };
 
 
@@ -44806,38 +44829,83 @@ G.RU = {
   const inputH = (ph, type) => '<input class="i" type="' + type + '" placeholder="' + ph + '" style="width:100%;box-sizing:border-box;font:16px monospace;padding:8px;background:#120a18;color:#fbf6ea;border:2px solid #8fc7e4;outline:none" />';
   const errH = '<div class="e" style="color:#ff6050;font-size:12px;min-height:16px;margin-top:6px"></div>';
 
-  function open() {
+  // ── вхід: пошта + пароль (як в усіх іграх); «Забув пароль?» — лист із посиланням на зміну ──
+  const signUp = (email, password) => req('/auth/v1/signup', { method: 'POST', body: { email, password } });
+  const signIn = (email, password) => req('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } }).then(setSession);
+  const recover = (email) => req('/auth/v1/recover', { method: 'POST', body: { email, redirect_to: location.origin + location.pathname } });
+  const okEmail = (em) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em);
+  function errText(e) {
+    const m = String((e && e.message) || '').toLowerCase();
+    if (/invalid login|invalid credentials/.test(m)) return 'Неправильна пошта або пароль';
+    if (/already registered|already exists/.test(m)) return 'Ця пошта вже зареєстрована — увійди';
+    if (/not confirmed/.test(m)) return 'Спершу підтверди пошту — відкрий лист від нас';
+    if (/password/.test(m) && /(short|least|weak|characters)/.test(m)) return 'Пароль занадто простий — мінімум 6 символів';
+    if (e && e.status === 429) return 'Забагато спроб — зачекай кілька хвилин';
+    return 'Немає зв\'язку — спробуй пізніше';
+  }
+  const pwH = (cls, ph) => '<input class="' + cls + '" type="password" placeholder="' + T(ph) + '" autocomplete="' + (cls === 'p' ? 'current-password' : 'new-password') + '" style="width:100%;box-sizing:border-box;font:16px monospace;padding:8px;margin-top:8px;background:#120a18;color:#fbf6ea;border:2px solid #8fc7e4;outline:none" />';
+  const tabsH = (reg) => '<div style="display:flex;gap:6px;margin-bottom:10px">' +
+    '<button class="tl" style="flex:1;' + css + ';background:' + (reg ? '#3a2a46' : '#fde98f') + ';color:' + (reg ? '#b4abb2' : '#1a0e20') + '">' + T('ВХІД') + '</button>' +
+    '<button class="tr" style="flex:1;' + css + ';background:' + (reg ? '#fde98f' : '#3a2a46') + ';color:' + (reg ? '#1a0e20' : '#b4abb2') + '">' + T('РЕЄСТРАЦІЯ') + '</button></div>';
+  function open(reg) {
     if (!cfg()) { toast(T('Акаунти запрацюють з наступним оновленням')); return; }
     if (A.rt) return openSigned();
-    const b = dialog(head('ЗБЕРЕГТИ АКАУНТ', 'Введи пошту — надішлемо код. Прогрес, скіни, пас і друзі збережуться, навіть якщо видалиш гру.') + inputH('пошта@gmail.com', 'email') + errH +
-      '<div style="display:flex;gap:8px;margin-top:6px">' + btn('c', 'Скасувати', '#3a2a46', '#e8dcc8') + btn('o', 'НАДІСЛАТИ КОД', '#93c25b') + '</div>');
-    const inp = b.querySelector('.i'), err = b.querySelector('.e');
-    inp.value = A.email || '';
+    reg = reg == null ? !A.email : !!reg;
+    const b = dialog(tabsH(reg) +
+      '<div style="font-size:12px;color:#b4abb2;margin-bottom:8px">' + T(reg ? 'Створи акаунт — прогрес, скіни, пас і друзі збережуться, навіть якщо видалиш гру.' : 'Увійди, щоб завантажити свій прогрес.') + '</div>' +
+      inputH('пошта@gmail.com', 'email') + pwH('p', 'пароль') + (reg ? pwH('p2', 'повтори пароль') : '') + errH +
+      (reg ? '' : '<div class="fg" style="font-size:12px;color:#8fc7e4;text-decoration:underline;cursor:pointer;margin:-2px 0 8px">' + T('Забув пароль?') + '</div>') +
+      '<div style="display:flex;gap:8px;margin-top:6px">' + btn('c', 'Скасувати', '#3a2a46', '#e8dcc8') + btn('o', reg ? 'ЗАРЕЄСТРУВАТИСЯ' : 'УВІЙТИ', '#93c25b') + '</div>');
+    const inp = b.querySelector('.i'), pw = b.querySelector('.p'), pw2 = b.querySelector('.p2'), err = b.querySelector('.e');
+    inp.value = A.email || ''; inp.autocomplete = 'email';
+    const say = (t, ok) => { err.style.color = ok ? '#b4abb2' : '#ff6050'; err.textContent = T(t); };
     const go = () => {
-      const em = String(inp.value || '').trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { err.textContent = T('Перевір пошту'); return; }
-      err.style.color = '#b4abb2'; err.textContent = T('Надсилаємо…');
-      sendCode(em).then(() => { A.email = em; save(); openCode(em); })
-        .catch((e) => { err.style.color = '#ff6050'; err.textContent = e.status === 429 ? T('Забагато спроб — зачекай кілька хвилин') : T('Не вдалося надіслати лист. Спробуй пізніше'); });
+      const em = String(inp.value || '').trim().toLowerCase(), p1 = String(pw.value || '');
+      if (!okEmail(em)) return say('Перевір пошту');
+      if (p1.length < 6) return say('Пароль — мінімум 6 символів');
+      if (reg && p1 !== String(pw2.value || '')) return say('Паролі не збігаються');
+      A.email = em; save(); say(reg ? 'Створюємо акаунт…' : 'Входимо…', true);
+      if (reg) {
+        signUp(em, p1).then((j) => {
+          if (j && j.access_token) { setSession(j); return afterLogin(); }
+          // підтвердження пошти увімкнене: пробуємо одразу увійти (якщо вимкнене — вийде)
+          return signIn(em, p1).then(afterLogin).catch(() => say('Ми надіслали лист на ' + em + '. Підтверди пошту, потім увійди', true));
+        }).catch((e) => say(errText(e)));
+      } else signIn(em, p1).then(afterLogin).catch((e) => say(errText(e)));
     };
     b.querySelector('.o').onclick = go; b.querySelector('.c').onclick = close;
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') close(); });
-    setTimeout(() => inp.focus(), 50);
-  }
-  function openCode(em) {
-    const b = dialog(head('КОД З ЛИСТА', 'Ми надіслали код на ' + em + '. Глянь і «Спам».') + inputH('123456', 'text') + errH +
-      '<div style="display:flex;gap:8px;margin-top:6px">' + btn('c', 'Назад', '#3a2a46', '#e8dcc8') + btn('o', 'УВІЙТИ', '#93c25b') + '</div>');
-    const inp = b.querySelector('.i'), err = b.querySelector('.e'); inp.inputMode = 'numeric'; inp.autocomplete = 'one-time-code';
-    const go = () => {
-      const code = String(inp.value || '').replace(/\D/g, '');
-      if (code.length < 6) { err.textContent = T('Введи код з листа'); return; }
-      err.style.color = '#b4abb2'; err.textContent = T('Перевіряємо…');
-      verify(em, code).then(afterLogin).catch(() => { err.style.color = '#ff6050'; err.textContent = T('Код не підходить або застарів'); });
+    b.querySelector('.tl').onclick = () => open(false); b.querySelector('.tr').onclick = () => open(true);
+    const fg = b.querySelector('.fg');
+    if (fg) fg.onclick = () => {
+      const em = String(inp.value || '').trim().toLowerCase();
+      if (!okEmail(em)) return say('Впиши пошту, і ми надішлемо посилання');
+      say('Надсилаємо…', true);
+      recover(em).then(() => say('Лист для зміни пароля надіслано на ' + em, true)).catch((e) => say(errText(e)));
     };
-    b.querySelector('.o').onclick = go; b.querySelector('.c').onclick = open;
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') close(); });
-    setTimeout(() => inp.focus(), 50);
+    for (const el of [inp, pw, pw2]) if (el) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') close(); });
+    setTimeout(() => (inp.value ? pw : inp).focus(), 50);
   }
+  // посилання «змінити пароль» з листа: …#access_token=…&type=recovery → нове вікно для пароля
+  function checkRecovery() {
+    const h = location.hash || ''; if (!/type=recovery/.test(h) || !/access_token=/.test(h)) return;
+    const q = new URLSearchParams(h.slice(1));
+    A.at = q.get('access_token'); A.rt = q.get('refresh_token'); A.exp = Date.now() + (+q.get('expires_in') || 3600) * 1000; save();
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* */ }
+    setTimeout(() => {
+      const b = dialog(head('НОВИЙ ПАРОЛЬ', 'Придумай новий пароль для акаунта') + pwH('p', 'новий пароль') + pwH('p2', 'повтори пароль') + errH +
+        '<div style="display:flex;gap:8px;margin-top:6px">' + btn('o', 'ЗБЕРЕГТИ ПАРОЛЬ', '#93c25b') + '</div>');
+      const pw = b.querySelector('.p'), pw2 = b.querySelector('.p2'), err = b.querySelector('.e');
+      b.querySelector('.o').onclick = () => {
+        const p1 = String(pw.value || '');
+        if (p1.length < 6) { err.textContent = T('Пароль — мінімум 6 символів'); return; }
+        if (p1 !== String(pw2.value || '')) { err.textContent = T('Паролі не збігаються'); return; }
+        req('/auth/v1/user', { method: 'PUT', headers: { Authorization: 'Bearer ' + A.at }, body: { password: p1 } })
+          .then((u) => { if (u && u.id) { A.uid = u.id; A.email = u.email || A.email; save(); } afterLogin(); toast(T('Пароль змінено!'), 2400); })
+          .catch((e) => { err.textContent = T(errText(e)); });
+      };
+    }, 1500);
+  }
+  checkRecovery();
   function afterLogin() {
     fetchCloud().then((row) => {
       if (!row || !row.data || !Object.keys(row.data).length) { return upload(true).then(() => { close(); toast(T('Акаунт збережено! Тепер прогрес у безпеці'), 3000); }); }
