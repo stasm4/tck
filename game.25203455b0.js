@@ -39900,7 +39900,7 @@ G.RU = {
     // хвиля-бос: евакуація відкривається лише після перемоги над босом
     const bossWave = S.mode !== 'daily' && (S.wave % 5 === 0 || S.modOn.major || S.modOn.rex || S.modOn.spec);
     let bossPend = S.majorThisWave && !S.major && !(S.bossList && S.bossList.length); // бус з босом ще їде
-    if (bossPend && S.bossFallback && S.waveT - (S.bossT0 || 0) > 9 && G.tck && G.tck.spawnGroup) {
+    if (bossPend && S.bossFallback && S.waveT - (S.bossT0 || 0) > 4 && G.tck && G.tck.spawnGroup) {
       const a = G.rng.next() * Math.PI * 2, fb = S.bossFallback; S.bossFallback = null;
       const out = G.tck.spawnGroup(p.x + Math.cos(a) * 110, p.y + Math.sin(a) * 70, fb.n, fb.types, { state: 'chase' });
       out.forEach((t, i) => fb.onCrew(t, i));
