@@ -10777,6 +10777,78 @@ G.RU = {
     v.add(th, tg, n, nf, ng, r, rf, rg);
     return 0.32;
   };
+
+  // ── заставка боса (83_modes): одна цілісна звукова сцена ~4.3 с, синхронна з анімацією ──
+  // 0–0.95 наростання (шум-свіп + суб + тривога) → тиша-«вдих» → 0.95 УДАР (суббас, тріск, металевий дзвін з відлунням)
+  // → удари на кожну літеру імені → мінорний «брасовий» акорд з литаврами → свист на виході
+  R.boss_intro = (v, t, o) => {
+    const KEY = { major: 73.42, rex: 55, spec: 82.41 }[o.kind] || 73.42, NL = Math.max(1, Math.min(12, o.n || 5));
+    const LT = 1.15, STEP = 0.075, HIT = 0.95, END = 4.3;
+    const out = gain(0.9); chain(out, v.out); v.add(out);
+    // відлуння для дзвону й акорду
+    const dl = ac.createDelay(0.5), fb = gain(0.32), dlf = filt('lowpass', 2600, 0.5), wet = gain(0.35);
+    dl.delayTime.value = 0.19; chain(dl, dlf, fb, dl); chain(dlf, wet, out); v.add(dl, fb, dlf, wet);
+    // 1) наростання: шум крізь смугу, що повзе вгору
+    const rn = noise(t, HIT), rf = filt('bandpass', 300, 1.4), rg = gain(0);
+    rf.frequency.setValueAtTime(300, t); rf.frequency.exponentialRampToValueAtTime(5200, t + HIT - 0.05);
+    rg.gain.setValueAtTime(0, t); rg.gain.linearRampToValueAtTime(0.32, t + HIT - 0.08); rg.gain.linearRampToValueAtTime(0, t + HIT - 0.02);
+    chain(rn, rf, rg, out); v.add(rn, rf, rg);
+    const dr = osc('sine', KEY / 2, t), dg = gain(0);
+    dr.frequency.setValueAtTime(KEY / 2, t); dr.frequency.linearRampToValueAtTime(KEY * 0.75, t + HIT - 0.05);
+    dg.gain.setValueAtTime(0, t); dg.gain.linearRampToValueAtTime(0.5, t + HIT - 0.1); dg.gain.linearRampToValueAtTime(0, t + HIT - 0.03);
+    chain(dr, dg, out); dr.stop(t + HIT); v.add(dr, dg);
+    // тиха тривога «ві-у» (два тони) під наростанням
+    const al = osc('triangle', 660, t), alf = filt('lowpass', 1800, 0.7), alg = gain(0);
+    for (let k = 0; k < 6; k++) al.frequency.setValueAtTime(k % 2 ? 880 : 660, t + k * 0.15);
+    alg.gain.setValueAtTime(0, t); alg.gain.linearRampToValueAtTime(0.07, t + 0.2); alg.gain.linearRampToValueAtTime(0, t + 0.9);
+    chain(al, alf, alg, out); al.stop(t + 0.92); v.add(al, alf, alg);
+    // 2) УДАР
+    const th = t + HIT;
+    const sub = osc('sine', 62, th), sg = gain(0);
+    sub.frequency.setValueAtTime(62, th); sub.frequency.exponentialRampToValueAtTime(27, th + 1.4);
+    sg.gain.setValueAtTime(0, th); sg.gain.linearRampToValueAtTime(1.0, th + 0.01); sg.gain.exponentialRampToValueAtTime(0.001, th + 1.6);
+    chain(sub, sg, out); sub.stop(th + 1.7); v.add(sub, sg);
+    const cn = noise(th, 1.4), cf = filt('lowpass', 7000, 0.6), cg = gain(0);
+    cf.frequency.setValueAtTime(7000, th); cf.frequency.exponentialRampToValueAtTime(260, th + 1.2);
+    cg.gain.setValueAtTime(0, th); cg.gain.linearRampToValueAtTime(0.7, th + 0.004); cg.gain.exponentialRampToValueAtTime(0.001, th + 1.3);
+    chain(cn, cf, cg, out); v.add(cn, cf, cg);
+    for (const [m, a] of [[4, 0.12], [5.98, 0.08], [8.52, 0.06], [11.9, 0.04]]) { // металевий дзвін
+      const x = osc('triangle', KEY * m, th), xg = gain(0);
+      xg.gain.setValueAtTime(0, th); xg.gain.linearRampToValueAtTime(a, th + 0.004); xg.gain.exponentialRampToValueAtTime(0.0005, th + 1.8);
+      chain(x, xg, out); xg.connect(dl); x.stop(th + 1.9); v.add(x, xg);
+    }
+    // 3) удари на кожну літеру (м'які «тайко», трохи вище з кожною)
+    for (let i = 0; i < NL; i++) {
+      const tl = t + LT + i * STEP, pf = 1 + i * 0.045;
+      const b = osc('sine', 150 * pf, tl), bg = gain(0);
+      b.frequency.setValueAtTime(150 * pf, tl); b.frequency.exponentialRampToValueAtTime(58 * pf, tl + 0.12);
+      bg.gain.setValueAtTime(0, tl); bg.gain.linearRampToValueAtTime(0.55, tl + 0.004); bg.gain.exponentialRampToValueAtTime(0.001, tl + 0.16);
+      const k = noise(tl, 0.03), kf = filt('highpass', 2500, 0.7), kg = gain(0);
+      kg.gain.setValueAtTime(0, tl); kg.gain.linearRampToValueAtTime(0.12, tl + 0.002); kg.gain.exponentialRampToValueAtTime(0.001, tl + 0.03);
+      chain(b, bg, out); chain(k, kf, kg, out); b.stop(tl + 0.18); v.add(b, bg, k, kf, kg);
+    }
+    // 4) акорд: мінорний, «брас» (розстроєні пили через фільтр, що відкривається)
+    const tc = t + LT + NL * STEP + 0.05, te = t + END - 0.35;
+    const cl = filt('lowpass', 300, 1.2), chg = gain(0);
+    cl.frequency.setValueAtTime(300, tc); cl.frequency.exponentialRampToValueAtTime(2200, tc + 0.25); cl.frequency.exponentialRampToValueAtTime(900, te);
+    chg.gain.setValueAtTime(0, tc); chg.gain.linearRampToValueAtTime(0.2, tc + 0.06); chg.gain.setValueAtTime(0.2, te - 0.3); chg.gain.linearRampToValueAtTime(0, te);
+    chain(cl, chg, out); chg.connect(dl); v.add(cl, chg);
+    for (const r of [1, 1.189, 1.498, 2, 2.378]) for (const dt of [-4, 4]) {
+      const x = osc('sawtooth', KEY * 2 * r, tc); x.detune.value = dt; chain(x, cl); x.stop(te + 0.05); v.add(x);
+    }
+    for (const [s, a] of [[0, 0.8], [0.55, 0.45], [1.1, 0.6]]) { // литаври
+      const tt = tc + s, x = osc('sine', KEY, tt), xg = gain(0);
+      x.frequency.setValueAtTime(KEY * 1.3, tt); x.frequency.exponentialRampToValueAtTime(KEY, tt + 0.08);
+      xg.gain.setValueAtTime(0, tt); xg.gain.linearRampToValueAtTime(a * 0.6, tt + 0.006); xg.gain.exponentialRampToValueAtTime(0.001, tt + 0.7);
+      chain(x, xg, out); x.stop(tt + 0.75); v.add(x, xg);
+    }
+    // 5) вихід: свист угору
+    const to = t + END - 0.45, wn = noise(to, 0.45), wf = filt('bandpass', 600, 2), wg = gain(0);
+    wf.frequency.setValueAtTime(600, to); wf.frequency.exponentialRampToValueAtTime(6000, to + 0.4);
+    wg.gain.setValueAtTime(0, to); wg.gain.linearRampToValueAtTime(0.25, to + 0.35); wg.gain.linearRampToValueAtTime(0, to + 0.45);
+    chain(wn, wf, wg, out); v.add(wn, wf, wg);
+    return END + 0.6;
+  };
   // диктор хвилі: «та-да-ДАМ» (стінгер)
   R.announce = (v, t) => {
     [[392, 0, 0.09], [523, 0.1, 0.09], [784, 0.2, 0.32]].forEach(([f, s, d]) => {
@@ -11282,7 +11354,9 @@ G.RU = {
     get silent() { return isSilent() || !!pendingSilence; },
     get volume() { return { music: vol.music, sfx: vol.sfx }; },
     get ctx() { return ac; },
-    get out() { return comp; }, // кінцевий вузол міксу (запис відео зі звуком)
+    get out() { return comp; },
+    // приглушити музику на sec секунд (заставка боса)
+    duckFor(sec) { if (!ac) return; duck = 0.18; applyVolumes(now(), 0.15); clearTimeout(this._dkT); this._dkT = setTimeout(() => { duck = 1; if (ac) applyVolumes(now(), 0.6); }, sec * 1000); }, // кінцевий вузол міксу (запис відео зі звуком)
     get stats() { return { tracks: tracks.length, voices: voices.length, gc: gcList.length }; },
 
     boot() {
@@ -39422,7 +39496,9 @@ G.RU = {
   function bossIntro(kind) {
     S.bossIntro = { kind, t0: G.realTime, wave: S.wave, landed: false, parts: [], lastL: -1, hp: 0 };
     if (G.slowmo) G.slowmo(0.03, INTRO_T * 1000); // світ майже завмирає
-    sfx('announce');
+    const info = BOSS_INFO[kind] || BOSS_INFO.major, nm = G.tr ? G.tr(info.name) : info.name;
+    sfx('boss_intro', { kind, n: nm.length });
+    if (G.audio && G.audio.duckFor) G.audio.duckFor(INTRO_T);
   }
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   const ease = (x) => 1 - Math.pow(1 - clamp01(x), 3);
@@ -39476,7 +39552,7 @@ G.RU = {
       ctx.globalAlpha = 1;
       // поява: спалах, ударна хвиля, іскри
       if (!bi.landed && e > REV) {
-        bi.landed = true; if (G.camera && G.camera.shake) G.camera.shake(12, 600); sfx('hit'); sfx('explosion');
+        bi.landed = true; if (G.camera && G.camera.shake) G.camera.shake(12, 600);
         if (navigator.vibrate) try { navigator.vibrate([60, 40, 120]); } catch (e) { /* */ }
         const NP = G.quality === 'low' ? 24 : G.quality === 'medium' ? 45 : 70;
         for (let q = 0; q < NP; q++) { const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 260; bi.parts.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.5 + Math.random() * 0.8, t: 0, c: Math.random() < 0.5 ? info.col : '#fff6d0', s: 1 + (q % 3) }); }
@@ -39499,7 +39575,7 @@ G.RU = {
     for (let li = 0; li < name.length; li++) {
       const ch = name[li], cw = u.measure ? u.measure(ch, size) : size * 0.6, le = e - LT - li * step;
       if (le > 0) {
-        if (li > bi.lastL) { bi.lastL = li; if (G.camera && G.camera.shake) G.camera.shake(3, 90); sfx('click'); if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) { /* */ } }
+        if (li > bi.lastL) { bi.lastL = li; if (G.camera && G.camera.shake) G.camera.shake(3, 90); if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) { /* */ } }
         const sc = 1 + 2.2 * (1 - ease(le / 0.12)), al = clamp01(le / 0.06), off = 3 * (1 - ease(le / 0.3));
         ctx.save(); ctx.globalAlpha = al * (1 - out); ctx.translate(xx + cw / 2, ty + size / 2); ctx.scale(sc, sc); ctx.translate(-(xx + cw / 2), -(ty + size / 2));
         if (off > 0.3) { u.text(ctx, ch, xx - off, ty, { size, color: '#ff2a4a' }); u.text(ctx, ch, xx + off, ty, { size, color: '#2ad8ff' }); }
@@ -39569,7 +39645,6 @@ G.RU = {
     G.bus.spawnDrop(110, 320, { crew: n, crewTypes: S.bossFallback.types, onCrew });
     if (G.tck.setWanted) G.tck.setWanted(3);
     bossIntro(kind);
-    sfx('shout', { deep: true });
   }
   function spawnMajor() {
     if (!G.bus || !G.bus.spawnDrop || !G.tck) return;
@@ -39587,7 +39662,6 @@ G.RU = {
     G.bus.spawnDrop(110, 320, { crew: 3, crewTypes: ['rude', 'polite', 'tired'], onCrew });
     if (G.tck.setWanted) G.tck.setWanted(3);
     bossIntro('major');
-    sfx('shout', { deep: true });
   }
 
   // ═══════════════════════════ Підбирачки на шляху ═══════════════════════════
