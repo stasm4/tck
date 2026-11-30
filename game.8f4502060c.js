@@ -39417,56 +39417,125 @@ G.RU = {
     rex: { name: 'РЕКСИ', sub: 'МИ — РЕКСИ. ДОКУМЕНТИ!', col: '#ff8a3a', dark: '#6a2a08', n: 2, k: 2.6 },
     spec: { name: 'СПЕЦНАЗ ТЦК', sub: 'ВСІМ СТОЯТИ! РУКИ ЗА ГОЛОВУ!', col: '#ff4040', dark: '#5a0a12', n: 3, k: 2.8 },
   };
-  const INTRO_T = 2.9;
+  const INTRO_T = 4.3;
   function bossIntro(kind) {
-    S.bossIntro = { kind, t0: G.realTime, wave: S.wave, landed: false };
-    if (G.slowmo) G.slowmo(0.04, INTRO_T * 1000); // світ майже завмирає
+    S.bossIntro = { kind, t0: G.realTime, wave: S.wave, landed: false, parts: [], lastL: -1, hp: 0 };
+    if (G.slowmo) G.slowmo(0.03, INTRO_T * 1000); // світ майже завмирає
     sfx('announce');
   }
-  const ease = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
-  const backOut = (x) => { x = Math.max(0, Math.min(1, x)); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const ease = (x) => 1 - Math.pow(1 - clamp01(x), 3);
+  const backOut = (x) => { x = clamp01(x); const c = 2.2; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+  const silCache = {};
+  function bossSil(img, key, col) { const k = key + col; if (silCache[k]) return silCache[k]; const c = G.util.makeCanvas(img.width, img.height), x = c.getContext('2d'); x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); silCache[k] = c; return c; }
   function drawBossIntro(ctx, u) {
     const bi = S && S.bossIntro; if (!bi) return;
     const e = G.realTime - bi.t0, W = VW(), H = VH(), info = BOSS_INFO[bi.kind] || BOSS_INFO.major;
     if (e > INTRO_T) { S.bossIntro = null; return; }
-    const out = ease((e - (INTRO_T - 0.45)) / 0.45);           // 0 → 1 на виході
+    const REV = 0.95, out = ease((e - (INTRO_T - 0.4)) / 0.4), shake = (a) => (Math.random() - 0.5) * a;
+    let sx = 0, sy = 0;
+    if (e > REV && e < REV + 0.45) { const k = 1 - (e - REV) / 0.45; sx = shake(14 * k); sy = shake(10 * k); }
     ctx.save();
-    // затемнення світу
-    ctx.fillStyle = 'rgba(8,4,14,' + (0.62 * ease(e / 0.2) * (1 - out)) + ')'; ctx.fillRect(0, 0, W, H);
-    // кольорова діагональна смуга з біжучими полосами
-    const bandY = H * 0.5, bh = 86, slide = (1 - ease((e - 0.05) / 0.32)) * -W - out * W * 1.2;
-    ctx.save(); ctx.translate(W / 2 + slide, bandY); ctx.rotate(-0.12);
-    ctx.fillStyle = info.dark; ctx.fillRect(-W, -bh / 2 - 6, W * 2, bh + 12);
-    ctx.fillStyle = info.col; ctx.fillRect(-W, -bh / 2, W * 2, bh);
-    ctx.fillStyle = 'rgba(0,0,0,0.14)'; for (let i = -30; i < 30; i++) { const xx = i * 22 + ((e * 160) % 22); ctx.beginPath(); ctx.moveTo(xx, -bh / 2); ctx.lineTo(xx + 10, -bh / 2); ctx.lineTo(xx - 6, bh / 2); ctx.lineTo(xx - 16, bh / 2); ctx.fill(); }
-    ctx.fillStyle = 'rgba(255,255,255,0.75)'; for (let i = 0; i < 14; i++) { const ly = ((i * 37) % bh) - bh / 2, lx = ((i * 97 + e * 900) % (W * 2)) - W; ctx.fillRect(lx, ly, 30 + (i % 3) * 18, 1); }
-    ctx.restore();
-    // бос (власна модель) вилітає справа з пружиною і «гупає»
+    // 1) затемнення + пульсуюча червона віньєтка-тривога
+    ctx.fillStyle = 'rgba(6,2,10,' + (0.72 * ease(e / 0.25) * (1 - out)) + ')'; ctx.fillRect(0, 0, W, H);
+    const pulse = 0.35 + 0.35 * Math.abs(Math.sin(e * 7));
+    const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, W * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(200,20,20,' + (pulse * (1 - out)) + ')');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    ctx.translate(sx, sy);
+    // 2) радіальні «speed lines» від боса
+    const cx = W * 0.68, cy = H * 0.56;
+    if (e > 0.15) {
+      ctx.save(); ctx.globalAlpha = 0.32 * ease((e - 0.15) / 0.3) * (1 - out); ctx.translate(cx, cy); ctx.rotate(e * 0.6);
+      for (let k = 0; k < 28; k++) { const a = k / 28 * Math.PI * 2, w = (k % 2 ? 0.05 : 0.012) + 0.012 * ((k * 7) % 3); ctx.fillStyle = k % 2 ? info.col : '#fff6d0'; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 40, Math.sin(a) * 40); ctx.lineTo(Math.cos(a - w) * W, Math.sin(a - w) * W); ctx.lineTo(Math.cos(a + w) * W, Math.sin(a + w) * W); ctx.fill(); }
+      ctx.restore();
+      // сяйво за босом
+      const gl = ctx.createRadialGradient(cx, cy, 4, cx, cy, 120); gl.addColorStop(0, info.col); gl.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.7 * (1 - out) * (e > REV ? 1 : 0.4); ctx.fillStyle = gl; ctx.fillRect(cx - 130, cy - 130, 260, 260); ctx.globalAlpha = 1;
+    }
+    // 3) бос: спершу чорний силует росте з глибини, на REV — спалах і колір
     const img = G.tck_bossImg ? G.tck_bossImg(bi.kind, false, Math.floor(G.realTime * 6) % 2) : null;
     if (img) {
-      const p0 = backOut((e - 0.25) / 0.45), K = info.k;
-      const bx = W + 90 - (W + 90 - W * 0.72) * p0 + out * W * 0.6, by = bandY + 48;
-      if (!bi.landed && e > 0.62) { bi.landed = true; if (G.camera && G.camera.shake) G.camera.shake(9, 450); sfx('hit'); }
-      const flash = bi.landed ? Math.max(0, 1 - (e - 0.62) / 0.18) : 0;
+      const g0 = backOut((e - 0.2) / 0.7), K = info.k * (0.35 + 0.65 * g0) * (1 + out * 1.5);
       ctx.imageSmoothingEnabled = false;
-      for (let i = info.n - 1; i >= 0; i--) { // загін: задні фігури темніші й менші
-        const k = K * (1 - i * 0.14), w = img.width * k, h = img.height * k, ox = -i * 34, oy = -i * 6;
-        ctx.globalAlpha = i ? 0.75 : 1;
-        ctx.drawImage(img, Math.round(bx + ox - w / 2), Math.round(by + oy - h), Math.round(w), Math.round(h));
-        if (i) { ctx.globalAlpha = 0.35; ctx.fillStyle = '#000'; }
+      for (let i = info.n - 1; i >= 0; i--) {
+        const k = K * (1 - i * 0.13), w = img.width * k, h = img.height * k, ox = -i * 36 * g0, oy = -i * 8;
+        const pic = e < REV ? bossSil(img, bi.kind + (Math.floor(G.realTime * 6) % 2), '#0a0610') : (i ? bossSil(img, bi.kind + (Math.floor(G.realTime * 6) % 2) + 'b', 'rgba(20,8,20,0.45)') : img);
+        ctx.globalAlpha = (1 - out) * (i ? 0.9 : 1);
+        const X0 = Math.round(cx + ox - w / 2), Y0 = Math.round(cy + 46 + oy - h);
+        if (e < REV) { // світний контур кольору боса навколо чорного силуету
+          const rim = bossSil(img, bi.kind + 'r' + (Math.floor(G.realTime * 6) % 2), info.col);
+          ctx.globalAlpha = (0.6 + 0.4 * Math.sin(e * 20)) * (1 - out);
+          for (const d of [[-3, 0], [3, 0], [0, -3], [0, 3]]) ctx.drawImage(rim, X0 + d[0], Y0 + d[1], Math.round(w), Math.round(h));
+          ctx.globalAlpha = 1 - out;
+        }
+        ctx.drawImage(pic, X0, Y0, Math.round(w), Math.round(h));
       }
       ctx.globalAlpha = 1;
-      if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + (0.7 * flash) + ')'; ctx.fillRect(0, 0, W, H); }
+      // поява: спалах, ударна хвиля, іскри
+      if (!bi.landed && e > REV) {
+        bi.landed = true; if (G.camera && G.camera.shake) G.camera.shake(12, 600); sfx('hit'); sfx('explosion');
+        for (let q = 0; q < 70; q++) { const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 260; bi.parts.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.5 + Math.random() * 0.8, t: 0, c: Math.random() < 0.5 ? info.col : '#fff6d0', s: 1 + (q % 3) }); }
+      }
+      if (e > REV) {
+        const re = e - REV;
+        for (let r = 0; r < 2; r++) { const rr = re * (420 - r * 140), a = Math.max(0, 1 - re / (0.6 + r * 0.2)); if (a > 0) { ctx.strokeStyle = r ? info.col : '#ffffff'; ctx.globalAlpha = a; ctx.lineWidth = 5 - r * 2; ctx.beginPath(); ctx.ellipse(cx, cy + 30, rr, rr * 0.45, 0, 0, Math.PI * 2); ctx.stroke(); } }
+        ctx.globalAlpha = 1;
+        const dt = Math.min(0.05, Math.max(0, G.realTime - (bi.lt == null ? G.realTime : bi.lt))); bi.lt = G.realTime;
+        for (const pt of bi.parts) { pt.t += dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 160 * dt; pt.vx *= 0.97; if (pt.t < pt.life) { ctx.globalAlpha = 1 - pt.t / pt.life; ctx.fillStyle = pt.c; ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.s, pt.s); } }
+        ctx.globalAlpha = 1;
+        const fl = Math.max(0, 1 - re / 0.22); if (fl > 0) { ctx.fillStyle = 'rgba(255,255,255,' + (0.85 * fl) + ')'; ctx.fillRect(-20, -20, W + 40, H + 40); }
+      }
     }
-    // текст: «БОС · ХВИЛЯ N», велике імʼя, цитата друкується
-    const tx = -220 + (W * 0.06 + 220) * ease((e - 0.38) / 0.3) - out * W;
-    u.text(ctx, 'БОС · ХВИЛЯ ' + bi.wave, tx, bandY - 34, { size: 10, color: '#1a0e20' });
-    u.text(ctx, info.name, tx, bandY - 22, { size: bi.kind === 'spec' ? 22 : 30, color: '#fff8e0', outline: '#1a0e20', shadow: true });
-    const q = info.sub, nch = Math.max(0, Math.min(q.length, Math.floor((e - 0.85) * 34)));
-    if (nch > 0) u.text(ctx, q.slice(0, nch), tx, bandY + 16, { size: 9, color: '#1a0e20' });
-    // кіно-смуги
-    const bar = 34 * ease(e / 0.22) * (1 - out);
+    // 4) імʼя — кожна літера «гупає» з хроматичним зсувом
+    const name = (G.tr ? G.tr(info.name) : info.name), size = name.length > 8 ? 22 : 32, LT = 1.15, step = 0.075;
+    let tx = Math.round(W * 0.05 - out * W), ty = Math.round(H * 0.38);
+    u.text(ctx, (G.tr ? G.tr('БОС · ХВИЛЯ') : 'БОС · ХВИЛЯ') + ' ' + bi.wave, tx, ty - 14, { size: 9, color: info.col, shadow: true });
+    let xx = tx;
+    for (let li = 0; li < name.length; li++) {
+      const ch = name[li], cw = u.measure ? u.measure(ch, size) : size * 0.6, le = e - LT - li * step;
+      if (le > 0) {
+        if (li > bi.lastL) { bi.lastL = li; if (G.camera && G.camera.shake) G.camera.shake(3, 90); }
+        const sc = 1 + 2.2 * (1 - ease(le / 0.12)), al = clamp01(le / 0.06), off = 3 * (1 - ease(le / 0.3));
+        ctx.save(); ctx.globalAlpha = al * (1 - out); ctx.translate(xx + cw / 2, ty + size / 2); ctx.scale(sc, sc); ctx.translate(-(xx + cw / 2), -(ty + size / 2));
+        if (off > 0.3) { u.text(ctx, ch, xx - off, ty, { size, color: '#ff2a4a' }); u.text(ctx, ch, xx + off, ty, { size, color: '#2ad8ff' }); }
+        u.text(ctx, ch, xx, ty, { size, color: '#fff8e0', outline: '#1a0e20', shadow: true });
+        ctx.restore();
+      }
+      xx += cw;
+    }
+    // підкреслення-смуга
+    const ul = ease((e - LT - name.length * step) / 0.3); if (ul > 0) { ctx.fillStyle = info.col; ctx.fillRect(tx, ty + size + 4, Math.round((xx - tx) * ul), 3); }
+    // 5) цитата друкарською машинкою + смуга HP, що наповнюється
+    const q = (G.tr ? G.tr(info.sub) : info.sub), qe = e - (LT + name.length * step + 0.2), nch = Math.max(0, Math.min(q.length, Math.floor(qe * 40)));
+    if (nch > 0) u.text(ctx, '«' + q.slice(0, nch) + (nch < q.length ? '' : '»'), tx, ty + size + 12, { size: 9, color: '#fde98f', shadow: true });
+    const he = e - (LT + name.length * step + 0.6);
+    if (he > 0) {
+      const mx = S.bossHpTotal || 0;
+      const k = ease(he / 0.7), bw = 150;
+      ctx.globalAlpha = 1 - out; ctx.fillStyle = 'rgba(20,10,24,0.9)'; ctx.fillRect(tx, ty + size + 26, bw + 4, 9);
+      ctx.fillStyle = '#d8443a'; ctx.fillRect(tx + 2, ty + size + 28, Math.round(bw * k), 5);
+      u.text(ctx, 'HP ' + (mx ? Math.round(mx * k) : '???'), tx + bw + 10, ty + size + 25, { size: 8, color: '#fbf6ea', shadow: true });
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    // 6) смуги-«небезпека» зверху і знизу + кіно-рамка
+    const bar = 28 * ease(e / 0.25) * (1 - out);
+    ctx.save();
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, bar); ctx.fillRect(0, H - bar, W, bar);
+    if (bar > 6) {
+      const tape = (y, dir) => {
+        ctx.save(); ctx.beginPath(); ctx.rect(0, y, W, 12); ctx.clip();
+        ctx.fillStyle = info.col; ctx.fillRect(0, y, W, 12); ctx.fillStyle = '#120a14';
+        const sh = (e * 90 * dir) % 24;
+        for (let k = -2; k < W / 12 + 2; k++) { const x0 = k * 24 + sh; ctx.beginPath(); ctx.moveTo(x0, y + 12); ctx.lineTo(x0 + 12, y); ctx.lineTo(x0 + 20, y); ctx.lineTo(x0 + 8, y + 12); ctx.fill(); }
+        for (let k = -1; k < 6; k++) { const lx = ((k * 120 + e * 70 * dir) % (W + 120) + W + 120) % (W + 120) - 60; ctx.fillStyle = '#120a14'; ctx.fillRect(lx - 4, y + 1, 52, 10); u.text(ctx, '! БОС !', lx, y + 2, { size: 7, color: info.col }); }
+        ctx.restore();
+      };
+      tape(bar - 12, 1); tape(H - bar, -1);
+    }
+    // вихід — білий «зум-спалах»
+    if (out > 0) { ctx.fillStyle = 'rgba(255,255,255,' + (Math.sin(out * Math.PI) * 0.6) + ')'; ctx.fillRect(0, 0, W, H); }
     ctx.restore();
   }
   // боси: що далі коло — то більше HP; онлайн — ще більше (кожен гравець +50%)
@@ -39482,6 +39551,7 @@ G.RU = {
     S.majorThisWave = true; S.bossKind = kind; S.bossList = [];
     if (G.tck.forceChase) G.tck.forceChase('major');
     const rex = kind === 'rex', n = rex ? 3 : 4;
+    S.bossHpTotal = n * bossHp(rex ? 240 : 130);
     S.bossT0 = S.waveT; S.bossFallback = { n, types: rex ? ['rude', 'rude', 'rude'] : ['sprinter', 'sly', 'sprinter', 'rude'] };
     const onCrew = (t) => {
       if (!S.bossList || S.bossList.length >= n) return; // загін уже повний (напр. запасний спавн) — пізній бус не додає нових босів
@@ -39501,6 +39571,7 @@ G.RU = {
     if (!G.bus || !G.bus.spawnDrop || !G.tck) return;
     S.majorThisWave = true; S.bossKind = 'major'; S.bossList = null;
     if (G.tck.forceChase) G.tck.forceChase('major');
+    S.bossHpTotal = bossHp(360);
     S.bossT0 = S.waveT;
     const onCrew = (mj, i) => {
       if (i !== 0 || S.major) return;
