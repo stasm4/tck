@@ -2749,7 +2749,10 @@ G.RU = {
 "СПЕЦНАЗ ТЦК": "СПЕЦНАЗ ТЦК",
 "МИ — РЕКСИ. ДОКУМЕНТИ!": "МЫ — РЕКСЫ. ДОКУМЕНТЫ!",
 "ВСІМ СТОЯТИ! РУКИ ЗА ГОЛОВУ!": "ВСЕМ СТОЯТЬ! РУКИ ЗА ГОЛОВУ!",
-"БОС · ХВИЛЯ": "БОСС · ВОЛНА"
+"БОС · ХВИЛЯ": "БОСС · ВОЛНА",
+"БОСА ПЕРЕМОЖЕНО! БІЖИ ДО ТОЧКИ!": "БОСС ПОБЕЖДЁН! БЕГИ К ТОЧКЕ!",
+"Спершу переможи боса!": "Сначала победи босса!",
+"ПЕРЕМОЖИ БОСА — ТОДІ ЕВАКУАЦІЯ": "ПОБЕДИ БОССА — ТОГДА ЭВАКУАЦИЯ"
 };
 
 
@@ -39074,7 +39077,7 @@ G.RU = {
     const p = G.player;
     // Round 29: ТЦК, що здались у минулій хвилі, не лишаються стояти біля гравця в новій
     if (!first && G.tck && G.tck.list) for (const t of G.tck.list) if (t.alive && !t.ko && t.state === 'give_up') t.fadeOut = true;
-    S.wave = n; S.waveT = 0; S.overtime = false; S.majorThisWave = false; S.major = null; S.bossList = null; S.bossKind = null; S.bossIntro = null; S.late = false; S.cleared = false; S.clearT = 0;
+    S.wave = n; S.waveT = 0; S.overtime = false; S.majorThisWave = false; S.major = null; S.bossList = null; S.bossKind = null; S.bossIntro = null; S.bossFallback = null; S.bossBeaten = false; S.bossLock = false; S.late = false; S.cleared = false; S.clearT = 0;
     S.waveContact = !!(G.tck && G.tck.chaseActive);
     S.contacts[n] = S.contacts[n] || 0;
     S.waveScore = 0; S.povistka = false; S.dispatches = 0;
@@ -39479,13 +39482,17 @@ G.RU = {
     S.majorThisWave = true; S.bossKind = kind; S.bossList = [];
     if (G.tck.forceChase) G.tck.forceChase('major');
     const rex = kind === 'rex', n = rex ? 3 : 4;
-    G.bus.spawnDrop(110, 320, { crew: n, crewTypes: rex ? ['rude', 'rude', 'rude'] : ['sprinter', 'sly', 'sprinter', 'rude'], onCrew: (t) => {
+    S.bossT0 = S.waveT; S.bossFallback = { n, types: rex ? ['rude', 'rude', 'rude'] : ['sprinter', 'sly', 'sprinter', 'rude'] };
+    const onCrew = (t) => {
+      if (!S.bossList || S.bossList.length >= n) return; // загін уже повний (напр. запасний спавн) — пізній бус не додає нових босів
       t.isMajor = true; t.isBoss = true; t.stamina = 999;
       if (rex) { t.bossSkin = 'rex'; t.w = 14; t.maxHp = t.hp = bossHp(240); t.speed = Math.min(t.speed, 72); }
       else { t.bossSkin = 'spec'; t.maxHp = t.hp = bossHp(130); t.speed = Math.max(t.speed, 102); }
       S.bossList.push(t);
       if (S.bossList.length === 1 && G.ui && G.ui.bubble) G.ui.bubble(t, rex ? 'МИ — РЕКСИ! ДОКУМЕНТИ!' : 'СПЕЦНАЗ! ВСІМ СТОЯТИ!', 2200, { style: 'shout' });
-    } });
+    };
+    S.bossFallback.onCrew = onCrew;
+    G.bus.spawnDrop(110, 320, { crew: n, crewTypes: S.bossFallback.types, onCrew });
     if (G.tck.setWanted) G.tck.setWanted(3);
     bossIntro(kind);
     sfx('shout', { deep: true });
@@ -39494,12 +39501,15 @@ G.RU = {
     if (!G.bus || !G.bus.spawnDrop || !G.tck) return;
     S.majorThisWave = true; S.bossKind = 'major'; S.bossList = null;
     if (G.tck.forceChase) G.tck.forceChase('major');
-    G.bus.spawnDrop(110, 320, { crew: 3, crewTypes: ['rude', 'polite', 'tired'], onCrew: (mj, i) => {
-      if (i !== 0) return;
+    S.bossT0 = S.waveT;
+    const onCrew = (mj, i) => {
+      if (i !== 0 || S.major) return;
       mj.isMajor = true; mj.isBoss = true; mj.bossSkin = 'major'; mj.w = 14; mj.maxHp = mj.hp = bossHp(360); mj.speed = Math.min(mj.speed, 76); mj.stamina = 999;
       S.major = mj;
       if (G.ui && G.ui.bubble) G.ui.bubble(mj, MEGA[0], 2200, { style: 'shout' });
-    } });
+    };
+    S.bossFallback = { n: 1, types: ['rude'], onCrew };
+    G.bus.spawnDrop(110, 320, { crew: 3, crewTypes: ['rude', 'polite', 'tired'], onCrew });
     if (G.tck.setWanted) G.tck.setWanted(3);
     bossIntro('major');
     sfx('shout', { deep: true });
@@ -39738,7 +39748,23 @@ G.RU = {
     if (S.goalAlt && !p.hidden && !p.riding && Math.hypot(p.x - S.goalAlt.x, p.y - S.goalAlt.y) < 28) { S.goal = S.goalAlt; S.goalAlt = null; S.altTaken = true; S.holdT = 0; S.holdIn = false; big('РИЗИК ×2!', 900, { color: '#f7c948', size: 18 }); }
     const g = S.goal;
     const inGoal = g && !p.hidden && !p.riding && Math.hypot(p.x - g.x, p.y - g.y) < 28;
-    if (inGoal) {
+    // хвиля-бос: евакуація відкривається лише після перемоги над босом
+    const bossWave = S.mode !== 'daily' && (S.wave % 5 === 0 || S.modOn.major || S.modOn.rex || S.modOn.spec);
+    let bossPend = S.majorThisWave && !S.major && !(S.bossList && S.bossList.length); // бус з босом ще їде
+    if (bossPend && S.bossFallback && S.waveT - (S.bossT0 || 0) > 9 && G.tck && G.tck.spawnGroup) {
+      const a = G.rng.next() * Math.PI * 2, fb = S.bossFallback; S.bossFallback = null;
+      const out = G.tck.spawnGroup(p.x + Math.cos(a) * 110, p.y + Math.sin(a) * 70, fb.n, fb.types, { state: 'chase' });
+      out.forEach((t, i) => fb.onCrew(t, i));
+      if (G.tck.forceChase) G.tck.forceChase('major');
+    }
+    if (bossPend && S.waveT - (S.bossT0 || 0) > 30) bossPend = false; // страховка
+    const bossUp = !!(bossWave && (!S.majorThisWave || bossPend || (S.major && S.major.alive && !S.major.ko) || (S.bossList && S.bossList.some((t) => t.alive && !t.ko))));
+    if (bossWave && !bossUp && !S.bossBeaten) { S.bossBeaten = true; big('БОСА ПЕРЕМОЖЕНО! БІЖИ ДО ТОЧКИ!', 1800, { color: '#93c25b', size: 18 }); S.waveDur = Math.max(S.waveDur, S.waveT + 25); }
+    S.bossLock = bossUp;
+    if (bossUp) {
+      S.waveDur = Math.max(S.waveDur, S.waveT + 20); // поки бос живий — не запізнюєшся
+      if (inGoal) { S.holdIn = false; S.holdT = 0; S.lockSayT = (S.lockSayT || 0) - dt; if (S.lockSayT <= 0) { S.lockSayT = 2.5; if (G.ui && G.ui.bubble) G.ui.bubble(p, 'Спершу переможи боса!', 1600, { style: 'shout' }); } }
+    } else if (inGoal) {
       if (!S.holdIn) { S.holdIn = true; if (G.ui && G.ui.bubble) G.ui.bubble(p, HOLD_LINES[g.kind] || 'Ще трохи…', 1500, { style: 'say' }); sfx('click'); }
       S.holdT += dt;
       if (S.holdT >= S.holdNeed) { reachGoal(); return; }
@@ -39918,6 +39944,7 @@ G.RU = {
     if (G.state === 'perk' || S.offers) return { kind: 'text', text: 'ХВИЛЮ ПРОЙДЕНО', color: '#93c25b' };
     if (S.cleared) return { kind: 'text', text: 'ЕВАКУЙОВАНО!', color: '#93c25b' };
     if (G.realTime - S.handT < HEAT.flash) return { kind: 'text', text: 'ТЕБЕ ЗДАЛИ!', color: '#ff6050', blink: true };
+    if (S.bossLock) return { kind: 'text', text: 'ПЕРЕМОЖИ БОСА — ТОДІ ЕВАКУАЦІЯ', color: '#ff8a3a', blink: true };
     if (S.late) return { kind: 'text', text: 'ЗАПІЗНИВСЯ — ОБЛАВА!', color: '#ff6050', blink: true };
     if (chase) return { kind: 'text', text: busesHunting() >= 2 ? 'ОБЛАВА — ТІКАЙ!' : 'ПОГОНЯ — ТІКАЙ!', color: '#ef8a3b' };
     const th = G.bus && G.bus.threat;
