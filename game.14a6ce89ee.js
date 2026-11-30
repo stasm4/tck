@@ -19742,7 +19742,7 @@ G.RU = {
   class Player extends G.Entity {
     constructor(x, y) {
       super(x, y, 10, 6, 'player');
-      this.maxHp = CFG.HP; this.hp = this.maxHp;
+      this.maxHp = CFG.HP + Math.max(0, bonus('maxHp', 0) || 0); this.hp = this.maxHp; // прокачка «Міцна шкіра» — і в сюжеті
       this.maxEnergy = Math.round(CFG.ENERGY * bonus('energy', 1)); this.energy = this.maxEnergy;
       this.hero = (G.heroes && G.heroes.cur) || 'andriy';
       this.skin = G.heroes ? G.heroes.skinFor(this.hero) : ((G.progress && G.progress.equipped) || 'office');
@@ -20284,7 +20284,7 @@ G.RU = {
 
     heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); }
     addEnergy(n) { this.energy = Math.min(this.maxEnergy, this.energy + n); if (this.energy >= CFG.EXHAUST_MIN) this.exhausted = false; }
-    addBuff(name, sec) { this.buffs[name] = Math.max(this.buffs[name] || 0, sec); }
+    addBuff(name, sec) { if (name === 'radar') sec *= posBonus('radarTime'); this.buffs[name] = Math.max(this.buffs[name] || 0, sec); } // «Гаджети»: радар довше
 
     // ───────── ховання ─────────
     _nearHide() {
@@ -36332,6 +36332,12 @@ G.RU = {
     const p = G.player;
     S.inited = true;
     const d = S.def;
+    if (!S.mode && G.progress && G.progress.bonus) { // прокачка в сюжетних місіях: банани на старті («Гаджети»), пізніший перший бус («Знайомий у ТЦК»)
+      const nb = Math.floor(G.progress.bonus('bananas') || 0);
+      if (p && G.items && G.items.spawn) for (let i = 0; i < nb; i++) { const a = i * 2.1 + 0.5; G.items.spawn('banana', p.x + Math.cos(a) * 26, p.y + Math.sin(a) * 18); }
+      const fd = G.progress.bonus('firstBusDelay') || 0;
+      if (fd > 0 && G.bus && G.bus.spawnT != null && G.bus.spawnT < 1000) G.bus.spawnT += fd;
+    }
     if (S.mode) {
       S.done = true; // кроків нема; події/блокпости — через forceEvent
       placePriest(); S.priestTried = true;
@@ -39113,7 +39119,7 @@ G.RU = {
     const ob = p.addBuff;
     if (typeof ob === 'function' && !p._modesBuff) {
       p._modesBuff = true;
-      p.addBuff = function (name, sec) { return ob.call(this, name, name === 'radar' ? sec * (P().bonus('radarTime') || 1) : sec); };
+      p.addBuff = function (name, sec) { return ob.call(this, name, sec); }; // радар із «Гаджетів» тепер рахує сам 50_player
     }
     const oc = p.catch;
     if (typeof oc === 'function' && !p._modesCatch) {
