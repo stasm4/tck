@@ -2752,7 +2752,35 @@ G.RU = {
 "БОС · ХВИЛЯ": "БОСС · ВОЛНА",
 "БОСА ПЕРЕМОЖЕНО! БІЖИ ДО ТОЧКИ!": "БОСС ПОБЕЖДЁН! БЕГИ К ТОЧКЕ!",
 "Спершу переможи боса!": "Сначала победи босса!",
-"ПЕРЕМОЖИ БОСА — ТОДІ ЕВАКУАЦІЯ": "ПОБЕДИ БОССА — ТОГДА ЭВАКУАЦИЯ"
+"ПЕРЕМОЖИ БОСА — ТОДІ ЕВАКУАЦІЯ": "ПОБЕДИ БОССА — ТОГДА ЭВАКУАЦИЯ",
+"ЗБЕРЕГТИ АКАУНТ (ПОШТА)": "СОХРАНИТЬ АККАУНТ (ПОЧТА)",
+"ЗБЕРЕГТИ АКАУНТ": "СОХРАНИТЬ АККАУНТ",
+"Введи пошту — надішлемо код. Прогрес, скіни, пас і друзі збережуться, навіть якщо видалиш гру.": "Введи почту — пришлём код. Прогресс, скины, пасс и друзья сохранятся, даже если удалишь игру.",
+"НАДІСЛАТИ КОД": "ОТПРАВИТЬ КОД",
+"Скасувати": "Отмена",
+"Перевір пошту": "Проверь почту",
+"Надсилаємо…": "Отправляем…",
+"Забагато спроб — зачекай кілька хвилин": "Слишком много попыток — подожди несколько минут",
+"Не вдалося надіслати лист. Спробуй пізніше": "Не удалось отправить письмо. Попробуй позже",
+"КОД З ЛИСТА": "КОД ИЗ ПИСЬМА",
+"УВІЙТИ": "ВОЙТИ",
+"Введи код з листа": "Введи код из письма",
+"Перевіряємо…": "Проверяем…",
+"Код не підходить або застарів": "Код не подходит или устарел",
+"Акаунт збережено! Тепер прогрес у безпеці": "Аккаунт сохранён! Теперь прогресс в безопасности",
+"ЗНАЙДЕНО ЗБЕРЕЖЕННЯ": "НАЙДЕНО СОХРАНЕНИЕ",
+"ЗАВАНТАЖИТИ З АКАУНТА": "ЗАГРУЗИТЬ ИЗ АККАУНТА",
+"ЗАЛИШИТИ ЦЕЙ ПРИСТРІЙ": "ОСТАВИТЬ ЭТО УСТРОЙСТВО",
+"«Залишити» — перезапише збереження в акаунті цим пристроєм": "«Оставить» — перезапишет сохранение в аккаунте этим устройством",
+"Акаунт збережено!": "Аккаунт сохранён!",
+"АКАУНТ": "АККАУНТ",
+"ЗБЕРЕГТИ ЗАРАЗ": "СОХРАНИТЬ СЕЙЧАС",
+"ВИЙТИ З АКАУНТА": "ВЫЙТИ ИЗ АККАУНТА",
+"Збережено в акаунт": "Сохранено в аккаунт",
+"Ти вийшов з акаунта. Прогрес на цьому пристрої лишився": "Ты вышел из аккаунта. Прогресс на этом устройстве остался",
+"Акаунт відновлено! Перезавантажуємо…": "Аккаунт восстановлен! Перезагружаем…",
+"Акаунти запрацюють з наступним оновленням": "Аккаунты заработают со следующим обновлением",
+"Увійшли, але не вдалося синхронізувати. Спробуй пізніше": "Вошли, но не удалось синхронизировать. Попробуй позже"
 };
 
 
@@ -44430,6 +44458,7 @@ G.RU = {
     smallBtn(ctx, { x: c.x + 8 + (bw + 4) / 2, y, w: (bw - 4) / 2, h: 15 }, 'ПОДІЛИТИСЯ', '#5e9846', share); y += 20;
     smallBtn(ctx, { x: c.x + 8, y, w: bw, h: 15 }, G.online && G.online.realName ? 'ЗМІНИТИ НІК' : 'ОБРАТИ НІК', G.online && G.online.realName ? '#6a4a86' : '#c8302a', askNick);
     y += 20;
+    if (G.account) { const ac = G.account.signedIn; smallBtn(ctx, { x: c.x + 8, y, w: bw, h: 15 }, ac ? '✓ АКАУНТ: ' + (G.account.email.length > 16 ? G.account.email.slice(0, 15) + '…' : G.account.email) : 'ЗБЕРЕГТИ АКАУНТ (ПОШТА)', ac ? '#3f7a46' : '#d8902a', () => G.account.open()); y += 20; }
     if (ON() && hasNick()) { const dy = c.y + c.h - 19; smallBtn(ctx, { x: c.x + 8, y: dy, w: bw, h: 14 }, Date.now() - delAsk < 4000 ? 'ТОЧНО ВИДАЛИТИ?' : 'ВИДАЛИТИ ПРОФІЛЬ', Date.now() - delAsk < 4000 ? '#c8302a' : '#4a2a34', deleteProfile); }
     else if (y + 10 < c.y + c.h) u.text(ctx, 'Скинь ID другу — і грайте разом', c.x + c.w / 2, Math.min(c.y + c.h - 11, y + 2), { size: 7, align: 'center', color: '#7a7280' });
 
@@ -44585,7 +44614,7 @@ G.RU = {
       setTimeout(() => { try { location.reload(); } catch (e) { /* */ } }, 1200);
     };
     if (!ON()) { wipe(); return; }
-    api('tck_delete_me', { p_device: dev() }).then(wipe)
+    api('tck_delete_me', { p_device: dev() }).then(() => (G.account && G.account.deleteCloud ? G.account.deleteCloud() : null)).then(wipe)
       .catch((e) => toast(/404/.test(String(e && e.message)) ? 'Видалення запрацює після оновлення сервера' : 'Немає зв\'язку — спробуй пізніше', 2600));
   }
 
@@ -44686,6 +44715,155 @@ G.RU = {
     drawAvatar, hello, loadFriends, find, FRAMES, avatarList,
     _state: S, _st: st, _ls: LS_,
   };
+})();
+
+
+/* ===== 90_account.js ===== */
+// ── Акаунт через пошту (Supabase Auth, вхід кодом з листа) + хмарне збереження всієї гри ──
+// G.account: { signedIn, email, open(), syncNow(), signOut(), deleteCloud() }
+// Хмара: таблиця tck_saves (online/accounts.sql): один рядок на акаунт, data = усі ключі localStorage «tck*».
+(function () {
+  'use strict';
+  const cfg = () => (G.online && G.online.cfg) || null;
+  const LS = 'tck_acct';
+  const SKIP = { tck_acct: 1, tck_author: 1, tck_wipe: 1, tck_lang: 1 };
+  let A = {}; try { A = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { A = {}; }
+  const save = () => { try { localStorage.setItem(LS, JSON.stringify(A)); } catch (e) { /* */ } };
+  const toast = (t, ms) => { try { G.ui && G.ui.toast && G.ui.toast(t, ms || 2600); } catch (e) { /* */ } };
+
+  function req(path, opts) {
+    const c = cfg(); if (!c || typeof fetch !== 'function') return Promise.reject(new Error('offline'));
+    const h = Object.assign({ apikey: c.key, 'Content-Type': 'application/json' }, opts.headers || {});
+    return fetch(c.url.replace(/\/$/, '') + path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined })
+      .then((r) => r.text().then((t) => { let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; } if (!r.ok) { const e = new Error((j && (j.msg || j.error_description || j.message)) || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; }));
+  }
+  // ── вхід: код на пошту → перевірка коду ──
+  const sendCode = (email) => req('/auth/v1/otp', { method: 'POST', body: { email, create_user: true } });
+  function verify(email, code) {
+    return req('/auth/v1/verify', { method: 'POST', body: { type: 'email', email, token: code } }).then(setSession);
+  }
+  function setSession(j) {
+    if (!j || !j.access_token) throw new Error('no session');
+    A.at = j.access_token; A.rt = j.refresh_token; A.exp = Date.now() + (j.expires_in || 3600) * 1000;
+    A.uid = j.user && j.user.id; A.email = (j.user && j.user.email) || A.email; save();
+  }
+  function token() {
+    if (!A.rt) return Promise.reject(new Error('signed out'));
+    if (A.at && A.exp - Date.now() > 60000) return Promise.resolve(A.at);
+    return req('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: A.rt } }).then((j) => { setSession(j); return A.at; });
+  }
+  // ── знімок збереження ──
+  function snapshot() {
+    const d = {};
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && /^tck/.test(k) && !SKIP[k]) d[k] = localStorage.getItem(k); }
+    return d;
+  }
+  const lvl = () => { try { return (G.ui && G.ui.level && G.ui.level().L) || 0; } catch (e) { return 0; } };
+  let lastHash = '';
+  const hash = (s) => { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36) + s.length; };
+  function upload(force) {
+    const d = snapshot(), s = JSON.stringify(d), hs = hash(s);
+    if (!force && hs === lastHash) return Promise.resolve(false);
+    return token().then((at) => req('/rest/v1/tck_saves', { method: 'POST', headers: { Authorization: 'Bearer ' + at, Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: { user_id: A.uid, data: d, level: lvl(), updated_at: new Date().toISOString() } })).then(() => { lastHash = hs; A.sync = Date.now(); save(); return true; });
+  }
+  function fetchCloud() {
+    return token().then((at) => req('/rest/v1/tck_saves?select=data,level,updated_at&user_id=eq.' + encodeURIComponent(A.uid), { headers: { Authorization: 'Bearer ' + at } }))
+      .then((rows) => (Array.isArray(rows) && rows[0]) || null);
+  }
+  function restore(row) {
+    const d = row && row.data; if (!d) return;
+    const keep = {}; for (const k in SKIP) { const v = localStorage.getItem(k); if (v != null) keep[k] = v; }
+    const del = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && /^tck/.test(k) && !SKIP[k]) del.push(k); }
+    G._wiped = true; // гра не перезапише відновлене під час перезавантаження
+    for (const k of del) localStorage.removeItem(k);
+    for (const k in d) localStorage.setItem(k, d[k]);
+    try { const on = JSON.parse(d.tck_online || 'null'); if (on && on.name) document.cookie = 'tck_nick=' + encodeURIComponent(JSON.stringify({ n: on.name, id: on.id })) + ';path=/;max-age=' + 60 * 60 * 24 * 400 + ';SameSite=Lax'; } catch (e) { /* */ }
+    toast('Акаунт відновлено! Перезавантажуємо…', 2000);
+    setTimeout(() => { try { location.reload(); } catch (e) { /* */ } }, 900);
+  }
+  // автозбереження: після кожного забігу, раз на 2 хв і коли гру згортають
+  if (G.events) G.events.on('run:end', () => { if (A.rt) setTimeout(() => upload(false).catch(() => {}), 800); });
+  setInterval(() => { if (A.rt && G.state !== 'play') upload(false).catch(() => {}); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && A.rt) upload(false).catch(() => {}); });
+
+  // ── вікно акаунта ──
+  let box = null;
+  const css = 'font:bold 14px monospace;padding:9px;border:2px solid #120a18;cursor:pointer';
+  function dialog(html) {
+    close();
+    box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.8);font-family:monospace';
+    box.innerHTML = '<div style="background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px 18px 14px;width:min(340px,88vw);color:#fbf6ea;text-align:center">' + html + '</div>';
+    document.body.appendChild(box);
+    ['keydown', 'keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
+    return box;
+  }
+  function close() { if (box) { box.remove(); box = null; } }
+  const T = (s) => (G.tr ? G.tr(s) : s);
+  const btn = (cls, label, bg, fg) => '<button class="' + cls + '" style="flex:1;' + css + ';background:' + bg + ';color:' + (fg || '#1a0e20') + '">' + T(label) + '</button>';
+  const head = (t, sub) => '<div style="color:#fde98f;font-size:18px;font-weight:bold;margin-bottom:6px">' + T(t) + '</div><div style="font-size:12px;color:#b4abb2;margin-bottom:10px">' + T(sub) + '</div>';
+  const inputH = (ph, type) => '<input class="i" type="' + type + '" placeholder="' + ph + '" style="width:100%;box-sizing:border-box;font:16px monospace;padding:8px;background:#120a18;color:#fbf6ea;border:2px solid #8fc7e4;outline:none" />';
+  const errH = '<div class="e" style="color:#ff6050;font-size:12px;min-height:16px;margin-top:6px"></div>';
+
+  function open() {
+    if (!cfg()) { toast(T('Акаунти запрацюють з наступним оновленням')); return; }
+    if (A.rt) return openSigned();
+    const b = dialog(head('ЗБЕРЕГТИ АКАУНТ', 'Введи пошту — надішлемо код. Прогрес, скіни, пас і друзі збережуться, навіть якщо видалиш гру.') + inputH('пошта@gmail.com', 'email') + errH +
+      '<div style="display:flex;gap:8px;margin-top:6px">' + btn('c', 'Скасувати', '#3a2a46', '#e8dcc8') + btn('o', 'НАДІСЛАТИ КОД', '#93c25b') + '</div>');
+    const inp = b.querySelector('.i'), err = b.querySelector('.e');
+    inp.value = A.email || '';
+    const go = () => {
+      const em = String(inp.value || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { err.textContent = T('Перевір пошту'); return; }
+      err.style.color = '#b4abb2'; err.textContent = T('Надсилаємо…');
+      sendCode(em).then(() => { A.email = em; save(); openCode(em); })
+        .catch((e) => { err.style.color = '#ff6050'; err.textContent = e.status === 429 ? T('Забагато спроб — зачекай кілька хвилин') : T('Не вдалося надіслати лист. Спробуй пізніше'); });
+    };
+    b.querySelector('.o').onclick = go; b.querySelector('.c').onclick = close;
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') close(); });
+    setTimeout(() => inp.focus(), 50);
+  }
+  function openCode(em) {
+    const b = dialog(head('КОД З ЛИСТА', 'Ми надіслали код на ' + em + '. Глянь і «Спам».') + inputH('123456', 'text') + errH +
+      '<div style="display:flex;gap:8px;margin-top:6px">' + btn('c', 'Назад', '#3a2a46', '#e8dcc8') + btn('o', 'УВІЙТИ', '#93c25b') + '</div>');
+    const inp = b.querySelector('.i'), err = b.querySelector('.e'); inp.inputMode = 'numeric'; inp.autocomplete = 'one-time-code';
+    const go = () => {
+      const code = String(inp.value || '').replace(/\D/g, '');
+      if (code.length < 6) { err.textContent = T('Введи код з листа'); return; }
+      err.style.color = '#b4abb2'; err.textContent = T('Перевіряємо…');
+      verify(em, code).then(afterLogin).catch(() => { err.style.color = '#ff6050'; err.textContent = T('Код не підходить або застарів'); });
+    };
+    b.querySelector('.o').onclick = go; b.querySelector('.c').onclick = open;
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') close(); });
+    setTimeout(() => inp.focus(), 50);
+  }
+  function afterLogin() {
+    fetchCloud().then((row) => {
+      if (!row || !row.data || !Object.keys(row.data).length) { return upload(true).then(() => { close(); toast(T('Акаунт збережено! Тепер прогрес у безпеці'), 3000); }); }
+      const when = row.updated_at ? new Date(row.updated_at).toLocaleDateString() : '';
+      const b = dialog(head('ЗНАЙДЕНО ЗБЕРЕЖЕННЯ', 'У цьому акаунті вже є гра: рівень ' + (row.level || '?') + (when ? ', ' + when : '') + '. Що зробити?') +
+        '<div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">' + btn('l', 'ЗАВАНТАЖИТИ З АКАУНТА', '#93c25b') + btn('u', 'ЗАЛИШИТИ ЦЕЙ ПРИСТРІЙ', '#3f7fae', '#fbf6ea') + '</div>' +
+        '<div style="font-size:11px;color:#8c8494;margin-top:8px">' + T('«Залишити» — перезапише збереження в акаунті цим пристроєм') + '</div>');
+      b.querySelector('.l').onclick = () => { close(); restore(row); };
+      b.querySelector('.u').onclick = () => { upload(true).then(() => { close(); toast(T('Акаунт збережено!'), 2600); }).catch(() => toast(T('Немає зв\'язку — спробуй пізніше'))); };
+    }).catch(() => { close(); toast(T('Увійшли, але не вдалося синхронізувати. Спробуй пізніше'), 3000); });
+  }
+  function openSigned() {
+    const s = A.sync ? new Date(A.sync).toLocaleString() : '—';
+    const b = dialog(head('АКАУНТ', A.email + ' · збережено: ' + s) +
+      '<div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">' + btn('s', 'ЗБЕРЕГТИ ЗАРАЗ', '#93c25b') + btn('o', 'ВИЙТИ З АКАУНТА', '#4a2a34', '#fbf6ea') + btn('c', 'ЗАКРИТИ', '#3a2a46', '#e8dcc8') + '</div>');
+    b.querySelector('.s').onclick = () => upload(true).then(() => { close(); toast(T('Збережено в акаунт'), 2000); }).catch(() => toast(T('Немає зв\'язку — спробуй пізніше')));
+    b.querySelector('.o').onclick = () => { upload(true).catch(() => {}).then(signOut); close(); };
+    b.querySelector('.c').onclick = close;
+  }
+  function signOut() { A = { email: A.email }; save(); toast(T('Ти вийшов з акаунта. Прогрес на цьому пристрої лишився'), 2600); }
+  function deleteCloud() {
+    if (!A.rt) return Promise.resolve();
+    return token().then((at) => req('/rest/v1/tck_saves?user_id=eq.' + encodeURIComponent(A.uid), { method: 'DELETE', headers: { Authorization: 'Bearer ' + at } }))
+      .catch(() => {}).then(() => { A = {}; try { localStorage.removeItem(LS); } catch (e) { /* */ } });
+  }
+  G.account = { get signedIn() { return !!A.rt; }, get email() { return A.email || ''; }, open, syncNow: () => upload(true), signOut, deleteCloud };
 })();
 
 
