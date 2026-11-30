@@ -2803,7 +2803,9 @@ G.RU = {
 "Придумай новий пароль для акаунта": "Придумай новый пароль для аккаунта",
 "ЗБЕРЕГТИ ПАРОЛЬ": "СОХРАНИТЬ ПАРОЛЬ",
 "Пароль змінено!": "Пароль изменён!",
-"АКАУНТ (ПОШТА І ПАРОЛЬ)": "АККАУНТ (ПОЧТА И ПАРОЛЬ)"
+"АКАУНТ (ПОШТА І ПАРОЛЬ)": "АККАУНТ (ПОЧТА И ПАРОЛЬ)",
+"✓ АКАУНТ ЗБЕРЕЖЕНО": "✓ АККАУНТ СОХРАНЁН",
+"пошта + пароль — прогрес не пропаде": "почта + пароль — прогресс не пропадёт"
 };
 
 
@@ -44356,7 +44358,18 @@ G.RU = {
         smallBtn(ctx, pr, 'МІЙ ПРОФІЛЬ', '#6a4a86', () => { sfx(); LS_.tab = 'me'; G.setState('profile'); });
         drawAvatar(ctx, myAvatar(), myFrame(), pr.x - 22, pr.y - 1, 20);
       } else {
-      if (st.pid) u.text(ctx, 'Твій ID: ' + st.pid, W - 14, 12, { size: 9, align: 'right', color: '#8fc7e4', shadow: true });
+      if (G.account) { // велика кнопка акаунта — на видному місці вгорі
+        const ac = G.account.signedIn, r = { x: W - 14 - 214, y: 5, w: 214, h: 24 }, pu = 0.5 + 0.5 * Math.sin(G.realTime * 4);
+        const hov = U().inRect(G.input.mouse.x, G.input.mouse.y, r);
+        u.rect(ctx, '#120a18', r.x - 2, r.y - 2, r.w + 4, r.h + 4);
+        if (!ac) { ctx.save(); ctx.globalAlpha = 0.35 + 0.35 * pu; u.rect(ctx, '#fde98f', r.x - 3, r.y - 3, r.w + 6, r.h + 6); ctx.restore(); u.rect(ctx, '#120a18', r.x - 1, r.y - 1, r.w + 2, r.h + 2); }
+        u.rect(ctx, ac ? '#3f7a46' : (hov ? '#ffb43a' : '#f09a28'), r.x, r.y, r.w, r.h);
+        u.rect(ctx, 'rgba(255,255,255,0.3)', r.x, r.y, r.w, 2);
+        const lbl = ac ? '✓ АКАУНТ ЗБЕРЕЖЕНО' : 'ЗБЕРЕГТИ АКАУНТ';
+        u.text(ctx, lbl, r.x + r.w / 2, r.y + (ac ? 3 : 2), { size: ac ? 9 : 11, align: 'center', color: '#fff8e0', outline: '#5a2a08', shadow: true });
+        u.text(ctx, ac ? (G.account.email.length > 30 ? G.account.email.slice(0, 29) + '…' : G.account.email) : 'пошта + пароль — прогрес не пропаде', r.x + r.w / 2, r.y + 15, { size: 7, align: 'center', color: ac ? '#d8f0d0' : '#4a1e04' });
+        hit(r, () => { sfx(); G.account.open(); });
+      } else if (st.pid) u.text(ctx, 'Твій ID: ' + st.pid, W - 14, 12, { size: 9, align: 'right', color: '#8fc7e4', shadow: true });
       // вкладки
       [['me', 'ПРОФІЛЬ'], ['friends', 'ДРУЗІ']].forEach(([id, label], k) => {
         const r = TAB_R(k), on = LS_.tab === id;
@@ -44481,7 +44494,6 @@ G.RU = {
     smallBtn(ctx, { x: c.x + 8 + (bw + 4) / 2, y, w: (bw - 4) / 2, h: 15 }, 'ПОДІЛИТИСЯ', '#5e9846', share); y += 20;
     smallBtn(ctx, { x: c.x + 8, y, w: bw, h: 15 }, G.online && G.online.realName ? 'ЗМІНИТИ НІК' : 'ОБРАТИ НІК', G.online && G.online.realName ? '#6a4a86' : '#c8302a', askNick);
     y += 20;
-    if (G.account) { const ac = G.account.signedIn; smallBtn(ctx, { x: c.x + 8, y, w: bw, h: 15 }, ac ? '✓ АКАУНТ: ' + (G.account.email.length > 16 ? G.account.email.slice(0, 15) + '…' : G.account.email) : 'ЗБЕРЕГТИ АКАУНТ (ПОШТА)', ac ? '#3f7a46' : '#d8902a', () => G.account.open()); y += 20; }
     if (ON() && hasNick()) { const dy = c.y + c.h - 19; smallBtn(ctx, { x: c.x + 8, y: dy, w: bw, h: 14 }, Date.now() - delAsk < 4000 ? 'ТОЧНО ВИДАЛИТИ?' : 'ВИДАЛИТИ ПРОФІЛЬ', Date.now() - delAsk < 4000 ? '#c8302a' : '#4a2a34', deleteProfile); }
     else if (y + 10 < c.y + c.h) u.text(ctx, 'Скинь ID другу — і грайте разом', c.x + c.w / 2, Math.min(c.y + c.h - 11, y + 2), { size: 7, align: 'center', color: '#7a7280' });
 
