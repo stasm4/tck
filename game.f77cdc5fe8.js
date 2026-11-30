@@ -2744,7 +2744,12 @@ G.RU = {
 "РЕКСІВ ПОКЛАДЕНО!": "РЕКСОВ ПОЛОЖИЛИ!",
 "СПЕЦНАЗ РОЗБИТО!": "СПЕЦНАЗ РАЗБИТ!",
 "БОС: МАЙОР З МЕГАФОНОМ": "БОСС: МАЙОР С МЕГАФОНОМ",
-"здоровенні ТЦКшники — бийся або тікай": "здоровенные ТЦКшники — дерись или беги"
+"здоровенні ТЦКшники — бийся або тікай": "здоровенные ТЦКшники — дерись или беги",
+"РЕКСИ": "РЕКСЫ",
+"СПЕЦНАЗ ТЦК": "СПЕЦНАЗ ТЦК",
+"МИ — РЕКСИ. ДОКУМЕНТИ!": "МЫ — РЕКСЫ. ДОКУМЕНТЫ!",
+"ВСІМ СТОЯТИ! РУКИ ЗА ГОЛОВУ!": "ВСЕМ СТОЯТЬ! РУКИ ЗА ГОЛОВУ!",
+"БОС · ХВИЛЯ": "БОСС · ВОЛНА"
 };
 
 
@@ -39069,7 +39074,7 @@ G.RU = {
     const p = G.player;
     // Round 29: ТЦК, що здались у минулій хвилі, не лишаються стояти біля гравця в новій
     if (!first && G.tck && G.tck.list) for (const t of G.tck.list) if (t.alive && !t.ko && t.state === 'give_up') t.fadeOut = true;
-    S.wave = n; S.waveT = 0; S.overtime = false; S.majorThisWave = false; S.major = null; S.bossList = null; S.bossKind = null; S.late = false; S.cleared = false; S.clearT = 0;
+    S.wave = n; S.waveT = 0; S.overtime = false; S.majorThisWave = false; S.major = null; S.bossList = null; S.bossKind = null; S.bossIntro = null; S.late = false; S.cleared = false; S.clearT = 0;
     S.waveContact = !!(G.tck && G.tck.chaseActive);
     S.contacts[n] = S.contacts[n] || 0;
     S.waveScore = 0; S.povistka = false; S.dispatches = 0;
@@ -39402,6 +39407,65 @@ G.RU = {
 
   // Майор (хвиля 5, 10, … і модифікатор «МАЙОР») — бусом, з мегафоном
   const MEGA = ['ГРОМАДЯНИНЕ! ВИ ОТОЧЕНІ!', 'ВАС ВИДНО З КОСМОСУ!', 'У БУСІ Є ПЕЧИВО!', 'ЦЕ НЕ МОБІЛІЗАЦІЯ, ЦЕ ЕКСКУРСІЯ!', 'Я ТЕБЕ ЗАПАМʼЯТАВ!', 'ВАШ ДЗВІНОК ДУЖЕ ВАЖЛИВИЙ ДЛЯ НАС!'];
+
+  // ═══ Кінематографічна заставка боса: світ майже зупиняється, чорні смуги, кольорова діагональ, бос вилітає й «гупає» ═══
+  const BOSS_INFO = {
+    major: { name: 'МАЙОР', sub: 'ГРОМАДЯНИНЕ! ВИ ОТОЧЕНІ!', col: '#f7c948', dark: '#6a4a08', n: 1, k: 3 },
+    rex: { name: 'РЕКСИ', sub: 'МИ — РЕКСИ. ДОКУМЕНТИ!', col: '#ff8a3a', dark: '#6a2a08', n: 2, k: 2.6 },
+    spec: { name: 'СПЕЦНАЗ ТЦК', sub: 'ВСІМ СТОЯТИ! РУКИ ЗА ГОЛОВУ!', col: '#ff4040', dark: '#5a0a12', n: 3, k: 2.8 },
+  };
+  const INTRO_T = 2.9;
+  function bossIntro(kind) {
+    S.bossIntro = { kind, t0: G.realTime, wave: S.wave, landed: false };
+    if (G.slowmo) G.slowmo(0.04, INTRO_T * 1000); // світ майже завмирає
+    sfx('announce');
+  }
+  const ease = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+  const backOut = (x) => { x = Math.max(0, Math.min(1, x)); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+  function drawBossIntro(ctx, u) {
+    const bi = S && S.bossIntro; if (!bi) return;
+    const e = G.realTime - bi.t0, W = VW(), H = VH(), info = BOSS_INFO[bi.kind] || BOSS_INFO.major;
+    if (e > INTRO_T) { S.bossIntro = null; return; }
+    const out = ease((e - (INTRO_T - 0.45)) / 0.45);           // 0 → 1 на виході
+    ctx.save();
+    // затемнення світу
+    ctx.fillStyle = 'rgba(8,4,14,' + (0.62 * ease(e / 0.2) * (1 - out)) + ')'; ctx.fillRect(0, 0, W, H);
+    // кольорова діагональна смуга з біжучими полосами
+    const bandY = H * 0.5, bh = 86, slide = (1 - ease((e - 0.05) / 0.32)) * -W - out * W * 1.2;
+    ctx.save(); ctx.translate(W / 2 + slide, bandY); ctx.rotate(-0.12);
+    ctx.fillStyle = info.dark; ctx.fillRect(-W, -bh / 2 - 6, W * 2, bh + 12);
+    ctx.fillStyle = info.col; ctx.fillRect(-W, -bh / 2, W * 2, bh);
+    ctx.fillStyle = 'rgba(0,0,0,0.14)'; for (let i = -30; i < 30; i++) { const xx = i * 22 + ((e * 160) % 22); ctx.beginPath(); ctx.moveTo(xx, -bh / 2); ctx.lineTo(xx + 10, -bh / 2); ctx.lineTo(xx - 6, bh / 2); ctx.lineTo(xx - 16, bh / 2); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; for (let i = 0; i < 14; i++) { const ly = ((i * 37) % bh) - bh / 2, lx = ((i * 97 + e * 900) % (W * 2)) - W; ctx.fillRect(lx, ly, 30 + (i % 3) * 18, 1); }
+    ctx.restore();
+    // бос (власна модель) вилітає справа з пружиною і «гупає»
+    const img = G.tck_bossImg ? G.tck_bossImg(bi.kind, false, Math.floor(G.realTime * 6) % 2) : null;
+    if (img) {
+      const p0 = backOut((e - 0.25) / 0.45), K = info.k;
+      const bx = W + 90 - (W + 90 - W * 0.72) * p0 + out * W * 0.6, by = bandY + 48;
+      if (!bi.landed && e > 0.62) { bi.landed = true; if (G.camera && G.camera.shake) G.camera.shake(9, 450); sfx('hit'); }
+      const flash = bi.landed ? Math.max(0, 1 - (e - 0.62) / 0.18) : 0;
+      ctx.imageSmoothingEnabled = false;
+      for (let i = info.n - 1; i >= 0; i--) { // загін: задні фігури темніші й менші
+        const k = K * (1 - i * 0.14), w = img.width * k, h = img.height * k, ox = -i * 34, oy = -i * 6;
+        ctx.globalAlpha = i ? 0.75 : 1;
+        ctx.drawImage(img, Math.round(bx + ox - w / 2), Math.round(by + oy - h), Math.round(w), Math.round(h));
+        if (i) { ctx.globalAlpha = 0.35; ctx.fillStyle = '#000'; }
+      }
+      ctx.globalAlpha = 1;
+      if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + (0.7 * flash) + ')'; ctx.fillRect(0, 0, W, H); }
+    }
+    // текст: «БОС · ХВИЛЯ N», велике імʼя, цитата друкується
+    const tx = -220 + (W * 0.06 + 220) * ease((e - 0.38) / 0.3) - out * W;
+    u.text(ctx, 'БОС · ХВИЛЯ ' + bi.wave, tx, bandY - 34, { size: 10, color: '#1a0e20' });
+    u.text(ctx, info.name, tx, bandY - 22, { size: bi.kind === 'spec' ? 22 : 30, color: '#fff8e0', outline: '#1a0e20', shadow: true });
+    const q = info.sub, nch = Math.max(0, Math.min(q.length, Math.floor((e - 0.85) * 34)));
+    if (nch > 0) u.text(ctx, q.slice(0, nch), tx, bandY + 16, { size: 9, color: '#1a0e20' });
+    // кіно-смуги
+    const bar = 34 * ease(e / 0.22) * (1 - out);
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, bar); ctx.fillRect(0, H - bar, W, bar);
+    ctx.restore();
+  }
   // боси: що далі коло — то більше HP; онлайн — ще більше (кожен гравець +50%)
   function bossHp(base) {
     const hp = (G.run.mission && G.run.mission.tckHp) || 1, lap = Math.floor((S.wave - 1) / 15);
@@ -39423,8 +39487,7 @@ G.RU = {
       if (S.bossList.length === 1 && G.ui && G.ui.bubble) G.ui.bubble(t, rex ? 'МИ — РЕКСИ! ДОКУМЕНТИ!' : 'СПЕЦНАЗ! ВСІМ СТОЯТИ!', 2200, { style: 'shout' });
     } });
     if (G.tck.setWanted) G.tck.setWanted(3);
-    big(rex ? 'БОС: РЕКСИ!' : 'БОС: СПЕЦНАЗ ТЦК!', 1800, { color: rex ? '#ff8a3a' : '#ff4040', size: 28 });
-    if (G.camera && G.camera.shake) G.camera.shake(6, 600);
+    bossIntro(kind);
     sfx('shout', { deep: true });
   }
   function spawnMajor() {
@@ -39438,8 +39501,7 @@ G.RU = {
       if (G.ui && G.ui.bubble) G.ui.bubble(mj, MEGA[0], 2200, { style: 'shout' });
     } });
     if (G.tck.setWanted) G.tck.setWanted(3);
-    big('БОС: МАЙОР!', 1800, { color: '#f7c948', size: 30 });
-    if (G.camera && G.camera.shake) G.camera.shake(6, 600);
+    bossIntro('major');
     sfx('shout', { deep: true });
   }
 
@@ -40046,6 +40108,7 @@ G.RU = {
         u.bar(ctx, bx, by, bw, 5, max ? hp / max : 0, '#d8443a', '#4a1a22');
       }
       drawAnn(ctx, u);
+      drawBossIntro(ctx, u);
     }
     drawHint(ctx);
   }
