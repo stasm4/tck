@@ -11282,6 +11282,7 @@ G.RU = {
     get silent() { return isSilent() || !!pendingSilence; },
     get volume() { return { music: vol.music, sfx: vol.sfx }; },
     get ctx() { return ac; },
+    get out() { return comp; }, // кінцевий вузол міксу (запис відео зі звуком)
     get stats() { return { tracks: tracks.length, voices: voices.length, gc: gcList.length }; },
 
     boot() {
@@ -39447,7 +39448,8 @@ G.RU = {
     const cx = W * 0.68, cy = H * 0.56;
     if (e > 0.15) {
       ctx.save(); ctx.globalAlpha = 0.32 * ease((e - 0.15) / 0.3) * (1 - out); ctx.translate(cx, cy); ctx.rotate(e * 0.6);
-      for (let k = 0; k < 28; k++) { const a = k / 28 * Math.PI * 2, w = (k % 2 ? 0.05 : 0.012) + 0.012 * ((k * 7) % 3); ctx.fillStyle = k % 2 ? info.col : '#fff6d0'; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 40, Math.sin(a) * 40); ctx.lineTo(Math.cos(a - w) * W, Math.sin(a - w) * W); ctx.lineTo(Math.cos(a + w) * W, Math.sin(a + w) * W); ctx.fill(); }
+      const NL = G.quality === 'low' ? 14 : 28;
+      for (let k = 0; k < NL; k++) { const a = k / NL * Math.PI * 2, w = (k % 2 ? 0.05 : 0.012) + 0.012 * ((k * 7) % 3); ctx.fillStyle = k % 2 ? info.col : '#fff6d0'; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 40, Math.sin(a) * 40); ctx.lineTo(Math.cos(a - w) * W, Math.sin(a - w) * W); ctx.lineTo(Math.cos(a + w) * W, Math.sin(a + w) * W); ctx.fill(); }
       ctx.restore();
       // сяйво за босом
       const gl = ctx.createRadialGradient(cx, cy, 4, cx, cy, 120); gl.addColorStop(0, info.col); gl.addColorStop(1, 'rgba(0,0,0,0)');
@@ -39475,7 +39477,9 @@ G.RU = {
       // поява: спалах, ударна хвиля, іскри
       if (!bi.landed && e > REV) {
         bi.landed = true; if (G.camera && G.camera.shake) G.camera.shake(12, 600); sfx('hit'); sfx('explosion');
-        for (let q = 0; q < 70; q++) { const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 260; bi.parts.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.5 + Math.random() * 0.8, t: 0, c: Math.random() < 0.5 ? info.col : '#fff6d0', s: 1 + (q % 3) }); }
+        if (navigator.vibrate) try { navigator.vibrate([60, 40, 120]); } catch (e) { /* */ }
+        const NP = G.quality === 'low' ? 24 : G.quality === 'medium' ? 45 : 70;
+        for (let q = 0; q < NP; q++) { const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 260; bi.parts.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.5 + Math.random() * 0.8, t: 0, c: Math.random() < 0.5 ? info.col : '#fff6d0', s: 1 + (q % 3) }); }
       }
       if (e > REV) {
         const re = e - REV;
@@ -39495,7 +39499,7 @@ G.RU = {
     for (let li = 0; li < name.length; li++) {
       const ch = name[li], cw = u.measure ? u.measure(ch, size) : size * 0.6, le = e - LT - li * step;
       if (le > 0) {
-        if (li > bi.lastL) { bi.lastL = li; if (G.camera && G.camera.shake) G.camera.shake(3, 90); }
+        if (li > bi.lastL) { bi.lastL = li; if (G.camera && G.camera.shake) G.camera.shake(3, 90); sfx('click'); if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) { /* */ } }
         const sc = 1 + 2.2 * (1 - ease(le / 0.12)), al = clamp01(le / 0.06), off = 3 * (1 - ease(le / 0.3));
         ctx.save(); ctx.globalAlpha = al * (1 - out); ctx.translate(xx + cw / 2, ty + size / 2); ctx.scale(sc, sc); ctx.translate(-(xx + cw / 2), -(ty + size / 2));
         if (off > 0.3) { u.text(ctx, ch, xx - off, ty, { size, color: '#ff2a4a' }); u.text(ctx, ch, xx + off, ty, { size, color: '#2ad8ff' }); }
