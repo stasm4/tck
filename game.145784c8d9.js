@@ -2805,7 +2805,11 @@ G.RU = {
 "Пароль змінено!": "Пароль изменён!",
 "АКАУНТ (ПОШТА І ПАРОЛЬ)": "АККАУНТ (ПОЧТА И ПАРОЛЬ)",
 "✓ АКАУНТ ЗБЕРЕЖЕНО": "✓ АККАУНТ СОХРАНЁН",
-"пошта + пароль — прогрес не пропаде": "почта + пароль — прогресс не пропадёт"
+"пошта + пароль — прогрес не пропаде": "почта + пароль — прогресс не пропадёт",
+"Відкрити посилання": "Открыть ссылку",
+"ВІДКРИТИ": "ОТКРЫТЬ",
+"Закрити": "Закрыть",
+"Підтримка в Telegram": "Поддержка в Telegram"
 };
 
 
@@ -27608,7 +27612,25 @@ G.RU = {
     click();
   }
   G.SUPPORT_TG = 'Pidtrymka1'; // нік у Telegram без @ — кнопка «Підтримка» відкриває t.me/<нік>
-  G.openSupport = () => { if (!G.SUPPORT_TG) return; try { window.open('https://t.me/' + G.SUPPORT_TG, '_blank'); } catch (e) { /* */ } };
+  // відкрити посилання: якщо браузер заблокував вікно (Safari, вбудовані браузери) — показуємо справжню кнопку-посилання,
+  // тап по ній відкриває сторінку напевно
+  G.openUrl = (url, label) => {
+    let w = null; try { w = window.open(url, '_blank', 'noopener'); } catch (e) { w = null; }
+    if (w) return;
+    const T = (t) => (G.tr ? G.tr(t) : t);
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.78);font-family:monospace';
+    box.innerHTML = '<div style="background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px;width:min(320px,86vw);text-align:center;color:#fbf6ea">' +
+      '<div style="color:#fde98f;font-size:16px;font-weight:bold;margin-bottom:12px">' + T(label || 'Відкрити посилання') + '</div>' +
+      '<a class="go" href="' + url + '" target="_blank" rel="noopener" style="display:block;font:bold 15px monospace;padding:11px;background:#93c25b;color:#1a0e20;border:2px solid #120a18;text-decoration:none">' + T('ВІДКРИТИ') + ' ↗</a>' +
+      '<button class="c" style="margin-top:8px;width:100%;font:bold 13px monospace;padding:8px;background:#3a2a46;color:#e8dcc8;border:2px solid #120a18">' + T('Закрити') + '</button></div>';
+    document.body.appendChild(box);
+    const close = () => box.remove();
+    box.querySelector('.c').onclick = close; box.querySelector('.go').addEventListener('click', () => setTimeout(close, 300));
+    box.addEventListener('click', (e) => { if (e.target === box) close(); });
+    ['keydown', 'keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
+  };
+  G.openSupport = () => { if (!G.SUPPORT_TG) return; G.openUrl('https://t.me/' + G.SUPPORT_TG, 'Підтримка в Telegram'); };
   function stVol(which, d) {
     const v = (G.audio && G.audio.volume) || { music: 0.7, sfx: 0.8 };
     const k = Math.max(0, Math.min(1, Math.round(((which === 'music' ? v.music : v.sfx) + d) * 10) / 10));
@@ -27616,7 +27638,7 @@ G.RU = {
     if (which === 'sfx' && G.audio && G.audio.sfx) G.audio.sfx('click'); else click();
   }
   function stChange(id, d) { if (id === 'mute') { stMute(); return; } if (id === 'music' || id === 'sfx') stVol(id, d * 0.1); else if (id === 'gfx') gfxCycle(d); else if (id === 'swear') { G.setNoSwear(!G.noSwear); click(); } else if (id === 'lang') { G.setLang(G.lang === 'ru' ? 'uk' : 'ru'); click(); } }
-  G.openLegal = () => { try { window.open('https://stasm4.github.io/tck/privacy.html', '_blank'); } catch (e) { /* */ } };
+  G.openLegal = () => G.openUrl('https://stasm4.github.io/tck/privacy.html', 'Правила й конфіденційність');
   function stAct(id) {
     if (id === 'ctrl') { click(); G._fromSettings = true; G.setState('controls'); }
     else if (id === 'back') { click(); G.setState('menu'); }
