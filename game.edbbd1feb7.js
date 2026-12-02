@@ -536,21 +536,21 @@
 
   // Текст: піксельний шрифт G.sprites.font, якщо є, інакше canvas-шрифт.
   // ── «Без матюків» (налаштування): мат у репліках замінюється на пристойні слова, де б текст не малювався ──
-  G.noSwear = (() => { try { return localStorage.getItem('tck_noswear') === '1'; } catch (e) { return false; } })();
+  G.noSwear = true; // мат прибрано з гри назавжди (рейтинг Google Play) — фільтр завжди увімкнений
   const SWEAR = [
     [/([Сс])тояти,? нахуй/g, '$1тояти, кажу'], [/([Нн])у нахуй/g, '$1у його'], [/нахуй/gi, 'геть'],
-    [/Йопта/g, 'Йой'], [/(^|[^А-Яа-яІіЇїЄєҐґ])бляха(?![А-Яа-яІіЇїЄєҐґ])/g, '$1блін'], [/(^|[^А-Яа-яІіЇїЄєҐґ])Бля(?![А-Яа-яІіЇїЄєҐґ])/g, '$1Блін'],
+    [/Йопта/g, 'Йой'], [/Йобана/g, 'Йой-йой'], [/Йоб твою…/g, 'Йой…'], [/([Йй])об/g, '$1ой'], [/(^|[^А-Яа-яІіЇїЄєҐґ])падло(?![А-Яа-яІіЇїЄєҐґ])/g, '$1нахаба'], [/(^|[^А-Яа-яІіЇїЄєҐґ])бляха(?![А-Яа-яІіЇїЄєҐґ])/g, '$1блін'], [/(^|[^А-Яа-яІіЇїЄєҐґ])Бля(?![А-Яа-яІіЇїЄєҐґ])/g, '$1Блін'],
     [/(^|[^А-Яа-яІіЇїЄєҐґ])бля(?![А-Яа-яІіЇїЄєҐґ])/g, '$1блін'], [/(^|[^А-Яа-яІіЇїЄєҐґ])сука(?![А-Яа-яІіЇїЄєҐґ])/g, '$1зараза'], [/(^|[^А-Яа-яІіЇїЄєҐґ])Сука(?![А-Яа-яІіЇїЄєҐґ])/g, '$1Зараза'],
   ];
   const swearC = new Map();
   G.cleanText = function (t) {
     t = String(t);
-    if (!G.noSwear || !/хуй|бля|сука|Сука|Йопта/.test(t)) return t;
+    if (!G.noSwear || !/хуй|бля|сука|Сука|Йоп|Йоб|йоб|падло/.test(t)) return t;
     let r = swearC.get(t); if (r !== undefined) return r;
     r = t; for (const [re, to] of SWEAR) r = r.replace(re, to);
     if (swearC.size > 400) swearC.clear(); swearC.set(t, r); return r;
   };
-  G.setNoSwear = function (v) { G.noSwear = !!v; try { localStorage.setItem('tck_noswear', v ? '1' : '0'); } catch (e) { /* */ } };
+  G.setNoSwear = function () { G.noSwear = true; };
   G.text = function (ctx, text, x, y, opts) {
     opts = opts || {};
     text = G.cleanText(text);
@@ -27594,7 +27594,7 @@ G.RU = {
   const ST = { focus: 0 };
   const stRows = () => {
     const x = VW() / 2 - 150, w = 300;
-    const rows = [{ id: 'mute', label: 'Мелодія' }, { id: 'music', label: 'Гучність музики' }, { id: 'sfx', label: 'Звуки' }, { id: 'gfx', label: 'Графіка' }, { id: 'swear', label: 'Матюки' }, { id: 'lang', label: 'Мова' }, { id: 'legal', label: 'Правила й конфіденційність' }, { id: 'ctrl', label: 'Керування' }, { id: 'back', label: 'Назад' }]
+    const rows = [{ id: 'mute', label: 'Мелодія' }, { id: 'music', label: 'Гучність музики' }, { id: 'sfx', label: 'Звуки' }, { id: 'gfx', label: 'Графіка' }, { id: 'lang', label: 'Мова' }, { id: 'legal', label: 'Правила й конфіденційність' }, { id: 'ctrl', label: 'Керування' }, { id: 'back', label: 'Назад' }]
       .map((r, i) => Object.assign(r, { r: { x, y: 38 + i * 22, w, h: 20 } }));
     if (G.SUPPORT_TG) { // «Підтримка» і «Правила» — в одному ряду
       const L = rows[6].r, half = (L.w - 6) / 2;
