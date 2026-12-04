@@ -606,15 +606,15 @@
     const LV = ['min', 'low', 'medium', 'high', 'ultra'];
     // maxScale — межа множника буфера екрана (×логічні 480×270); light — 2 повне світло, 1 без дорогих режимів
     // змішування (soft-light/saturation/overlay), 0 — мінімум; fx — ліміт разових ефектів; lines — ліній швидкості;
-    // npcK/carK — частка перехожих/машин біля камери; warmEvery — добудова чанків раз на N кадрів; mmEvery — міні-карта
+    // npcK/carK — частка перехожих/машин біля камери; warmMs — бюджет мс/кадр на фонову добудову чанків; mmEvery — міні-карта
     const PRESET = {
       // Round 42: «ультра» — лише вручну: чіткіші тіні від сонця, довгі тіні людей, світіння (bloom), кіно-обробка
-      ultra: { maxScale: 99, light: 2, fx: 80, lines: 26, npcK: 1, carK: 1, warmEvery: 1, mmEvery: 1, busDust: 40, snow: 1.2, steps: 5, ultra: true },
-      high: { maxScale: 99, light: 2, fx: 60, lines: 22, npcK: 1, carK: 1, warmEvery: 1, mmEvery: 1, busDust: 30, snow: 1, steps: 5 },
-      medium: { maxScale: 3, light: 1, fx: 32, lines: 12, npcK: 1, carK: 1, warmEvery: 2, mmEvery: 3, busDust: 14, snow: 0.8, steps: 4 },
-      low: { maxScale: 2, light: 0, fx: 16, lines: 6, npcK: 0.7, carK: 0.75, warmEvery: 3, mmEvery: 6, busDust: 6, snow: 0.5, steps: 3 },
+      ultra: { maxScale: 99, light: 2, fx: 80, lines: 26, npcK: 1, carK: 1, warmMs: 6, mmEvery: 1, busDust: 40, snow: 1.2, steps: 5, ultra: true },
+      high: { maxScale: 99, light: 2, fx: 60, lines: 22, npcK: 1, carK: 1, warmMs: 5, mmEvery: 1, busDust: 30, snow: 1, steps: 5 },
+      medium: { maxScale: 3, light: 1, fx: 32, lines: 12, npcK: 1, carK: 1, warmMs: 4, mmEvery: 3, busDust: 14, snow: 0.8, steps: 4 },
+      low: { maxScale: 2, light: 0, fx: 16, lines: 6, npcK: 0.7, carK: 0.75, warmMs: 3, mmEvery: 6, busDust: 6, snow: 0.5, steps: 3 },
       // Round 35: слабкі планшети/телефони — буфер ×1 (екран лише збільшує піксель-арт), рівні 30 кадрів/с, мінімум ефектів
-      min: { maxScale: 1, light: -1, fx: 8, lines: 0, npcK: 0.5, carK: 0.55, warmEvery: 4, mmEvery: 10, busDust: 0, snow: 0.3, steps: 3, fps30: true },
+      min: { maxScale: 1, light: -1, fx: 8, lines: 0, npcK: 0.5, carK: 0.55, warmMs: 4, mmEvery: 10, busDust: 0, snow: 0.3, steps: 3, fps30: true },
     };
     const Q = { PRESET, p: PRESET.high, override: null, auto: 'high', forced: null, changes: 0 };
     // blocked[level] — до якого моменту (мс ігрового часу монітора) не повертатися на рівень, з якого впали;
@@ -2873,7 +2873,7 @@ G.RU = {
   //   size / stick — масштаб кнопок / джойстика; pos — свої місця: {stick|attack|dash|throw|use|ability: {s:'l'|'r', x, y}}
   //   (x — від лівого/правого краю, y — від низу, у логічних px; так позиція тримається краю на різних екранах)
   const STICK_DEF = 1.15;          // Round 50: джойстик за замовчуванням трохи більший (просили тестери)
-  const CFG_DEF = { fixed: false, size: 1, stick: STICK_DEF, pos: {} };
+  const CFG_DEF = { fixed: true, size: 1, stick: STICK_DEF, pos: {} };
   const SIZES = [0.85, 1, 1.15, 1.3, 1.5];
   let edCfg = null;              // робоча копія під час перетягування в редакторі
   function C() {
@@ -3431,7 +3431,7 @@ G.RU = {
     if (id === 'fixed') c.fixed = !c.fixed;
     else if (id === 'size') c.size = stepSize(c.size, d);
     else if (id === 'stick') c.stick = stepSize(c.stick, d);
-    else if (id === 'reset') { c.fixed = false; c.size = 1; c.stick = STICK_DEF; c.pos = {}; }
+    else if (id === 'reset') { c.fixed = CFG_DEF.fixed; c.size = 1; c.stick = STICK_DEF; c.pos = {}; }
     cfgSave(c); edClick(); ED.saved = G.realTime;
   }
   T.isFixed = () => !!C().fixed;
@@ -14308,7 +14308,16 @@ G.RU = {
     buildCasters();
   }
   let lastBuildMs = 0;
+  // Чанк будується покроково (генератор): фоновий прогрів (warmStep) робить кілька кроків за кадр у межах бюджету
+  // мілісекунд, тож новий шматок міста не «заморожує» кадр (на iPhone один чанк — до ~100 мс). Якщо чанк потрібен
+  // негайно — buildGroundChunk проганяє генератор до кінця синхронно.
   function buildGroundChunk(cx, cy) {
+    const it = groundChunkGen(cx, cy);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    return r.value;
+  }
+  function* groundChunkGen(cx, cy) {
     ensurePrep();
     const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
     const c = G.util.makeCanvas(CPX, CPX);
@@ -14324,9 +14333,11 @@ G.RU = {
         groundPixel(ox + px, wy);
         d[p] = OR; d[p + 1] = OG; d[p + 2] = OB; d[p + 3] = 255;
       }
+      if ((py & 15) === 15) yield;
     }
     // 2) пласкі деталі і живопліт
     stampChunk(d, ox, oy, CPX);
+    yield;
     g.putImageData(img, 0, 0);
     // 3) паркани, стовбури
     for (let ty = ty0 - 1; ty <= ty1 + 1; ty++) for (let tx = tx0 - 1; tx <= tx1 + 1; tx++) {
@@ -14334,6 +14345,7 @@ G.RU = {
       const i = idx(tx, ty), t = type[i];
       if (t === FENCE || t === TREE) drawSolidTile(g, t, i, tx, ty, tx * T - ox, ty * T - oy);
     }
+    yield;
     // 4) пропи і будинки (за низом), декор біля фасадів, вивіски
     const objs = [];
     for (const pr of props) if (overlaps(pr, tx0, ty0, tx1, ty1, 2)) objs.push({ o: pr, b: false });
@@ -14341,9 +14353,10 @@ G.RU = {
     objs.sort((a, b) => (a.o.y + a.o.h) - (b.o.y + b.o.h));
     let anyB = false;
     for (const ob of objs) {
-      if (ob.b) { drawBuilding(g, ob.o, ox, oy); drawFacadeDecor(g, ob.o, ox, oy); anyB = true; }
+      if (ob.b) { drawBuilding(g, ob.o, ox, oy); drawFacadeDecor(g, ob.o, ox, oy); anyB = true; yield; }
       else drawProp(g, ob.o, ox, oy);
     }
+    yield;
     const sRects = [];
     for (const s of signs) {
       if (!signDrawn(s)) continue;
@@ -14397,15 +14410,60 @@ G.RU = {
       cx1: Math.min(NCX - 1, Math.floor((r.x + r.w) / CPX)), cy1: Math.min(NCY - 1, Math.floor((r.y + r.h + 40) / CPX)),
     };
   }
-  // фонова добудова чанків навколо камери (не більше одного за кадр, щоб не було ривків)
-  let warmTick = 0;
-  function warmAround(q) {
-    for (let rr = 1; rr <= 1; rr++) for (let cy = q.cy0 - rr; cy <= q.cy1 + rr; cy++) for (let cx = q.cx0 - rr; cx <= q.cx1 + rr; cx++) {
-      if (cx < 0 || cy < 0 || cx >= NCX || cy >= NCY) continue;
-      const k = cy * NCX + cx;
-      if (!gChunks[k]) { gChunks[k] = buildGroundChunk(cx, cy); return; }
-      if (oChunks[k] === undefined) { oChunks[k] = buildOverlayChunk(cx, cy); return; }
+  // фонова підготовка навколо камери, покроково і не довше бюджету за кадр (G.gfx.p.warmMs):
+  //  • чанки землі/крон — кільця 0..WARM_R навколо видимих;
+  //  • будинки — до WARM_B: спрайт + розбір вікон для освітлення (35_lighting читає пікселі спрайта — на iPhone це
+  //    десятки мс; раніше робилося в момент появи будинку в кадрі й давало ривки «на дорозі / за рогом»).
+  // Так усе готове задовго до того, як зайде в кадр.
+  const WARM_R = 2, WARM_B = 3;
+  let warmJob = null; // { kind: 'g'|'b', k, it } — поточна покрокова робота
+  function bldCells(b) {
+    return { x0: Math.floor(b.x / CH), x1: Math.floor((b.x + b.w - 1) / CH), y0: Math.floor((b.y - 6) / CH), y1: Math.floor((b.y + b.h - 1) / CH) };
+  }
+  function nextWarm(q) {
+    for (let rr = 0; rr <= WARM_B; rr++) {
+      if (rr <= WARM_R) for (let cy = q.cy0 - rr; cy <= q.cy1 + rr; cy++) for (let cx = q.cx0 - rr; cx <= q.cx1 + rr; cx++) {
+        if (cx < 0 || cy < 0 || cx >= NCX || cy >= NCY) continue;
+        if (rr > 0 && cy > q.cy0 - rr && cy < q.cy1 + rr && cx > q.cx0 - rr && cx < q.cx1 + rr) continue; // лише край кільця
+        const k = cy * NCX + cx;
+        if (!gChunks[k]) return { kind: 'g', k };
+        if (oChunks[k] === undefined) return { kind: 'o', k };
+      }
+      for (const b of buildings) {
+        if (b._warm) continue;
+        const c = b._cells || (b._cells = bldCells(b));
+        if (c.x1 >= q.cx0 - rr && c.x0 <= q.cx1 + rr && c.y1 >= q.cy0 - rr && c.y0 <= q.cy1 + rr) return { kind: 'b', b };
+      }
     }
+    return null;
+  }
+  function* bldPrepGen(b) {
+    try { bldSprite(b); } catch (e) { /* */ }
+    yield;
+    try { if (G.lighting && G.lighting.prepWindows) G.lighting.prepWindows(b); } catch (e) { /* */ }
+    b._warm = true;
+  }
+  function finishWarmJob() {
+    let r = warmJob.it.next();
+    while (!r.done) r = warmJob.it.next();
+    if (warmJob.kind === 'g') gChunks[warmJob.k] = r.value;
+    warmJob = null;
+  }
+  function warmStep(q, budget) {
+    const now = () => performance.now();
+    const t0 = now();
+    do {
+      if (warmJob) {
+        const r = warmJob.it.next();
+        if (r.done) { if (warmJob.kind === 'g') gChunks[warmJob.k] = r.value; warmJob = null; }
+        continue;
+      }
+      const j = nextWarm(q);
+      if (!j) return;
+      if (j.kind === 'g') warmJob = { kind: 'g', k: j.k, it: groundChunkGen(j.k % NCX, (j.k / NCX) | 0) };
+      else if (j.kind === 'o') oChunks[j.k] = buildOverlayChunk(j.k % NCX, (j.k / NCX) | 0);
+      else warmJob = { kind: 'b', k: -1, it: bldPrepGen(j.b) };
+    } while (now() - t0 < budget);
   }
 
   function drawLight(ctx, x, y, state, axis) {
@@ -14926,7 +14984,7 @@ G.RU = {
       const q = chunkRange(r);
       for (let cy = q.cy0; cy <= q.cy1; cy++) for (let cx = q.cx0; cx <= q.cx1; cx++) {
         const k = cy * NCX + cx;
-        if (!gChunks[k]) gChunks[k] = buildGroundChunk(cx, cy);
+        if (!gChunks[k]) { if (warmJob && warmJob.k === k) finishWarmJob(); else gChunks[k] = buildGroundChunk(cx, cy); }
         ctx.drawImage(gChunks[k], cx * CPX, cy * CPX);
       }
       // тіні від сонця (35_lighting) — на землю, під сутності
@@ -14958,9 +15016,8 @@ G.RU = {
       }
       // світло, кольорова градація, віньєт (35_lighting) — поверх світу, під бульбашки і HUD
       if (G.lighting && G.lighting.post) G.lighting.post(ctx, r);
-      // фонова підготовка сусідніх чанків (на слабшій якості — рідше, щоб не було ривків)
-      const we = (G.gfx && G.gfx.p && G.gfx.p.warmEvery) || 1;
-      if (we <= 1 || (++warmTick) % we === 0) warmAround(q);
+      // фонова підготовка сусідніх чанків — покроково, у межах бюджету мс на кадр
+      warmStep(q, (G.gfx && G.gfx.p && G.gfx.p.warmMs) || 4);
     },
     // дані для 35_lighting: тіньові обʼєкти, вікна, ліхтарі, вивіски, світлофори, вода в прямокутнику r (світові px)
     shade: {
@@ -16478,6 +16535,13 @@ G.RU = {
     extraLamps() { return allLamps(); },
     // round 15: вікна будівлі з її спрайта (для налагодження): {wins:[{x,y,w,h,baked}], doors, shops, signs, x, y, W, H}
     windowsOf(b) { return bldWins(b); },
+    // фонова підготовка (30_world warmStep): розібрати вікна будинку заздалегідь, поза лімітом «2 нових за кадр»
+    prepWindows(b) {
+      if (!L.enabled || bwCache.has(b)) return false;
+      const sv = budget; budget = 1;
+      try { bldWins(b); } finally { budget = sv; }
+      return true;
+    },
     // оновити кеш пори доби/відключення без малювання (для логіки інших модулів)
     tick() { const S = sun(); L.night = S.night; L.phase = S.phase; L.blackout = 1 - powerLevel(0); return S; },
   };
