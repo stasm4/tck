@@ -503,18 +503,21 @@
       ctx.restore();
       return;
     }
-    const rx = Math.max(2, w * 0.6), ry = Math.max(1.5, w * 0.22);
-    ctx.save();
-    ctx.fillStyle = '#000';
-    const layers = [[1.25, 0.25], [1.0, 0.45], [0.7, 0.6]];
-    for (let i = 0; i < layers.length; i++) {
-      ctx.globalAlpha = a * layers[i][1];
-      ctx.beginPath();
-      ctx.ellipse(x, y, rx * layers[i][0], ry * layers[i][0], 0, 0, Math.PI * 2);
-      ctx.fill();
+    // Round 62: тінь — готова картинка з кешу (раніше 3 еліпси щокадру на кожну фігуру)
+    const wq = Math.round(w * 2) / 2, aq = Math.round(a * 40) / 40, key = wq + '|' + aq;
+    let c = shadowC.get(key);
+    if (!c) {
+      const rx = Math.max(2, wq * 0.6), ry = Math.max(1.5, wq * 0.22), hw = Math.ceil(rx * 1.25) + 1, hh = Math.ceil(ry * 1.25) + 1;
+      c = G.util.makeCanvas(hw * 2, hh * 2); c._hw = hw; c._hh = hh;
+      const g = c.getContext('2d'); g.fillStyle = '#000';
+      const layers = [[1.25, 0.25], [1.0, 0.45], [0.7, 0.6]];
+      for (let i = 0; i < layers.length; i++) { g.globalAlpha = aq * layers[i][1]; g.beginPath(); g.ellipse(hw, hh, rx * layers[i][0], ry * layers[i][0], 0, 0, Math.PI * 2); g.fill(); }
+      if (shadowC.size > 300) shadowC.clear();
+      shadowC.set(key, c);
     }
-    ctx.restore();
+    ctx.drawImage(c, Math.round(x) - c._hw, Math.round(y) - c._hh);
   };
+  const shadowC = new Map();
 
   // Тіні → сутності за y. Відсікає те, що поза кадром (з запасом).
   G.drawEntities = function (ctx, camRect) {
@@ -602,6 +605,18 @@
   // Ручний вибір (меню паузи → Налаштування → Графіка) зберігається в G.save 'gfx' і вимикає автоматику.
   // ?q=low|medium|high у URL — примусово (для тестів). Параметри рівня: G.gfx.p (див. PRESET).
   G.quality = 'high';
+  // Round 62: телефон/планшет (сенсор) — для обмежень нижче: 60 к/с навіть на 120-Гц екранах, буфер екрана ≤ ×3,
+  // автоякість не вище «середньої» (вручну можна будь-яку)
+  let _mob = null;
+  G.isMobile = function () {
+    if (_mob !== null) return _mob;
+    try {
+      const nav = navigator || {}, ua = String(nav.userAgent || '');
+      let coarse = false; try { coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; } catch (e) { /* */ }
+      _mob = /Android|iPhone|iPad|iPod|Mobi/i.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints || 0) > 1) || ((nav.maxTouchPoints || 0) > 0 && coarse);
+    } catch (e) { _mob = false; }
+    return _mob;
+  };
   G.gfx = (function () {
     const LV = ['min', 'low', 'medium', 'high', 'ultra'];
     // maxScale — межа множника буфера екрана (×логічні 480×270); light — 2 повне світло, 1 без дорогих режимів
@@ -683,7 +698,7 @@
         const af = M.uf / M.un, aw = M.uw / M.un;
         M.ut = M.uf = M.uw = M.un = 0;
         const fast = LV[i] === 'min' ? aw < 6 : (af < 17.5 && aw < 5); // на «мін» кадри 30/с — дивимось на час роботи
-        if (fast && i < LV.length - 1 && LV[i + 1] !== 'ultra' && !(M.blocked[LV[i + 1]] > M.clock)) { Q.auto = LV[i + 1]; apply(Q.auto); M.hold = 2000; resetWin(); }
+        if (fast && i < LV.length - 1 && LV[i + 1] !== 'ultra' && !(G.isMobile() && LV.indexOf(LV[i + 1]) > LV.indexOf('medium')) && !(M.blocked[LV[i + 1]] > M.clock)) { Q.auto = LV[i + 1]; apply(Q.auto); M.hold = 2000; resetWin(); }
       }
     };
     Q._mon = M;
@@ -723,7 +738,7 @@
     pd.l += extraW; pd.r += extraW; pd.t += extraH; pd.b += extraH;
     const TW = W + pd.l + pd.r, TH = H + pd.t + pd.b;
     // Round 17: на середній/низькій якості буфер екрана обмежено (×3 / ×2) — решту дотягує CSS (image-rendering: pixelated)
-    const cap = (G.gfx && G.gfx.p && G.gfx.p.maxScale) || 99;
+    const cap = Math.min((G.gfx && G.gfx.p && G.gfx.p.maxScale) || 99, G.isMobile() ? 3 : 99); // телефон: ×3 досить для піксель-арту, більше — лише зайва робота
     const s = Math.max(1, Math.min(cap, Math.ceil(fit * (window.devicePixelRatio || 1))));
     const cw = Math.round(TW * fit) + 'px', ch = Math.round(TH * fit) + 'px';
     if (G.scale === s && G.screen.width === TW * s && G.screen.height === TH * s && G.screen.style && G.screen.style.width === cw && G.screen.style.height === ch) return;
@@ -986,7 +1001,7 @@
   G.displayHz = 60;
   function applySimHz() {
     const q = G.quality, hi = q === 'ultra' || q === 'high' || q === 'medium';
-    const want = hi ? HZ.hz : 60;
+    const want = hi && !G.isMobile() ? HZ.hz : 60; // телефони — завжди 60 (120 Гц удвічі гріє й садить батарею)
     const dt = 1 / want;
     if (Math.abs(G.cfg.DT - dt) > 1e-6) { G.cfg.DT = dt; G.simHz = want; }
   }
@@ -1002,6 +1017,8 @@
     }
     // Round 35: «мін» на телефонах/планшетах — рівні 30 кадрів/с (кожен другий кадр монітора пропускаємо)
     if (last && G.gfx && G.gfx.p && G.gfx.p.fps30 && touchDev() && ts - last < 28) { window.requestAnimationFrame(G._loop); return; }
+    // Round 62: телефон з екраном 120/144 Гц — малюємо 60 кадрів/с (кожен другий кадр екрана пропускаємо)
+    if (last && HZ.done && HZ.hz > 60 && G.isMobile() && ts - last < 12) { window.requestAnimationFrame(G._loop); return; }
     if (!last) last = ts;
     let elapsed = (ts - last) / 1000;
     last = ts;
@@ -3212,8 +3229,22 @@ G.RU = {
       } else ctx.fillRect(cx - wo, cy + dy, wo * 2, 1);
     }
   }
-  function disc(ctx, cx, cy, r, col, a) { ctx.globalAlpha = a; ctx.fillStyle = col; rows(ctx, cx, cy, r, 0); }
-  function ring(ctx, cx, cy, r, th, col, a) { ctx.globalAlpha = a; ctx.fillStyle = col; rows(ctx, cx, cy, r, r - th); }
+  // Round 62: коло/кільце малюється ОДИН раз у маленький canvas і далі лише копіюється (раніше — по рядку пікселів
+  // щокадру: лише джойстик давав ~500 fillRect за кадр, на телефонах це помітно гальмувало)
+  const shapeC = new Map();
+  function shape(r, ri, col) {
+    const k = r + '|' + ri + '|' + col;
+    let c = shapeC.get(k);
+    if (!c) {
+      c = G.util.makeCanvas(r * 2 + 1, r * 2 + 1);
+      const g = c.getContext('2d'); g.fillStyle = col; rows(g, r, r, r, ri);
+      if (shapeC.size > 200) shapeC.clear();
+      shapeC.set(k, c);
+    }
+    return c;
+  }
+  function disc(ctx, cx, cy, r, col, a) { if (r < 1) return; ctx.globalAlpha = a; ctx.drawImage(shape(r, 0, col), Math.round(cx) - r, Math.round(cy) - r); }
+  function ring(ctx, cx, cy, r, th, col, a) { if (r < 1) return; ctx.globalAlpha = a; ctx.drawImage(shape(r, r - th, col), Math.round(cx) - r, Math.round(cy) - r); }
 
   const INK = '#1a0e20', CREAM = '#fbf6ea';
   const ICONS = {
@@ -4078,10 +4109,11 @@ G.RU = {
       opts = opts || {};
       const key = line + '\u0001' + size + '|' + (opts.color || '') + '|' + (opts.shadow || '') + '|' + (opts.outline || '') + '|' + (opts.bold == null ? '' : opts.bold);
       let e = textCache.get(key);
+      if (e && textCache.size > 600) { textCache.delete(key); textCache.set(key, e); } // свіжі — в кінець черги
       if (!e) {
         const r = renderLine(line, size, opts);
         e = { c: r.buf.toCanvas(), ox: r.ox, oy: r.oy, w: lineWidth(line, fontMetrics(size, opts).bold) * fontMetrics(size, opts).scale };
-        if (textCache.size > 800) textCache.clear();
+        if (textCache.size > 800) { let n = 200; for (const k of textCache.keys()) { textCache.delete(k); if (--n <= 0) break; } } // найстаріші, а не все одразу (інакше ривок: весь HUD перемальовувався за кадр)
         textCache.set(key, e);
       }
       return e;
@@ -15289,10 +15321,27 @@ G.RU = {
     if (!sbuf || w > sbw || h > sbh) { sbw = Math.max(w, sbw); sbh = Math.max(h, sbh); sbuf = mk(sbw, sbh); sctx = sbuf.getContext('2d'); }
     return sctx;
   }
+  // Round 62: у drawShadows усі фігури (один колір) складаються в ОДИН шлях і заливаються одним fill —
+  // раніше ~100+ fill за кадр. Щоб перетини не «вирізались» (правило nonzero), кожен контур обходиться в один бік.
+  let shBatch = false;
   function poly(g, pts) {
-    g.beginPath(); g.moveTo(pts[0], pts[1]);
-    for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1]);
-    g.closePath(); g.fill();
+    if (!shBatch) {
+      g.beginPath(); g.moveTo(pts[0], pts[1]);
+      for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1]);
+      g.closePath(); g.fill();
+      return;
+    }
+    const n = pts.length;
+    let A = 0;
+    for (let k = 0; k < n; k += 2) { const j = (k + 2) % n; A += pts[k] * pts[j + 1] - pts[j] * pts[k + 1]; }
+    if (A >= 0) { g.moveTo(pts[0], pts[1]); for (let k = 2; k < n; k += 2) g.lineTo(pts[k], pts[k + 1]); }
+    else { g.moveTo(pts[n - 2], pts[n - 1]); for (let k = n - 4; k >= 0; k -= 2) g.lineTo(pts[k], pts[k + 1]); }
+    g.closePath();
+  }
+  function ell(g, cx, cy, rx, ry, rot) {
+    if (!(rx > 0) || !(ry > 0)) return;
+    if (!shBatch) { g.beginPath(); g.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2); g.fill(); return; }
+    g.moveTo(cx + rx * Math.cos(rot), cy + rx * Math.sin(rot)); g.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2); g.closePath();
   }
   function boxShadow(g, x0, y0, x1, y1, ox, oy) {
     if (ox >= 0) poly(g, [x0, y0, x1, y0, x1 + ox, y0 + oy, x1 + ox, y1 + oy, x0 + ox, y1 + oy, x0, y1]);
@@ -15301,8 +15350,8 @@ G.RU = {
   function capsule(g, x, y, ox, oy, w) {
     const L = Math.hypot(ox, oy) || 1, nx = -oy / L * w / 2, ny = ox / L * w / 2;
     poly(g, [x + nx, y + ny, x + ox + nx, y + oy + ny, x + ox - nx, y + oy - ny, x - nx, y - ny]);
-    g.beginPath(); g.ellipse(x + ox, y + oy, w * 0.55, w * 0.55, 0, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.ellipse(x, y, w * 0.5, w * 0.35, 0, 0, Math.PI * 2); g.fill();
+    ell(g, x + ox, y + oy, w * 0.55, w * 0.55, 0);
+    ell(g, x, y, w * 0.5, w * 0.35, 0);
   }
   const PERSON = { player: 22, tck: 22, npc: 18, decor: 0 };
   const VEH_H = { car: 11, taxi: 11, marshrutka: 17, trolley: 19 };
@@ -15322,6 +15371,7 @@ G.RU = {
     g.fillStyle = SH_COL;
     const list = G.world.shade.casters({ x: r.x + Math.min(0, S.dx * 120), y: r.y, w: r.w + Math.abs(S.dx) * 120, h: r.h }, 200);
     const cuts = _cuts; cuts.length = 0;
+    shBatch = true; g.beginPath();
     const vx0 = r.x - 8, vy0 = r.y - 8, vx1 = r.x + r.w + 8, vy1 = r.y + r.h + 8;
     for (let k = 0; k < list.length; k++) {
       const c = list[k];
@@ -15335,7 +15385,7 @@ G.RU = {
         if (cx + 30 < vx0 || cx - 30 > vx1 || cy + 30 < vy0 || cy - 30 > vy1) continue;
         capsule(g, c.x, c.y, S.dx * c.h * 0.7, S.dy * c.h * 0.7, 3);
         const a = Math.atan2(S.dy, S.dx);
-        g.beginPath(); g.ellipse(cx, cy, c.r * (c.pine ? 0.8 : 1.05) * (1 + S.len * (c.pine ? 0.5 : 0.22)), c.r * (c.pine ? 0.6 : 0.82), a, 0, Math.PI * 2); g.fill();
+        ell(g, cx, cy, c.r * (c.pine ? 0.8 : 1.05) * (1 + S.len * (c.pine ? 0.5 : 0.22)), c.r * (c.pine ? 0.6 : 0.82), a);
       } else if (c.k === 'pole') {
         const ox = S.dx * c.h, oy = S.dy * c.h;
         if (Math.max(c.x, c.x + ox) < vx0 || Math.min(c.x, c.x + ox) > vx1 || c.y + oy < vy0 || c.y > vy1) continue;
@@ -15370,6 +15420,7 @@ G.RU = {
         boxShadow(g, e.x - W2, yb - d * 0.8, e.x + W2, yb, S.dx * hh, S.dy * hh);
       }
     }
+    g.fill(); shBatch = false;
     // не затінювати самі будинки/пропи (їхні спрайти вже "запечені" в землю)
     g.globalCompositeOperation = 'destination-out';
     g.fillStyle = '#000';
@@ -42137,15 +42188,22 @@ G.RU = {
       const Ly = LAYERS[L], n = Math.round(Ly.n * dens);
       const a = Ly.a * (nt > 0.4 ? 0.85 : 1) * Math.min(1, k * 1.6);
       ctx.fillStyle = 'rgba(' + col + ',' + a.toFixed(3) + ')';
+      // Round 62: усі сніжинки шару — одним шляхом і одним fill (раніше fillRect на кожну: на телефонах помітно)
+      ctx.beginPath(); const halo = Ly.sz > 2 ? [] : null;
       for (let i = 0; i < n; i++) {
         const sp = Ly.sp * (0.8 + hsh(i, L * 7 + 1) * 0.4) * (1 + 0.6 * bl);
         const ph = hsh(i, L * 7 + 2) * 6.28, fr = 0.6 + hsh(i, L * 7 + 3) * 0.9;
         let y = (hsh(i, L * 7 + 4) * HH + t * sp - cy * Ly.par) % HH; if (y < 0) y += HH;
         let x = (hsh(i, L * 7 + 5) * WW + t * wind * (0.5 + Ly.par * 0.5) + Math.sin(t * fr + ph) * Ly.sw - cx * Ly.par) % WW; if (x < 0) x += WW;
         const xi = Math.round(x) - 12, yi = Math.round(y) - 12;
-        if (Ly.sz === 1) ctx.fillRect(xi, yi, 1, 1);
-        else if (Ly.sz === 2) { ctx.fillRect(xi, yi, 2, 2); }
-        else { ctx.fillRect(xi, yi, 2, 2); ctx.globalAlpha = 0.5; ctx.fillRect(xi - 1, yi, 1, 2); ctx.fillRect(xi + 2, yi, 1, 2); ctx.fillRect(xi, yi - 1, 2, 1); ctx.fillRect(xi, yi + 2, 2, 1); ctx.globalAlpha = 1; }
+        if (Ly.sz === 1) ctx.rect(xi, yi, 1, 1);
+        else { ctx.rect(xi, yi, 2, 2); if (halo) halo.push(xi, yi); }
+      }
+      ctx.fill();
+      if (halo && halo.length) {
+        ctx.beginPath();
+        for (let j = 0; j < halo.length; j += 2) { const xi = halo[j], yi = halo[j + 1]; ctx.rect(xi - 1, yi, 1, 2); ctx.rect(xi + 2, yi, 1, 2); ctx.rect(xi, yi - 1, 2, 1); ctx.rect(xi, yi + 2, 2, 1); }
+        ctx.globalAlpha = 0.5; ctx.fill(); ctx.globalAlpha = 1;
       }
     }
     // хуртовина: косі пориви
@@ -42202,13 +42260,20 @@ G.RU = {
     prints.push({ x: Math.round(p.x + nx * 2 * side), y: Math.round(p.y + 5 + ny * 1.5 * side), t: rt(), h: Math.abs(dy) > Math.abs(dx) });
     if (prints.length > 160) prints.shift();
   }
+  // Round 62: сліди — 8 ступенів прозорості, кожен одним шляхом і одним fill (раніше fillRect на кожен слід)
   function drawPrints(ctx) {
-    const now = rt();
-    for (const q of prints) {
-      const age = now - q.t; if (age > 16) continue;
-      ctx.globalAlpha = 0.45 * (1 - age / 16);
-      ctx.fillStyle = '#7d8aa8';
-      if (q.h) ctx.fillRect(q.x, q.y, 1, 2); else ctx.fillRect(q.x, q.y, 2, 1);
+    const now = rt(), NB = 8, r = G.camera && G.camera.rect ? G.camera.rect() : null;
+    ctx.fillStyle = '#7d8aa8';
+    for (let b = 0; b < NB; b++) {
+      let any = false;
+      for (const q of prints) {
+        const age = now - q.t; if (age > 16) continue;
+        if (Math.min(NB - 1, Math.floor(age / 16 * NB)) !== b) continue;
+        if (r && (q.x < r.x - 4 || q.x > r.x + r.w + 4 || q.y < r.y - 4 || q.y > r.y + r.h + 4)) continue;
+        if (!any) { ctx.beginPath(); any = true; }
+        if (q.h) ctx.rect(q.x, q.y, 1, 2); else ctx.rect(q.x, q.y, 2, 1);
+      }
+      if (any) { ctx.globalAlpha = 0.45 * (1 - (b + 0.5) / NB); ctx.fill(); }
     }
     ctx.globalAlpha = 1;
   }
@@ -42395,25 +42460,38 @@ G.RU = {
     if (G.traffic && G.traffic.list) for (const c of G.traffic.list) if (c.alive && onCam(c, r, 40)) exhaust(c, dt);
     if (G.bus && G.bus.list) for (const b of G.bus.list) if (b.alive && onCam(b, r, 50)) exhaust(b, dt);
   }
+  // Round 62: клуб пари — готова картинка з кешу (за радіусом/кольором), прозорість — globalAlpha;
+  // раніше ~7 fillRect на клуб щокадру (до 100+ за кадр), а ще малювались і клуби поза екраном
+  const puffC = new Map();
+  function puffImg(R, col, day) {
+    const k = R + '|' + col + '|' + (day ? 1 : 0);
+    let c = puffC.get(k);
+    if (!c) {
+      c = G.util.makeCanvas(R * 2, R * 2); const g = c.getContext('2d'), x = R, y = R;
+      if (day && R > 1) { g.fillStyle = 'rgba(96,112,146,0.35)'; g.fillRect(x - R, y - R + 1, R * 2, R * 2 - 2); g.fillRect(x - R + 1, y - R, R * 2 - 2, R * 2); }
+      g.fillStyle = 'rgba(' + col + ',1)'; g.fillRect(x - R + 1, y - R + 1, R * 2 - 2, R * 2 - 2);
+      g.fillStyle = 'rgba(' + col + ',0.5)';
+      g.fillRect(x - R, y - R + 2, 1, Math.max(1, R * 2 - 4)); g.fillRect(x + R - 1, y - R + 2, 1, Math.max(1, R * 2 - 4));
+      g.fillRect(x - R + 2, y - R, Math.max(1, R * 2 - 4), 1); g.fillRect(x - R + 2, y + R - 1, Math.max(1, R * 2 - 4), 1);
+      if (puffC.size > 200) puffC.clear();
+      puffC.set(k, c);
+    }
+    return c;
+  }
   function drawVapor(ctx) {
-    const nt = night();
+    const nt = night(), r = G.camera && G.camera.rect ? G.camera.rect() : null;
+    const ga = ctx.globalAlpha;
     for (const q of puffs) {
       const k = q.t / q.life, rr = q.r0 + (q.r1 - q.r0) * k, a = q.a * Math.pow(1 - k, 1.4) * (nt > 0.4 ? 0.8 : 1);
       if (a < 0.02) continue;
       const x = Math.round(q.x), y = Math.round(q.y), R = Math.max(1, Math.round(rr));
+      if (r && (x + R < r.x || x - R > r.x + r.w || y + R < r.y || y - R > r.y + r.h)) continue;
       // Round 38: удень біла пара губиться на снігу — сіро-блакитний тон, щільніше, ледь темніший обідок
       const day = nt < 0.4, col = day ? '192,205,226' : q.col, af = day ? Math.min(0.95, a * 1.3) : a;
-      if (day && R > 1) {
-        ctx.fillStyle = 'rgba(96,112,146,' + (af * 0.35).toFixed(3) + ')';
-        ctx.fillRect(x - R, y - R + 1, R * 2, R * 2 - 2); ctx.fillRect(x - R + 1, y - R, R * 2 - 2, R * 2);
-      }
-      ctx.fillStyle = 'rgba(' + col + ',' + af.toFixed(3) + ')';
-      if (R <= 1) { ctx.fillRect(x, y, 2, 1); continue; }
-      ctx.fillRect(x - R + 1, y - R + 1, R * 2 - 2, R * 2 - 2);
-      ctx.fillStyle = 'rgba(' + col + ',' + (af * 0.5).toFixed(3) + ')';
-      ctx.fillRect(x - R, y - R + 2, 1, Math.max(1, R * 2 - 4)); ctx.fillRect(x + R - 1, y - R + 2, 1, Math.max(1, R * 2 - 4));
-      ctx.fillRect(x - R + 2, y - R, Math.max(1, R * 2 - 4), 1); ctx.fillRect(x - R + 2, y + R - 1, Math.max(1, R * 2 - 4), 1);
+      if (R <= 1) { ctx.fillStyle = 'rgba(' + col + ',' + af.toFixed(3) + ')'; ctx.fillRect(x, y, 2, 1); continue; }
+      ctx.globalAlpha = ga * af; ctx.drawImage(puffImg(R, col, day), x - R, y - R);
     }
+    ctx.globalAlpha = ga;
   }
   function hookWorldFx() {
     if (!G.ui || !G.ui.drawWorld || G.ui._winterVapor) return;
