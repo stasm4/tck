@@ -1,4 +1,5 @@
 'use strict';
+window.TCK_WORLD_VER = '1713d4a9d5';
 /* ===== 00_core.js ===== */
 // 00_core.js — game-architect
 // Двигун: G, cfg, цикл з фіксованим кроком, масштаб, input, події, камера,
@@ -994,6 +995,7 @@
   };
 
   let acc = 0, last = 0, fpsAcc = 0, fpsN = 0;
+  const IDLE_NO = { cutscene: 1, intro: 1, brief: 1, dialog: 1, play: 1, paused: 1 };
   const perfNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
   G.fps = 60;
   // Round 35: частота екрана. 120/144 Гц — симуляція й малювання з тією ж частотою (крок 1/120 або 1/144 с), щоб гра
@@ -1035,6 +1037,8 @@
       if (n === maxSteps) acc = 0;
       // Round 63: кадр екрана без жодного кроку гри (екрани 90 Гц при грі 60) — малювати нічого нового, пропускаємо
       if (n > 0 || !G._drawn) { G.render(); G._drawn = true; }
+      // Round 64: у меню (світ не малюється) — потроху добудовувати й зберігати чанки міста (30_world idleWarm)
+      if (G.world && G.world.idleWarm && !G.isWorldState() && !IDLE_NO[G.state]) G.world.idleWarm(G.isMobile() ? 3 : 4);
     } catch (e) {
       console.error(e);
     }
@@ -14381,7 +14385,7 @@ G.RU = {
         groundPixel(ox + px, wy);
         d[p] = OR; d[p + 1] = OG; d[p + 2] = OB; d[p + 3] = 255;
       }
-      if ((py & 15) === 15) yield;
+      if ((py & 3) === 3) yield; // Round 64: дрібніші кроки — на слабких планшетах кадр не зависає надовго
     }
     // 2) пласкі деталі і живопліт
     stampChunk(d, ox, oy, CPX);
@@ -14474,8 +14478,8 @@ G.RU = {
         if (cx < 0 || cy < 0 || cx >= NCX || cy >= NCY) continue;
         if (rr > 0 && cy > q.cy0 - rr && cy < q.cy1 + rr && cx > q.cx0 - rr && cx < q.cx1 + rr) continue; // лише край кільця
         const k = cy * NCX + cx;
-        if (!gChunks[k]) return { kind: 'g', k };
-        if (oChunks[k] === undefined) return { kind: 'o', k };
+        if (!gChunks[k]) { if (!ccWant('g', k)) return { kind: 'g', k }; }
+        else if (oChunks[k] === undefined) { if (!ccWant('o', k)) return { kind: 'o', k }; }
       }
       for (const b of buildings) {
         if (b._warm) continue;
@@ -14494,8 +14498,97 @@ G.RU = {
   function finishWarmJob() {
     let r = warmJob.it.next();
     while (!r.done) r = warmJob.it.next();
-    if (warmJob.kind === 'g') gChunks[warmJob.k] = r.value;
+    if (warmJob.kind === 'g') { gChunks[warmJob.k] = r.value; ccSave('g', warmJob.k, r.value); }
     warmJob = null;
+  }
+
+  // ───────── Round 64: постійний кеш чанків (IndexedDB) ─────────
+  // Земля чанка малюється попіксельно (шум, сніг, тіні) — на слабких Android-планшетах це сотні мс на чанк, і гра лагала
+  // на кожному кроці. Готовий чанк зберігається PNG у браузері; наступного разу він лише декодується (createImageBitmap —
+  // поза основним потоком). Ключ — версія коду світу (build.py: TCK_WORLD_VER) + зима + мова. У меню гра потроху
+  // добудовує ще не збережені чанки, тож з часом усе місто вантажиться готовим.
+  const CC = { db: null, has: null, busy: {}, n: 0, off: false, ver: '', idle: null, idleK: 0 };
+  function ccVer() { return (window.TCK_WORLD_VER || 'dev') + '|' + (WINTER ? 'w' : 's') + '|' + (G.lang || 'uk'); }
+  function ccKey(kind, k) { return CC.ver + '|' + kind + k; }
+  (function ccOpen() {
+    try {
+      if (typeof indexedDB === 'undefined' || typeof createImageBitmap !== 'function') { CC.off = true; return; }
+      const rq = indexedDB.open('tck_chunks', 1);
+      rq.onupgradeneeded = () => { try { rq.result.createObjectStore('c'); } catch (e) { /* */ } };
+      rq.onerror = () => { CC.off = true; };
+      rq.onsuccess = () => {
+        const db = rq.result; CC.ver = ccVer();
+        try {
+          const tx = db.transaction('c', 'readwrite'), st = tx.objectStore('c'), kr = st.getAllKeys();
+          kr.onsuccess = () => {
+            const has = new Set();
+            for (const key of kr.result || []) { const s2 = String(key); if (s2.indexOf(CC.ver + '|') === 0) has.add(s2); else st.delete(key); } // стара версія — геть
+            CC.has = has; CC.db = db;
+          };
+          kr.onerror = () => { CC.off = true; };
+        } catch (e) { CC.off = true; }
+      };
+    } catch (e) { CC.off = true; }
+  })();
+  // чанк є в кеші → почати (або продовжити) завантаження; true — будувати не треба
+  function ccWant(kind, k) {
+    if (CC.off || !CC.db || !CC.has) return false;
+    if (CC.ver !== ccVer()) return false; // змінилась мова — будуємо наново
+    const key = ccKey(kind, k);
+    if (!CC.has.has(key)) return false;
+    if (CC.busy[key]) return true;
+    if (CC.n >= 4) return true; // не більше 4 одночасно; решта — наступним кадром
+    CC.busy[key] = G.realTime || 0.001; CC.n++;
+    const done = () => { delete CC.busy[key]; CC.n--; };
+    try {
+      const rq = CC.db.transaction('c', 'readonly').objectStore('c').get(key);
+      rq.onsuccess = () => {
+        const v = rq.result;
+        if (v === 'none') { if (kind === 'o' && oChunks[k] === undefined) oChunks[k] = null; done(); return; }
+        if (!v) { CC.has.delete(key); done(); return; }
+        createImageBitmap(v).then((bmp) => {
+          if (kind === 'g') { if (!gChunks[k]) { gChunks[k] = bmp; if (!winLights[k]) winLights[k] = []; } }
+          else if (oChunks[k] === undefined) oChunks[k] = bmp;
+          done();
+        }, () => { CC.has.delete(key); done(); });
+      };
+      rq.onerror = () => { CC.has.delete(key); done(); };
+    } catch (e) { CC.has.delete(key); done(); }
+    return true;
+  }
+  function ccPending(kind, k) { const t = CC.busy[ccKey(kind, k)]; return t ? (G.realTime || 0) - t < 0.6 : false; }
+  function ccSave(kind, k, c) {
+    if (CC.off || !CC.db || !CC.has || CC.ver !== ccVer()) return;
+    const key = ccKey(kind, k);
+    if (CC.has.has(key)) return;
+    CC.has.add(key);
+    const put = (v) => { try { CC.db.transaction('c', 'readwrite').objectStore('c').put(v, key); } catch (e) { CC.has.delete(key); } };
+    if (!c) { put('none'); return; }
+    try { if (c.toBlob) c.toBlob((b) => { if (b) put(b); else CC.has.delete(key); }, 'image/png'); else CC.has.delete(key); } catch (e) { CC.has.delete(key); }
+  }
+  // у меню (світ не малюється): добудувати й зберегти ще не збережені чанки — від центру міста назовні
+  let ccOrder = null;
+  function idleWarm(budget) {
+    if (CC.off || !CC.db || !CC.has || CC.ver !== ccVer()) return;
+    const t0 = performance.now();
+    if (!ccOrder) { ccOrder = []; for (let k = 0; k < NCX * NCY; k++) ccOrder.push(k); const mx = NCX / 2, my = NCY / 2; ccOrder.sort((a, b) => Math.hypot(a % NCX - mx, ((a / NCX) | 0) - my) - Math.hypot(b % NCX - mx, ((b / NCX) | 0) - my)); }
+    do {
+      if (CC.idle) {
+        const r = CC.idle.it.next();
+        if (r.done) { const k = CC.idle.k; ccSave('g', k, r.value); if (!gChunks[k]) { /* не тримаємо в памʼяті — завантажиться з кешу, коли знадобиться */ } CC.idle = null; }
+        continue;
+      }
+      while (CC.idleK < ccOrder.length) {
+        const k = ccOrder[CC.idleK];
+        if (!CC.has.has(ccKey('o', k))) { const cx = k % NCX, cy = (k / NCX) | 0; ccSave('o', k, oChunks[k] !== undefined && !(oChunks[k] && !oChunks[k].toBlob) ? oChunks[k] : buildOverlayChunk(cx, cy)); }
+        if (!CC.has.has(ccKey('g', k))) {
+          if (gChunks[k] && gChunks[k].toBlob) { ccSave('g', k, gChunks[k]); CC.idleK++; continue; }
+          CC.idle = { k, it: groundChunkGen(k % NCX, (k / NCX) | 0) }; break;
+        }
+        CC.idleK++;
+      }
+      if (!CC.idle) return;
+    } while (performance.now() - t0 < budget);
   }
   function warmStep(q, budget) {
     const now = () => performance.now();
@@ -14503,13 +14596,13 @@ G.RU = {
     do {
       if (warmJob) {
         const r = warmJob.it.next();
-        if (r.done) { if (warmJob.kind === 'g') gChunks[warmJob.k] = r.value; warmJob = null; }
+        if (r.done) { if (warmJob.kind === 'g') { gChunks[warmJob.k] = r.value; ccSave('g', warmJob.k, r.value); } warmJob = null; }
         continue;
       }
       const j = nextWarm(q);
       if (!j) return;
       if (j.kind === 'g') warmJob = { kind: 'g', k: j.k, it: groundChunkGen(j.k % NCX, (j.k / NCX) | 0) };
-      else if (j.kind === 'o') oChunks[j.k] = buildOverlayChunk(j.k % NCX, (j.k / NCX) | 0);
+      else if (j.kind === 'o') { oChunks[j.k] = buildOverlayChunk(j.k % NCX, (j.k / NCX) | 0); ccSave('o', j.k, oChunks[j.k]); }
       else warmJob = { kind: 'b', k: -1, it: bldPrepGen(j.b) };
     } while (now() - t0 < budget);
   }
@@ -15027,12 +15120,17 @@ G.RU = {
       G.events.on('run:start', () => { ensurePrep(); for (const l of lamps) G.addEntity(new Lamp(l)); for (const p of standProps) G.addEntity(new StandProp(p)); });
     },
     reset() { for (const n of nodes) if (n.lit) n.t = (n.id * 3.7) % CYCLE; updateLights(0); },
+    idleWarm, _cc: CC,
 
     drawGround(ctx, r) {
       const q = chunkRange(r);
       for (let cy = q.cy0; cy <= q.cy1; cy++) for (let cx = q.cx0; cx <= q.cx1; cx++) {
         const k = cy * NCX + cx;
-        if (!gChunks[k]) { if (warmJob && warmJob.k === k) finishWarmJob(); else gChunks[k] = buildGroundChunk(cx, cy); }
+        if (!gChunks[k]) {
+          // чанк саме вантажиться з кешу (≤0.6 с) — пласка заливка кольором землі замість зависання на побудові
+          if (ccWant('g', k) && ccPending('g', k)) { ctx.fillStyle = WINTER ? '#e6ecf4' : '#5d8a3c'; ctx.fillRect(cx * CPX, cy * CPX, CPX, CPX); continue; }
+          if (warmJob && warmJob.k === k) finishWarmJob(); else { gChunks[k] = buildGroundChunk(cx, cy); ccSave('g', k, gChunks[k]); }
+        }
         ctx.drawImage(gChunks[k], cx * CPX, cy * CPX);
       }
       // тіні від сонця (35_lighting) — на землю, під сутності
@@ -15042,7 +15140,7 @@ G.RU = {
       const q = chunkRange(r);
       for (let cy = q.cy0; cy <= q.cy1; cy++) for (let cx = q.cx0; cx <= q.cx1; cx++) {
         const k = cy * NCX + cx;
-        if (oChunks[k] === undefined) oChunks[k] = buildOverlayChunk(cx, cy);
+        if (oChunks[k] === undefined) { if (ccWant('o', k) && ccPending('o', k)) continue; oChunks[k] = buildOverlayChunk(cx, cy); ccSave('o', k, oChunks[k]); }
         if (oChunks[k]) ctx.drawImage(oChunks[k], cx * CPX, cy * CPX);
       }
       const x0 = r.x - 64, y0 = r.y - 64, x1 = r.x + r.w + 64, y1 = r.y + r.h + 96;
