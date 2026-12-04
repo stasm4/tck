@@ -38240,9 +38240,9 @@ G.RU = {
     if (strikeList().some((q) => q.i === i)) return true;
     try { const v = JSON.parse(localStorage.getItem('tck_strike') || 'null'); return !!(v && v.i === i); } catch (e) { return false; }
   }
-  function addStrike(i) {
+  function addStrike(i, ix) {
     const a = strikeList().filter((q) => q.i !== i);
-    a.push({ i, n: S.n || 0 });
+    a.push({ i, n: S.n || 0, ix: ix != null ? Math.round(ix) : undefined }); // ix — точка влучання на фасаді (світові px)
     while (a.length > 5) a.shift();
     try { localStorage.setItem('tck_strikes', JSON.stringify(a)); } catch (e) { /* */ }
   }
@@ -38354,8 +38354,9 @@ G.RU = {
     S.strikeOn = true;
     const fx = new StrikeFx(b, from, opt);
     G.addEntity(fx); S.ents.push(fx);
-    if (S.n === 25) { try { localStorage.setItem('tck_strike', JSON.stringify({ i: b._i })); } catch (e) { /* */ } } // будинок місії 25 → наслідки в 26-й
-    else if (b._i != null) addStrike(b._i);
+    // будинок місії 25 → наслідки в 26-й; запам'ятовуємо й точку влучання — рятувальники стануть саме там
+    if (S.n === 25) { try { localStorage.setItem('tck_strike', JSON.stringify({ i: b._i, ix: Math.round(fx.ix) })); } catch (e) { /* */ } }
+    else if (b._i != null) addStrike(b._i, fx.ix);
     // піке: мотор на максимумі обертів + свист, гучнішає до самого удару
     if (G.audio && G.audio.sfx) G.audio.sfx('shahed_dive', { vol: 1, dur: fx.D });
   }
@@ -38365,11 +38366,11 @@ G.RU = {
   function setupAftermath(mode) {
     S.siteDone = true;
     const W = G.world, T = G.cfg.TILE; if (!W || !W.buildings || !G.kyivScenes || !G.kyivScenes.strikeSite) return;
-    let b = null;
-    try { const v = JSON.parse(localStorage.getItem('tck_strike') || 'null'); const c = v && W.buildings[v.i]; if (c && STRIKE_KIND[c.kind] && c.face === 's') b = c; } catch (e) { /* */ }
+    let b = null, ix;
+    try { const v = JSON.parse(localStorage.getItem('tck_strike') || 'null'); const c = v && W.buildings[v.i]; if (c && STRIKE_KIND[c.kind] && c.face === 's') { b = c; if (typeof v.ix === 'number') ix = v.ix; } } catch (e) { /* */ }
     if (!b) { const m = poi('metroB'); const q = m && pickStrikeBuilding(140, 460, m); if (q) b = q.ref; }
     if (!b) return;
-    const front = G.kyivScenes.strikeSite(b, mode || 'aftermath');
+    const front = G.kyivScenes.strikeSite(b, mode || 'aftermath', ix);
     if (front) { POI.strike_site.t = [Math.floor(front.x / T), Math.floor((front.y + 6) / T)]; delete poiCache.strike_site; }
   }
   // будинки інших прильотів (місія 13, випадкові пікірування): у пізніших місіях і в режимах — на ремонті
@@ -38380,7 +38381,7 @@ G.RU = {
       if (q.i === main) continue;
       if (!(S.mode || (q.n > 0 && S.n > q.n))) continue;
       const b = W.buildings[q.i];
-      if (b && STRIKE_KIND[b.kind] && b.face === 's') G.kyivScenes.strikeSite(b, !S.mode && S.n === q.n + 1 ? 'aftermath' : 'repair'); // наступного дня — рятувальники й пожежники, далі — ремонт
+      if (b && STRIKE_KIND[b.kind] && b.face === 's') G.kyivScenes.strikeSite(b, !S.mode && S.n === q.n + 1 ? 'aftermath' : 'repair', typeof q.ix === 'number' ? q.ix : undefined); // наступного дня — рятувальники й пожежники, далі — ремонт
     }
   }
   // місія 25: сценарний прильот перед героєм під час тривоги; місія 13 («Тривожний четвер») — шахед летить через нічне
