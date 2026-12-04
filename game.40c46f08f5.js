@@ -25185,13 +25185,8 @@ G.RU = {
       if (this.blockPhase === 'stop') {
         this.drive(dt, { vmax: CFG.chaseSpeed, obey: false, stopS: this.blockS });
         if (this.speed < 1 && !this.C && Math.abs(this.s - this.blockS) < 1.5) {
-          // розвернутись поперек: центр на осьовій, габарит повернутий — лише якщо там вільно
-          const c0 = this.dir;
-          this.across = true; this.acrossDir = CARD[(CARD.indexOf(c0) + 1) % 4];
-          const q = N.poseOf(this, 0);
-          const peds = (G.traffic && G.traffic._peds) || [];
-          const busy = N.hitAt(this, q.x, q.y, q.w, q.h, 2) || peds.some((e) => e.kind !== 'player' && e.alive && Math.abs(e.x - q.x) * 2 < q.w + e.w && Math.abs(e.y - q.y) * 2 < q.h + e.h);
-          if (busy) { this.across = false; this.acrossDir = null; this.place(); this.finishBlock(3); return; }
+          // стати рівно вздовж смуги перед стоп-лінією й висадити екіпаж. Раніше бус миттєво розвертався поперек
+          // дороги — виглядало як баг (стрибок на 90°, корпус на тротуарі), тому поперек більше не стає.
           this.lat = 0; this.latT = 0;
           this.place();
           this.blockPhase = 'hold';
