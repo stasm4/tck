@@ -1,5 +1,5 @@
 'use strict';
-window.TCK_WORLD_VER = '1713d4a9d5';
+window.TCK_WORLD_VER = '7e4f418224';
 /* ===== 00_core.js ===== */
 // 00_core.js — game-architect
 // Двигун: G, cfg, цикл з фіксованим кроком, масштаб, input, події, камера,
@@ -947,6 +947,7 @@ window.TCK_WORLD_VER = '1713d4a9d5';
       try { G.uiLayer(ctx, (g) => G.touch.draw(g)); } catch (e) { console.error('touch draw', e); G.touch.draw = null; }
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
     }
+    if (G.perf.on) G.perf.draw(ctx);
     if (G.debug) G.text(ctx, 'fps ' + G.fps.toFixed(0) + ' ent ' + G.entities.length + ' ' + G.state, 2, G.cfg.VIEW_H - 10, { size: 8, color: '#0f0' });
     // буфер → екран
     if (G.screenCtx) {
@@ -1010,6 +1011,43 @@ window.TCK_WORLD_VER = '1713d4a9d5';
   }
   G.events && G.events.on && G.events.on('quality:change', () => { if (HZ.done) applySimHz(); });
   const touchDev = () => { try { return (navigator.maxTouchPoints || 0) > 0 && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } };
+  // ───────── Round 65: індикатор швидкодії (Налаштування → «Показати швидкодію», або ?perf=1) ─────────
+  // Для діагностики на телефоні/планшеті гравця: к/с, середній і найгірший кадр, час гри/малювання/добудови карти,
+  // ривки, синхронні побудови чанків, рівень графіки, масштаб, пристрій. Гравець робить скріншот — і видно, що гальмує.
+  G.perf = (function () {
+    const P = { on: false, warm: 0, sync: 0, syncMs: 0, lines: null, _t: 0, _n: 0, _iv: 0, _max: 0, _tk: 0, _rd: 0, _wm: 0, _last: 0, spikes: [], _sy: 0, _syMs: 0 };
+    try { P.on = /[?&#]perf=1\b/.test(String(location.search) + String(location.hash)) || localStorage.getItem('tck_perf') === '1'; } catch (e) { /* */ }
+    P.set = function (v) { P.on = !!v; try { localStorage.setItem('tck_perf', P.on ? '1' : '0'); } catch (e) { /* */ } P.lines = null; P._t = 0; };
+    P.frame = function (ts, tickMs, renderMs) {
+      const iv = P._last ? ts - P._last : 0; P._last = ts;
+      if (iv > 0 && iv < 2000) { P._iv += iv; P._n++; if (iv > P._max) P._max = iv; if (iv > 60) P.spikes.push(ts); }
+      P._tk += tickMs; P._rd += renderMs; P._wm += P.warm; P.warm = 0;
+      if (!P._t) P._t = ts;
+      if (ts - P._t < 1000 || !P._n) return;
+      while (P.spikes.length && ts - P.spikes[0] > 10000) P.spikes.shift();
+      const n = P._n, nav = navigator || {}, f = (x) => (x / n).toFixed(1);
+      const dS = P.sync - P._sy, dMs = P.syncMs - P._syMs; P._sy = P.sync; P._syMs = P.syncMs;
+      const cc = G.world && G.world._cc, ccN = cc && cc.has ? cc.has.size : (cc && cc.off ? 'вимк' : '…');
+      P.lines = [
+        'FPS ' + Math.round(1000 * n / (ts - P._t)) + '  кадр ' + f(P._iv) + 'мс  гірший ' + Math.round(P._max) + 'мс',
+        'гра ' + f(P._tk) + '  малюв ' + f(P._rd) + '  карта ' + f(P._wm) + ' мс/кадр',
+        'ривки>60мс за 10с: ' + P.spikes.length + '  чанки зараз: ' + dS + (dS ? ' (' + Math.round(dMs) + 'мс)' : '') + '  кеш ' + ccN,
+        (G.quality || '?') + ' x' + G.scale + ' ' + G.cfg.VIEW_W + 'x' + G.cfg.VIEW_H + ' екр ' + (G.screen ? G.screen.width + 'x' + G.screen.height : '?') + ' dpr ' + (window.devicePixelRatio || 1),
+        'ядер ' + (nav.hardwareConcurrency || '?') + ' памʼять ' + (nav.deviceMemory || '?') + 'ГБ  обʼєктів ' + (G.entities ? G.entities.length : 0) + '  ' + G.state,
+      ];
+      P._t = ts; P._n = 0; P._iv = 0; P._max = 0; P._tk = 0; P._rd = 0; P._wm = 0;
+    };
+    P.draw = function (ctx) {
+      if (!P.lines) return;
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      const x = (G.pad ? 0 : 0) + 2, y = 2, h = 9 * P.lines.length + 3;
+      ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(x, y, 250, h);
+      for (let i = 0; i < P.lines.length; i++) G.text(ctx, P.lines[i], x + 3, y + 2 + i * 9, { size: 7, color: i === 0 ? '#7dff7d' : '#e8f0ff' });
+      ctx.restore();
+    };
+    return P;
+  })();
+
   G._loop = function (ts) {
     if (!HZ.done && last && ts > last) {
       HZ.iv.push(ts - last);
@@ -1035,8 +1073,10 @@ window.TCK_WORLD_VER = '1713d4a9d5';
       const maxSteps = Math.round(Math.min(G.cfg.MAX_STEPS, (G.gfx && G.gfx.p && G.gfx.p.steps) || G.cfg.MAX_STEPS) * (1 / 60) / G.cfg.DT); // слабкий пристрій: не наздоганяти безкінечно (на 120 Гц — удвічі більше кроків тієї ж тривалості)
       while (acc >= G.cfg.DT && n < maxSteps) { G.tick(); acc -= G.cfg.DT; n++; }
       if (n === maxSteps) acc = 0;
+      const w1 = perfNow();
       // Round 63: кадр екрана без жодного кроку гри (екрани 90 Гц при грі 60) — малювати нічого нового, пропускаємо
       if (n > 0 || !G._drawn) { G.render(); G._drawn = true; }
+      if (G.perf.on) G.perf.frame(ts, w1 - w0, perfNow() - w1);
       // Round 64: у меню (світ не малюється) — потроху добудовувати й зберігати чанки міста (30_world idleWarm)
       if (G.world && G.world.idleWarm && !G.isWorldState() && !IDLE_NO[G.state]) G.world.idleWarm(G.isMobile() ? 3 : 4);
     } catch (e) {
@@ -14495,6 +14535,18 @@ G.RU = {
     try { if (G.lighting && G.lighting.prepWindows) G.lighting.prepWindows(b); } catch (e) { /* */ }
     b._warm = true;
   }
+  let evictN = 0;
+  function evictFar(q, R) {
+    if (CC.off || !CC.has || CC.ver !== ccVer()) return;
+    for (let k = 0; k < NCX * NCY; k++) {
+      const cx = k % NCX, cy = (k / NCX) | 0;
+      if (cx >= q.cx0 - R && cx <= q.cx1 + R && cy >= q.cy0 - R && cy <= q.cy1 + R) continue;
+      const g = gChunks[k];
+      if (g && CC.has.has(ccKey('g', k)) && !(warmJob && warmJob.k === k)) { if (g.close) g.close(); else { g.width = 0; g.height = 0; } gChunks[k] = null; }
+      const o = oChunks[k];
+      if (o && CC.has.has(ccKey('o', k))) { if (o.close) o.close(); else { o.width = 0; o.height = 0; } oChunks[k] = undefined; }
+    }
+  }
   function finishWarmJob() {
     let r = warmJob.it.next();
     while (!r.done) r = warmJob.it.next();
@@ -15129,7 +15181,9 @@ G.RU = {
         if (!gChunks[k]) {
           // чанк саме вантажиться з кешу (≤0.6 с) — пласка заливка кольором землі замість зависання на побудові
           if (ccWant('g', k) && ccPending('g', k)) { ctx.fillStyle = WINTER ? '#e6ecf4' : '#5d8a3c'; ctx.fillRect(cx * CPX, cy * CPX, CPX, CPX); continue; }
+          const ts0 = performance.now();
           if (warmJob && warmJob.k === k) finishWarmJob(); else { gChunks[k] = buildGroundChunk(cx, cy); ccSave('g', k, gChunks[k]); }
+          if (G.perf) { G.perf.sync++; G.perf.syncMs += performance.now() - ts0; }
         }
         ctx.drawImage(gChunks[k], cx * CPX, cy * CPX);
       }
@@ -15140,7 +15194,7 @@ G.RU = {
       const q = chunkRange(r);
       for (let cy = q.cy0; cy <= q.cy1; cy++) for (let cx = q.cx0; cx <= q.cx1; cx++) {
         const k = cy * NCX + cx;
-        if (oChunks[k] === undefined) { if (ccWant('o', k) && ccPending('o', k)) continue; oChunks[k] = buildOverlayChunk(cx, cy); ccSave('o', k, oChunks[k]); }
+        if (oChunks[k] === undefined) { if (ccWant('o', k) && ccPending('o', k)) continue; const ts0 = performance.now(); oChunks[k] = buildOverlayChunk(cx, cy); ccSave('o', k, oChunks[k]); if (G.perf) { G.perf.sync++; G.perf.syncMs += performance.now() - ts0; } }
         if (oChunks[k]) ctx.drawImage(oChunks[k], cx * CPX, cy * CPX);
       }
       const x0 = r.x - 64, y0 = r.y - 64, x1 = r.x + r.w + 64, y1 = r.y + r.h + 96;
@@ -15164,7 +15218,12 @@ G.RU = {
       // світло, кольорова градація, віньєт (35_lighting) — поверх світу, під бульбашки і HUD
       if (G.lighting && G.lighting.post) G.lighting.post(ctx, r);
       // фонова підготовка сусідніх чанків — покроково, у межах бюджету мс на кадр
+      const tw0 = performance.now();
       warmStep(q, (G.gfx && G.gfx.p && G.gfx.p.warmMs) || 4);
+      if (G.perf) G.perf.warm += performance.now() - tw0;
+      // Round 65: далекі чанки, вже збережені в кеші, — з памʼяті геть (на слабких планшетах сотні полотен 256×256
+      // забивали відеопамʼять, і гра лагала тим сильніше, чим довше граєш). Повернуться з кешу, коли знадобляться.
+      if ((++evictN & 31) === 0) evictFar(q, G.isMobile && G.isMobile() ? 3 : 5);
     },
     // дані для 35_lighting: тіньові обʼєкти, вікна, ліхтарі, вивіски, світлофори, вода в прямокутнику r (світові px)
     shade: {
@@ -15461,6 +15520,7 @@ G.RU = {
   const _cuts = [];
   function drawShadows(ctx, r) {
     if (!L.enabled || !G.world || !G.world.shade) return;
+    if (LQ() < 0) return; // Round 65: «мінімальна» — без тіней від сонця (окремий буфер + змішування; на слабких планшетах дорого)
     SC = G.gfx && G.gfx.p && G.gfx.p.ultra ? 2 : 4;
     syncVW();
     const S = sun();
@@ -28024,8 +28084,10 @@ G.RU = {
       out.push(legal);
       if (sup) { sup.r = { x: x + half + 6, y: y3 + 22, w: half, h: 20 }; out.push(sup); }
       bk.r = { x, y: y3 + 44, w, h: 20 }; out.push(bk);
+      out.push({ id: 'perf', label: 'Швидкодія (FPS)', r: { x, y: y3 + 67, w, h: 20 } });
       return out;
     }
+    rows.push({ id: 'perf', label: 'Швидкодія (FPS)', r: { x, y: rows[rows.length - 1].r.y + 23, w, h: 20 } });
     return rows;
   };
   // Мелодія вимк/увімк: пам'ятаємо гучність, щоб повернути її
@@ -28062,7 +28124,7 @@ G.RU = {
     if (G.audio && G.audio.setVolume) G.audio.setVolume(which === 'music' ? k : v.music, which === 'sfx' ? k : v.sfx);
     if (which === 'sfx' && G.audio && G.audio.sfx) G.audio.sfx('click'); else click();
   }
-  function stChange(id, d) { if (id === 'mute') { stMute(); return; } if (id === 'music' || id === 'sfx') stVol(id, d * 0.1); else if (id === 'gfx') gfxCycle(d); else if (id === 'swear') { G.setNoSwear(!G.noSwear); click(); } else if (id === 'lang') { G.setLang(G.lang === 'ru' ? 'uk' : 'ru'); click(); } else if (id === 'joy' && G.touch && G.touch.toggleFixed) { G.touch.toggleFixed(); click(); } }
+  function stChange(id, d) { if (id === 'mute') { stMute(); return; } if (id === 'music' || id === 'sfx') stVol(id, d * 0.1); else if (id === 'gfx') gfxCycle(d); else if (id === 'swear') { G.setNoSwear(!G.noSwear); click(); } else if (id === 'lang') { G.setLang(G.lang === 'ru' ? 'uk' : 'ru'); click(); } else if (id === 'joy' && G.touch && G.touch.toggleFixed) { G.touch.toggleFixed(); click(); } else if (id === 'perf' && G.perf) { G.perf.set(!G.perf.on); click(); } }
   G.openLegal = () => G.openUrl('https://stasm4.github.io/tck/privacy.html', 'Правила й конфіденційність');
   function stAct(id) {
     if (id === 'ctrl') { click(); G._fromSettings = true; G.setState('controls'); }
@@ -28092,7 +28154,7 @@ G.RU = {
         if (m.clicked) {
           const id = rows[i].id;
           if (id === 'mute') stMute();
-          else if (id === 'music' || id === 'sfx' || id === 'gfx' || id === 'swear' || id === 'lang' || id === 'joy') stChange(id, m.x < r.x + 128 + (r.w - 128) / 2 ? -1 : 1); // ліва половина значення — менше, права — більше
+          else if (id === 'music' || id === 'sfx' || id === 'gfx' || id === 'swear' || id === 'lang' || id === 'joy' || id === 'perf') stChange(id, m.x < r.x + 128 + (r.w - 128) / 2 ? -1 : 1); // ліва половина значення — менше, права — більше
           else stAct(id);
           return;
         }
@@ -28116,6 +28178,7 @@ G.RU = {
         else if (row.id === 'mute') U.text(ctx, v.music > 0 ? 'УВІМКНЕНО' : 'ВИМКНЕНО', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: v.music > 0 ? '#93c25b' : '#ef8a3b' });
         else if (row.id === 'joy') { const fx = G.touch && G.touch.isFixed && G.touch.isFixed(); U.text(ctx, fx ? 'ФІКСОВАНИЙ (не рухається)' : 'ПЛАВАЮЧИЙ (де торкнувся)', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: fx ? '#93c25b' : '#8fc7e4' }); }
         else if (row.id === 'lang') U.text(ctx, G.lang === 'ru' ? 'РУССКИЙ' : 'УКРАЇНСЬКА', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: '#8fc7e4' });
+        else if (row.id === 'perf') U.text(ctx, G.perf && G.perf.on ? 'ПОКАЗУВАТИ (зліва вгорі)' : 'ВИМКНЕНО', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: G.perf && G.perf.on ? '#93c25b' : '#b4abb2' });
         else if (row.id === 'swear') U.text(ctx, G.noSwear ? 'ВИМКНЕНО (без мату)' : 'УВІМКНЕНО', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: G.noSwear ? '#93c25b' : '#ef8a3b' });
         else {
           const k = row.id === 'music' ? v.music : v.sfx, bx = r.x + 138, bw = r.w - 160;
@@ -28123,7 +28186,7 @@ G.RU = {
           U.text(ctx, Math.round(k * 100) + '%', bx + bw / 2, r.y, { size: 7, align: 'center', color: '#b4abb2' });
         }
       });
-      U.text(ctx, 'Слабкий телефон чи планшет лагає? Постав «Графіка: мінімальна».', VW() / 2, isTouch() ? 259 : 238, { size: 7, align: 'center', color: '#8fc7e4' });
+      if (!isTouch()) U.text(ctx, 'Слабкий телефон чи планшет лагає? Постав «Графіка: мінімальна».', VW() / 2, 240, { size: 7, align: 'center', color: '#8fc7e4' });
       if (!isTouch()) U.text(ctx, '↑↓ — вибір · ←→ — змінити · Esc — назад', VW() / 2, VH() - 12, { size: 7, align: 'center', color: 'rgba(255,255,255,0.5)' });
     },
   };
