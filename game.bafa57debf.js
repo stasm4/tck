@@ -2847,7 +2847,11 @@ G.RU = {
   const coarse = mq('(pointer: coarse)');
   const fine = mq('(pointer: fine)');
   const ua = String(nav.userAgent || '');
-  const isIOS = /iPad|iPhone|iPod/.test(ua) || (nav.platform === 'MacIntel' && (nav.maxTouchPoints || 0) > 1);
+  const isIOS = !/Android/i.test(ua) && (/iPad|iPhone|iPod/.test(ua) || (nav.platform === 'MacIntel' && (nav.maxTouchPoints || 0) > 1));
+  // телефон/планшет за системою: Android і iOS — завжди сенсорне керування (планшети зі стилусом/клавіатурою
+  // кажуть «pointer: fine», і гра показувала керування для ПК); додаток з Google Play (TWA) — теж
+  let twa = false; try { twa = /^android-app:/.test(document.referrer || ''); } catch (e) { /* */ }
+  const mobileOS = isIOS || twa || /Android|iPhone|iPad|iPod|Mobi/i.test(ua) || !!(nav.userAgentData && nav.userAgentData.mobile);
 
   // ───────── розкладка (логічні px 480×270) ─────────
   const STICK_R = 31;            // радіус бази джойстика (Round 30: більший)
@@ -2868,7 +2872,8 @@ G.RU = {
   //   fixed — джойстик стоїть на місці (інакше «плаваючий»: зʼявляється там, де торкнувся)
   //   size / stick — масштаб кнопок / джойстика; pos — свої місця: {stick|attack|dash|throw|use|ability: {s:'l'|'r', x, y}}
   //   (x — від лівого/правого краю, y — від низу, у логічних px; так позиція тримається краю на різних екранах)
-  const CFG_DEF = { fixed: false, size: 1, stick: 1, pos: {} };
+  const STICK_DEF = 1.15;          // Round 50: джойстик за замовчуванням трохи більший (просили тестери)
+  const CFG_DEF = { fixed: false, size: 1, stick: STICK_DEF, pos: {} };
   const SIZES = [0.85, 1, 1.15, 1.3, 1.5];
   let edCfg = null;              // робоча копія під час перетягування в редакторі
   function C() {
@@ -2876,9 +2881,9 @@ G.RU = {
     const s = G.save && G.save.get('touchcfg');
     return s && typeof s === 'object' ? s : CFG_DEF;
   }
-  function cfgCopy() { const c = C(); return { fixed: !!c.fixed, size: +c.size || 1, stick: +c.stick || 1, pos: Object.assign({}, c.pos || {}) }; }
+  function cfgCopy() { const c = C(); return { fixed: !!c.fixed, size: +c.size || 1, stick: +c.stick || STICK_DEF, pos: Object.assign({}, c.pos || {}) }; }
   function cfgSave(c) { edCfg = null; if (G.save) G.save.set('touchcfg', c); }
-  function stR() { return Math.round(STICK_R * (+C().stick || 1)); }
+  function stR() { return Math.round(STICK_R * (+C().stick || STICK_DEF)); }
   function placeOf(p, r) {
     const x = p.s === 'r' ? VW() - p.x : p.x, y = VH() - bottomInset() - p.y;
     return { x: G.util.clamp(x, r + 2, VW() - r - 2), y: G.util.clamp(y, r + 2, VH() - r - 2) };
@@ -2915,7 +2920,7 @@ G.RU = {
 
   // ───────── стан ─────────
   const T = G.touch = {
-    active: forcedOn || (!forcedOff && (coarse || (hasTouch && !fine))),
+    active: forcedOn || (!forcedOff && (mobileOS || coarse || (hasTouch && !fine))),
     forced: forcedOn, isIOS, supported: hasTouch,
     touches: {},                 // id → {kind:'stick'|'btn'|'pause'|'tap'|'skip'|'back', btn?, cx, cy}
     base: { x: STICK_IDLE.x, y: STICK_IDLE.y }, knob: { x: STICK_IDLE.x, y: STICK_IDLE.y },
@@ -3166,7 +3171,7 @@ G.RU = {
     try { document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); }); } catch (e) { /* */ }
     // гібридний ноутбук: справжня миша після дотиків — ховаємо сенсорний UI (якщо не примусово)
     target.addEventListener('mousedown', () => {
-      if (!T.active || forcedOn || coarse) return;
+      if (!T.active || forcedOn || coarse || mobileOS) return;
       if (G.realTime - T.lastTouch > 1.5) T.enable(false);
     });
   };
@@ -3426,9 +3431,11 @@ G.RU = {
     if (id === 'fixed') c.fixed = !c.fixed;
     else if (id === 'size') c.size = stepSize(c.size, d);
     else if (id === 'stick') c.stick = stepSize(c.stick, d);
-    else if (id === 'reset') { c.fixed = false; c.size = 1; c.stick = 1; c.pos = {}; }
+    else if (id === 'reset') { c.fixed = false; c.size = 1; c.stick = STICK_DEF; c.pos = {}; }
     cfgSave(c); edClick(); ED.saved = G.realTime;
   }
+  T.isFixed = () => !!C().fixed;
+  T.toggleFixed = () => { const c = cfgCopy(); c.fixed = !c.fixed; cfgSave(c); };
   T.editor = {
     enter() { ED.drag = null; edCfg = null; ED.focus = -1; },
     get dragging() { return ED.drag; },
@@ -3490,7 +3497,7 @@ G.RU = {
         U.rect(ctx, 'rgba(34,22,44,0.94)', r.x, r.y, r.w, r.h);
         const lab = row.id === 'fixed' ? 'Джойстик' : row.id === 'size' ? 'Розмір кнопок' : 'Розмір джойстика';
         U.text(ctx, lab, r.x + 8, r.y + 6, { size: 8, color: '#fbf6ea' });
-        const val = row.id === 'fixed' ? (c.fixed ? 'ФІКСОВАНИЙ' : 'ПЛАВАЮЧИЙ') : pct(+(row.id === 'size' ? c.size : c.stick) || 1);
+        const val = row.id === 'fixed' ? (c.fixed ? 'ФІКСОВАНИЙ' : 'ПЛАВАЮЧИЙ') : pct(+(row.id === 'size' ? c.size : c.stick) || (row.id === 'size' ? 1 : STICK_DEF));
         U.tri(ctx, r.x + 112, r.y + 9, 'left', 4, '#fde98f'); U.tri(ctx, r.x + r.w - 10, r.y + 9, 'right', 4, '#fde98f');
         U.text(ctx, val, r.x + 169, r.y + 6, { size: 8, align: 'center', color: '#8fc7e4' });
       }
@@ -27746,12 +27753,14 @@ G.RU = {
       const by = (id) => rows.find((q) => q.id === id), A = by('legal').r, half = (w - 6) / 2, y1 = A.y, y2 = A.y + 22;
       const out = rows.filter((q) => q.id !== 'legal' && q.id !== 'support' && q.id !== 'ctrl' && q.id !== 'back');
       const ctrl = by('ctrl'), legal = by('legal'), sup = by('support'), bk = by('back');
-      ctrl.r = { x, y: y1, w: half, h: 20 };
-      out.push(ctrl, { id: 'touch', label: 'Кнопки на екрані', r: { x: x + half + 6, y: y1, w: half, h: 20 } });
-      legal.r = sup ? { x, y: y2, w: half, h: 20 } : { x, y: y2, w, h: 20 };
+      out.push({ id: 'joy', label: 'Джойстик', r: { x, y: y1, w, h: 20 } }); // фіксований / плаваючий — одразу тут
+      const y3 = y1 + 22;
+      ctrl.r = { x, y: y3, w: half, h: 20 };
+      out.push(ctrl, { id: 'touch', label: 'Кнопки на екрані', r: { x: x + half + 6, y: y3, w: half, h: 20 } });
+      legal.r = sup ? { x, y: y3 + 22, w: half, h: 20 } : { x, y: y3 + 22, w, h: 20 };
       out.push(legal);
-      if (sup) { sup.r = { x: x + half + 6, y: y2, w: half, h: 20 }; out.push(sup); }
-      bk.r = { x, y: y2 + 22, w, h: 20 }; out.push(bk);
+      if (sup) { sup.r = { x: x + half + 6, y: y3 + 22, w: half, h: 20 }; out.push(sup); }
+      bk.r = { x, y: y3 + 44, w, h: 20 }; out.push(bk);
       return out;
     }
     return rows;
@@ -27790,7 +27799,7 @@ G.RU = {
     if (G.audio && G.audio.setVolume) G.audio.setVolume(which === 'music' ? k : v.music, which === 'sfx' ? k : v.sfx);
     if (which === 'sfx' && G.audio && G.audio.sfx) G.audio.sfx('click'); else click();
   }
-  function stChange(id, d) { if (id === 'mute') { stMute(); return; } if (id === 'music' || id === 'sfx') stVol(id, d * 0.1); else if (id === 'gfx') gfxCycle(d); else if (id === 'swear') { G.setNoSwear(!G.noSwear); click(); } else if (id === 'lang') { G.setLang(G.lang === 'ru' ? 'uk' : 'ru'); click(); } }
+  function stChange(id, d) { if (id === 'mute') { stMute(); return; } if (id === 'music' || id === 'sfx') stVol(id, d * 0.1); else if (id === 'gfx') gfxCycle(d); else if (id === 'swear') { G.setNoSwear(!G.noSwear); click(); } else if (id === 'lang') { G.setLang(G.lang === 'ru' ? 'uk' : 'ru'); click(); } else if (id === 'joy' && G.touch && G.touch.toggleFixed) { G.touch.toggleFixed(); click(); } }
   G.openLegal = () => G.openUrl('https://stasm4.github.io/tck/privacy.html', 'Правила й конфіденційність');
   function stAct(id) {
     if (id === 'ctrl') { click(); G._fromSettings = true; G.setState('controls'); }
@@ -27820,7 +27829,7 @@ G.RU = {
         if (m.clicked) {
           const id = rows[i].id;
           if (id === 'mute') stMute();
-          else if (id === 'music' || id === 'sfx' || id === 'gfx' || id === 'swear' || id === 'lang') stChange(id, m.x < r.x + 128 + (r.w - 128) / 2 ? -1 : 1); // ліва половина значення — менше, права — більше
+          else if (id === 'music' || id === 'sfx' || id === 'gfx' || id === 'swear' || id === 'lang' || id === 'joy') stChange(id, m.x < r.x + 128 + (r.w - 128) / 2 ? -1 : 1); // ліва половина значення — менше, права — більше
           else stAct(id);
           return;
         }
@@ -27834,7 +27843,7 @@ G.RU = {
       const v = (G.audio && G.audio.volume) || { music: 0.7, sfx: 0.8 };
       stRows().forEach((row, i) => {
         const r = row.r, f = i === ST.focus;
-        if (row.id === 'ctrl' || row.id === 'touch' || row.id === 'back' || row.id === 'legal' || row.id === 'support') { U.button(ctx, r, row.id === 'touch' ? 'Кнопки на екрані →' : row.id === 'ctrl' ? 'Керування →' : row.id === 'support' ? 'Підтримка (Telegram) ↗' : row.id === 'legal' ? (G.SUPPORT_TG ? 'Правила ↗' : 'Правила й конфіденційність ↗') : 'Назад', f, { size: 8 }); return; }
+        if (row.id === 'ctrl' || row.id === 'touch' || row.id === 'back' || row.id === 'legal' || row.id === 'support') { U.button(ctx, r, row.id === 'touch' ? 'Перемістити кнопки →' : row.id === 'ctrl' ? 'Керування →' : row.id === 'support' ? 'Підтримка (Telegram) ↗' : row.id === 'legal' ? (G.SUPPORT_TG ? 'Правила ↗' : 'Правила й конфіденційність ↗') : 'Назад', f, { size: 8 }); return; }
         U.rect(ctx, f ? '#fde98f' : '#120a18', r.x - 1, r.y - 1, r.w + 2, r.h + 2);
         U.rect(ctx, f ? 'rgba(72,52,86,0.97)' : 'rgba(34,22,44,0.92)', r.x, r.y, r.w, r.h);
         U.text(ctx, row.label, r.x + 10, r.y + 7, { size: 8, color: f ? '#fde98f' : '#fbf6ea' });
@@ -27842,6 +27851,7 @@ G.RU = {
         U.tri(ctx, r.x + 128, r.y + 11, 'left', 4, '#fde98f'); U.tri(ctx, r.x + r.w - 14, r.y + 11, 'right', 4, '#fde98f');
         if (row.id === 'gfx') U.text(ctx, gfxLabel(), r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: '#8fc7e4' });
         else if (row.id === 'mute') U.text(ctx, v.music > 0 ? 'УВІМКНЕНО' : 'ВИМКНЕНО', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: v.music > 0 ? '#93c25b' : '#ef8a3b' });
+        else if (row.id === 'joy') { const fx = G.touch && G.touch.isFixed && G.touch.isFixed(); U.text(ctx, fx ? 'ФІКСОВАНИЙ (не рухається)' : 'ПЛАВАЮЧИЙ (де торкнувся)', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: fx ? '#93c25b' : '#8fc7e4' }); }
         else if (row.id === 'lang') U.text(ctx, G.lang === 'ru' ? 'РУССКИЙ' : 'УКРАЇНСЬКА', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: '#8fc7e4' });
         else if (row.id === 'swear') U.text(ctx, G.noSwear ? 'ВИМКНЕНО (без мату)' : 'УВІМКНЕНО', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: G.noSwear ? '#93c25b' : '#ef8a3b' });
         else {
@@ -27850,7 +27860,7 @@ G.RU = {
           U.text(ctx, Math.round(k * 100) + '%', bx + bw / 2, r.y, { size: 7, align: 'center', color: '#b4abb2' });
         }
       });
-      U.text(ctx, 'Слабкий телефон чи планшет лагає? Постав «Графіка: мінімальна».', VW() / 2, 238, { size: 7, align: 'center', color: '#8fc7e4' });
+      U.text(ctx, 'Слабкий телефон чи планшет лагає? Постав «Графіка: мінімальна».', VW() / 2, isTouch() ? 259 : 238, { size: 7, align: 'center', color: '#8fc7e4' });
       if (!isTouch()) U.text(ctx, '↑↓ — вибір · ←→ — змінити · Esc — назад', VW() / 2, VH() - 12, { size: 7, align: 'center', color: 'rgba(255,255,255,0.5)' });
     },
   };
