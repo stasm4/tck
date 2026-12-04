@@ -34019,6 +34019,21 @@ G.RU = {
       return legendDraw(this, ctx, this.skin, () => od.call(this, ctx));
     };
   }, 0);
+  // кеш «аур»: спрайт → розмите кольорове сяйво (рахується один раз на спрайт і колір)
+  const GP = 7, glowC = new WeakMap();
+  function glowOf(img, C) {
+    if (!img || !img.width || !img.height || img.width > 96 || img.height > 96) return null;
+    let m = glowC.get(img); if (!m) { m = {}; glowC.set(img, m); }
+    if (m[C] !== undefined) return m[C];
+    let cv = null;
+    try {
+      cv = document.createElement('canvas'); cv.width = img.width + GP * 2; cv.height = img.height + GP * 2;
+      const g = cv.getContext('2d');
+      g.shadowColor = 'rgba(' + C + ',1)'; g.shadowBlur = 5; g.shadowOffsetX = 2000; g.shadowOffsetY = 0;
+      g.drawImage(img, GP - 2000, GP); g.drawImage(img, GP - 2000, GP); // двічі — яскравіше
+    } catch (e) { cv = null; }
+    m[C] = cv; return cv;
+  }
   // сяйво легендарного скіна навколо будь-якої фігури (свій герой, напарник в онлайні): fn малює саму фігуру
   function legendDraw(e, ctx, skin, fn) {
     {
@@ -34036,10 +34051,23 @@ G.RU = {
         }
       };
       orbit(false);
-      // золоте сяйво по контуру самої фігури
-      ctx.save(); ctx.shadowColor = 'rgba(' + C + ',' + (0.7 + 0.3 * pu) + ')'; ctx.shadowBlur = 4 + 3 * pu; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
-      const r = fn();
-      ctx.restore();
+      // золоте сяйво по контуру самої фігури. Round 61: БЕЗ shadowBlur щокадру (на iPhone це дуже гальмувало) —
+      // для кожного спрайта один раз малюється розмита «аура» в окремий canvas, далі вона просто домальовується під нього
+      const dI = ctx.drawImage, al = 0.6 + 0.4 * pu;
+      ctx.drawImage = function (img, x, y, w, h) {
+        if (arguments.length === 3 || arguments.length === 5) {
+          const gl = glowOf(img, C);
+          if (gl) {
+            const sx = w != null ? w / img.width : 1, sy = h != null ? h / img.height : 1, ga = this.globalAlpha;
+            this.globalAlpha = ga * al;
+            dI.call(this, gl, x - GP * sx, y - GP * sy, gl.width * sx, gl.height * sy);
+            this.globalAlpha = ga;
+          }
+        }
+        return dI.apply(this, arguments);
+      };
+      let r;
+      try { r = fn(); } finally { delete ctx.drawImage; if (ctx.drawImage !== dI) ctx.drawImage = dI; }
       orbit(true);
       // кілька іскор угору
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
