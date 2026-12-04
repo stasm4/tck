@@ -13966,7 +13966,15 @@ G.RU = {
     m[key] = c;
     return c;
   }
-  function bldSprite(b) { return fitToFootprint(bldSpriteRaw(b), b); }
+  function bldSprite(b) { return fitToFootprint(bldSpriteRaw(b), b); }// @chunkver-skip-begin (рядок зліва — лише для відбитка кешу; діє оголошення нижче, останнє з однаковою назвою)
+  // Round 65: готовий спрайт будинку з постійного кешу (IndexedDB, як чанки) — на слабкому планшеті генерація ≈ 40–90 мс
+  function bldSprite(b) {
+    if (!b.damaged) { const m = glowMode ? b._gbmp : b._bmp; if (m) return m; }
+    const s = fitToFootprint(bldSpriteRaw(b), b);
+    if (s && !b.damaged && s.toBlob) bldSave(b, s, glowMode);
+    return s;
+  }
+  // @chunkver-skip-end
   function bldSpriteRaw(b) {
     const k = b.kind, doors = b.face === 's' ? b.doors.map((d) => d.x - b.x) : [];
     const base = { w: b.w, h: b.h, frame: b.v & 255, doors, fh: b.fh };
@@ -14566,6 +14574,8 @@ G.RU = {
   function* bldPrepGen(b) {
     try { bldSprite(b); } catch (e) { /* */ }
     yield;
+    try { solidBox(b.x, b.y); } catch (e) { /* */ } // Round 65: форма для зіткнень (читає пікселі спрайта) — теж заздалегідь
+    yield;
     try { if (G.lighting && G.lighting.prepWindows) G.lighting.prepWindows(b); } catch (e) { /* */ }
     b._warm = true;
   }
@@ -14613,12 +14623,60 @@ G.RU = {
             const has = new Set();
             for (const key of kr.result || []) { const s2 = String(key); if (s2.indexOf(CC.ver + '|') === 0) has.add(s2); else st.delete(key); } // стара версія — геть
             CC.has = has; CC.db = db;
+            setTimeout(bldPreload, 0);
           };
           kr.onerror = () => { CC.off = true; };
         } catch (e) { CC.off = true; }
       };
     } catch (e) { CC.off = true; }
   })();
+  // ── Round 65: спрайти будинків і форми для зіткнень — у тому ж кеші ──
+  function bldIdx(b) { if (b._bi == null) b._bi = buildings.indexOf(b); return b._bi; }
+  function bldSave(b, c, glow) { const i = bldIdx(b); if (i >= 0) ccSave(glow ? 'q' : 'b', i, c); }
+  function bldPreload() {
+    if (CC.off || !CC.db || !CC.has) return;
+    const ver = CC.ver, jobs = [];
+    for (let i = 0; i < buildings.length; i++) for (const kind of ['b', 'q']) if (CC.has.has(ccKey(kind, i))) jobs.push([kind, i]);
+    let n = 0;
+    const next = () => {
+      if (!jobs.length || CC.ver !== ver) return;
+      const [kind, i] = jobs.shift(), key = ccKey(kind, i), b = buildings[i];
+      n++;
+      const done = () => { n--; next(); };
+      try {
+        const rq = CC.db.transaction('c', 'readonly').objectStore('c').get(key);
+        rq.onsuccess = () => {
+          const v = rq.result;
+          if (!v || v === 'none' || !b) { CC.has.delete(key); done(); return; }
+          createImageBitmap(v).then((bmp) => { if (kind === 'b') { if (!b._bmp) b._bmp = bmp; } else if (!b._gbmp) b._gbmp = bmp; done(); }, () => { CC.has.delete(key); done(); });
+        };
+        rq.onerror = done;
+      } catch (e) { done(); }
+    };
+    for (let k = 0; k < 4; k++) next();
+    shpLoad();
+  }
+  // форми для зіткнень (shpK/shpB) — один запис на все місто; підставляємо лише ще не пораховані тайли
+  let shpSaved = false;
+  function shpSave() {
+    if (shpSaved || CC.off || !CC.db || !CC.has || CC.ver !== ccVer()) return;
+    shpSaved = true;
+    const key = ccKey('s', 0);
+    try { CC.db.transaction('c', 'readwrite').objectStore('c').put({ k: shpK.slice(), b: shpB.slice() }, key); CC.has.add(key); } catch (e) { /* */ }
+  }
+  function shpLoad() {
+    const key = ccKey('s', 0);
+    if (!CC.has.has(key)) return;
+    try {
+      const rq = CC.db.transaction('c', 'readonly').objectStore('c').get(key);
+      rq.onsuccess = () => {
+        const v = rq.result;
+        if (!v || !v.k || v.k.length !== shpK.length || !v.b || v.b.length !== shpB.length) return;
+        for (let i = 0; i < shpK.length; i++) if (!shpK[i] && v.k[i]) { shpK[i] = v.k[i]; for (let j = 0; j < 4; j++) shpB[i * 4 + j] = v.b[i * 4 + j]; }
+        shpSaved = true; // уже збережено — не перезаписуємо
+      };
+    } catch (e) { /* */ }
+  }
   // чанк є в кеші → почати (або продовжити) завантаження; true — будувати не треба
   function ccWant(kind, k) {
     if (CC.off || !CC.db || !CC.has) return false;
@@ -14657,9 +14715,21 @@ G.RU = {
   }
   // у меню (світ не малюється): добудувати й зберегти ще не збережені чанки — від центру міста назовні
   let ccOrder = null;
+  // Round 65: коли всі чанки вже в кеші — у меню готуємо будинки (спрайт, форма для зіткнень, вікна): на слабкому
+  // планшеті один будинок ≈ 50–90 мс, і в грі це були ривки при вході в новий квартал. Від точки старту назовні.
+  let bOrder = null, bIdx = 0, bJob = null;
+  function idleBuildings(t0, budget) {
+    if (!bOrder) { const spp = sp && sp.player, mx = spp ? spp.x : W * T / 2, my = spp ? spp.y : H * T / 2; bOrder = buildings.slice().sort((a, b) => Math.hypot(a.x * T - mx, a.y * T - my) - Math.hypot(b.x * T - mx, b.y * T - my)); }
+    do {
+      if (bJob) { if (bJob.next().done) bJob = null; continue; }
+      while (bIdx < bOrder.length && bOrder[bIdx]._warm) bIdx++;
+      if (bIdx >= bOrder.length) return;
+      bJob = bldPrepGen(bOrder[bIdx++]);
+    } while (performance.now() - t0 < budget);
+  }
   function idleWarm(budget) {
-    if (CC.off || !CC.db || !CC.has || CC.ver !== ccVer()) return;
     const t0 = performance.now();
+    if (CC.off || !CC.db || !CC.has || CC.ver !== ccVer()) { if (CC.off) idleBuildings(t0, budget); return; }
     if (!ccOrder) { ccOrder = []; for (let k = 0; k < NCX * NCY; k++) ccOrder.push(k); const spp = sp && sp.player, mx = spp ? spp.x / CPX : NCX / 2, my = spp ? spp.y / CPX : NCY / 2; ccOrder.sort((a, b) => Math.hypot(a % NCX - mx, ((a / NCX) | 0) - my) - Math.hypot(b % NCX - mx, ((b / NCX) | 0) - my)); }
     do {
       if (CC.idle) {
@@ -14676,7 +14746,7 @@ G.RU = {
         }
         CC.idleK++;
       }
-      if (!CC.idle) return;
+      if (!CC.idle) { idleBuildings(t0, budget); if (bIdx >= (bOrder ? bOrder.length : 1) && !bJob) shpSave(); return; }
     } while (performance.now() - t0 < budget);
   }
   function warmStep(q, budget) {
@@ -15868,6 +15938,7 @@ G.RU = {
   function bldWins(b) {
     let e = bwCache.get(b);
     if (e) return e;
+    if (LQ() < 0) return NO_WINS; // Round 65: «мінімальна» — без розбору вікон (на слабкому планшеті ~40 мс на будинок)
     if (budget <= 0) return NO_WINS;   // не більше 2 нових будівель за кадр (без ривків при вході в новий квартал)
     budget--;
     e = { wins: [], doors: [], shops: [], signs: [], gl: null, x: 0, y: 0, W: 0, H: 0, key: -1, lay: null };
@@ -16812,7 +16883,7 @@ G.RU = {
     windowsOf(b) { return bldWins(b); },
     // фонова підготовка (30_world warmStep): розібрати вікна будинку заздалегідь, поза лімітом «2 нових за кадр»
     prepWindows(b) {
-      if (!L.enabled || bwCache.has(b)) return false;
+      if (!L.enabled || bwCache.has(b) || LQ() < 0) return false;
       const sv = budget; budget = 1;
       try { bldWins(b); } finally { budget = sv; }
       return true;
