@@ -692,7 +692,7 @@
       const i = LV.indexOf(G.quality);
       if (M.t >= 3000) {
         const avg = M.sf / M.n; M.t = M.sf = M.n = 0;
-        if (avg > 20 && i > 0) { const d = M.drops[G.quality] = (M.drops[G.quality] || 0) + 1; M.blocked[G.quality] = d >= 2 ? Infinity : M.clock + 60000; Q.auto = LV[i - 1]; apply(Q.auto); M.hold = 2000; resetWin(); return; }
+        if (avg > (G.isMobile() ? 18.5 : 20) && i > 0) { const d = M.drops[G.quality] = (M.drops[G.quality] || 0) + 1; M.blocked[G.quality] = d >= 2 ? Infinity : M.clock + 60000; Q.auto = LV[i - 1]; apply(Q.auto); M.hold = 2000; resetWin(); return; }
       }
       if (M.ut >= 10000) {
         const af = M.uf / M.un, aw = M.uw / M.un;
@@ -710,6 +710,7 @@
   G.canvas = null; G.ctx = null; G.screen = null; G.screenCtx = null; G.scale = 1;
   G.resize = function () {
     if (!G.screen) return;
+    G._drawn = false; // після зміни розміру — обовʼязково перемалювати
     // safe-area (виріз/«чубчик», смужка home на iPhone): body має padding env(safe-area-inset-*), канвас — у середині
     const sa = G.safeArea = readSafeArea();
     // iOS Safari: видима висота з урахуванням нижньої панелі — visualViewport (якщо є), інакше innerHeight
@@ -1032,7 +1033,8 @@
       const maxSteps = Math.round(Math.min(G.cfg.MAX_STEPS, (G.gfx && G.gfx.p && G.gfx.p.steps) || G.cfg.MAX_STEPS) * (1 / 60) / G.cfg.DT); // слабкий пристрій: не наздоганяти безкінечно (на 120 Гц — удвічі більше кроків тієї ж тривалості)
       while (acc >= G.cfg.DT && n < maxSteps) { G.tick(); acc -= G.cfg.DT; n++; }
       if (n === maxSteps) acc = 0;
-      G.render();
+      // Round 63: кадр екрана без жодного кроку гри (екрани 90 Гц при грі 60) — малювати нічого нового, пропускаємо
+      if (n > 0 || !G._drawn) { G.render(); G._drawn = true; }
     } catch (e) {
       console.error(e);
     }
@@ -1055,9 +1057,12 @@
   G.initEngine = function () {
     G.screen = document.getElementById('game');
     if (!G.screen) { G.screen = document.createElement('canvas'); G.screen.id = 'game'; document.body.appendChild(G.screen); }
-    G.screenCtx = G.screen.getContext('2d');
-    G.canvas = G.util.makeCanvas(G.cfg.VIEW_W, G.cfg.VIEW_H);
-    G.ctx = G.canvas.getContext('2d');
+    // Round 63: непрозорі полотна (alpha: false) — браузер не змішує їх із фоном сторінки щокадру (помітно на Android)
+    try { G.screenCtx = G.screen.getContext('2d', { alpha: false }); } catch (e) { G.screenCtx = null; }
+    if (!G.screenCtx) G.screenCtx = G.screen.getContext('2d');
+    G.canvas = document.createElement('canvas'); G.canvas.width = G.cfg.VIEW_W; G.canvas.height = G.cfg.VIEW_H;
+    try { G.ctx = G.canvas.getContext('2d', { alpha: false }); } catch (e) { G.ctx = null; }
+    if (!G.ctx) G.ctx = G.canvas.getContext('2d');
     G.ctx.imageSmoothingEnabled = false;
     G.save.load();
     try { // ?w=480 — примусова логічна ширина (налагодження)
