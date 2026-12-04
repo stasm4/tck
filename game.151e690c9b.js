@@ -17665,7 +17665,7 @@ G.RU = {
     if (!cand.length) return null;
     for (let d = 2; d <= look + 1e-6; d += 3) {
       const q = poseOf(m, d);
-      for (const o of cand) if (ovr(q.x, q.y, q.w, q.h, o, 1)) return { e: o, gap: Math.max(0, d - 3) };
+      for (const o of cand) if (ovr(q.x, q.y, q.w, q.h, o, 1) && (!q.rot || poseHit(q, o))) return { e: o, gap: Math.max(0, d - 3) }; // у повороті — по корпусу, не по AABB
     }
     return null;
   }
@@ -17708,7 +17708,10 @@ G.RU = {
     const list = allVeh();
     if (hitAt(m, q.x, q.y, q.w, q.h, 0.5, list)) {
       const p1 = penAt(m, q.x, q.y, q.w, q.h, list), p0 = penAt(m, o.P.x, o.P.y, o.P.w, o.P.h, list);
-      if (p1 > p0 + 1e-6) {
+      // у повороті AABB повернутого корпусу значно більший за сам корпус (особливо в довгого буса ТЦК) — він «зачіпав»
+      // машини, що стоять на стоп-лінії поруч, і бус завмирав посеред перехрестя, а вони чекали на нього (взаємне
+      // блокування). Тож у повороті справжній зіткнення перевіряємо по повернутому корпусу.
+      if (p1 > p0 + 1e-6 && !(m.C && m.rot && !bodyHit(m, list))) {
         m.L = o.L; m.s = o.s; m.C = o.C; m.cs = o.cs; m.Cp = o.Cp; m.lat = o.lat;
         setPose(m, o.P);
         return { reverted: true, entered: null, edge: false, blocked: true };
@@ -17716,6 +17719,16 @@ G.RU = {
     }
     return { reverted: false, entered: r.entered, edge: r.edge, blocked: r.blocked };
   }
+  // чи торкається повернутий корпус m (не AABB) когось зі списку; для іншої повернутої машини — перевірка в обидва боки
+  function bodyHit(m, list) {
+    for (const o of list || allVeh()) {
+      if (o === m || !o.alive || !ovr(m.x, m.y, m.w, m.h, o, 0.5)) continue;
+      if (poseHit(m, o)) return true;
+    }
+    return false;
+  }
+  // повернута поза q (або машина) справді перетинає корпус o — не лише їхні AABB
+  function poseHit(q, o) { return !!blocks(q, o) && (!o.rot || o.sw == null || !!blocks(o, q)); }
   // поза кадром?
   function offscreen(m, pad) {
     const r = G.camera.rect(); pad = pad == null ? 48 : pad;
@@ -18924,7 +18937,7 @@ G.RU = {
       lane(from, to) { return laneMap[from + '>' + to] || null; },
       lanesFrom(node) { return lanesFrom[node] || []; },
       getCurve, turnOf, lanePoint, curvePose, walk, poseOf, applyPose, rectFor, setPose, snapPose, quantDir, curveSpeed,
-      allVeh, hitAt, penAt, probePath, blocks, advancePath, moveHard, offscreen,
+      allVeh, hitAt, penAt, probePath, blocks, bodyHit, poseHit, advancePath, moveHard, offscreen,
       tryReserve, reserveFull, deadLight, turningGap, releaseFull, releaseAll, exitFree,
       laneRoute, anyNext, alongL, extL, isParked, canOvertake, nearestLane,
       get clock() { return clock; },
@@ -25334,7 +25347,7 @@ G.RU = {
       const R = roads();
       for (let dd = 2; dd <= look + 1e-6 && !this.ob; dd += 3) {
         const q = N.rectFor(this, this.scriptWalk(dd), 0);
-        for (const o of cand) if (Math.abs(q.x - o.x) * 2 < q.w + o.w + 2 && Math.abs(q.y - o.y) * 2 < q.h + o.h + 2) { this.ob = { e: o, gap: Math.max(0, dd - 3) }; break; }
+        for (const o of cand) if (Math.abs(q.x - o.x) * 2 < q.w + o.w + 2 && Math.abs(q.y - o.y) * 2 < q.h + o.h + 2 && (!q.rot || N.poseHit(q, o))) { this.ob = { e: o, gap: Math.max(0, dd - 3) }; break; } // у повороті — по корпусу, а не по AABB (інакше «чіпляв» машини на стоп-лінії й завмирав посеред перехрестя)
         if (!boxNode && R) for (const n of R.nodes) if (!n.edge && Math.abs(q.x - n.x) * 2 < q.w + 64 && Math.abs(q.y - n.y) * 2 < q.h + 64) { boxNode = n; boxD = dd; break; }
       }
       // round 12: за іншим бусом ТЦК тримати дистанцію (+18 px) — не «колона впритул», є місце виїхати на обгін
