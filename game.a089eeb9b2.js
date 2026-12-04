@@ -2870,18 +2870,18 @@ G.RU = {
 
   // ───────── Налаштування сенсора (запит тестерів): G.save 'touchcfg' ─────────
   //   fixed — джойстик стоїть на місці (інакше «плаваючий»: зʼявляється там, де торкнувся)
-  //   size / stick — масштаб кнопок / джойстика; pos — свої місця: {stick|attack|dash|throw|use|ability: {s:'l'|'r', x, y}}
+  //   size / stick — масштаб усіх кнопок / джойстика; sz — свій розмір кожної кнопки {attack|dash|…: множник}; pos — свої місця: {stick|attack|dash|throw|use|ability: {s:'l'|'r', x, y}}
   //   (x — від лівого/правого краю, y — від низу, у логічних px; так позиція тримається краю на різних екранах)
   const STICK_DEF = 1.15;          // Round 50: джойстик за замовчуванням трохи більший (просили тестери)
-  const CFG_DEF = { fixed: true, size: 1, stick: STICK_DEF, pos: {} };
-  const SIZES = [0.85, 1, 1.15, 1.3, 1.5];
+  const CFG_DEF = { fixed: true, size: 1, stick: STICK_DEF, pos: {}, sz: {} };
+  const SIZES = [0.7, 0.85, 1, 1.15, 1.3, 1.5, 1.7];
   let edCfg = null;              // робоча копія під час перетягування в редакторі
   function C() {
     if (edCfg) return edCfg;
     const s = G.save && G.save.get('touchcfg');
     return s && typeof s === 'object' ? s : CFG_DEF;
   }
-  function cfgCopy() { const c = C(); return { fixed: !!c.fixed, size: +c.size || 1, stick: +c.stick || STICK_DEF, pos: Object.assign({}, c.pos || {}) }; }
+  function cfgCopy() { const c = C(); return { fixed: !!c.fixed, size: +c.size || 1, stick: +c.stick || STICK_DEF, pos: Object.assign({}, c.pos || {}), sz: Object.assign({}, c.sz || {}) }; }
   function cfgSave(c) { edCfg = null; if (G.save) G.save.set('touchcfg', c); }
   function stR() { return Math.round(STICK_R * (+C().stick || STICK_DEF)); }
   function placeOf(p, r) {
@@ -2895,12 +2895,12 @@ G.RU = {
 
   function bottomInset() { return (G.safe && G.safe.b) || 0; } // смужка home на iPhone: щоб свайп не забирав дотики
   function layout() {
-    const ax = VW() - 4, ay = VH() - 4 - bottomInset(), c = C(), k = +c.size || 1, P = c.pos || {}, sr = stR();
+    const ax = VW() - 4, ay = VH() - 4 - bottomInset(), c = C(), k = +c.size || 1, P = c.pos || {}, Z = c.sz || {}, sr = stR();
     STICK_IDLE.x = 35 + sr; STICK_IDLE.y = VH() - 33 - sr - bottomInset();
     if (P.stick) { const q = placeOf(P.stick, sr); STICK_IDLE.x = q.x; STICK_IDLE.y = q.y; }
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const b of BTNS) {
-      b.r = Math.round(b.r0 * k);
+      b.r = Math.round(b.r0 * k * (+Z[b.id] || 1)); // кожну кнопку можна зробити більшою/меншою окремо
       if (P[b.id]) { const q = placeOf(P[b.id], b.r); b.x = q.x; b.y = q.y; }
       else { b.x = Math.round(ax + b.dx * k); b.y = Math.round(ay + b.dy * k); }
       x0 = Math.min(x0, b.x - b.r - 3); y0 = Math.min(y0, b.y - b.r - 3); x1 = Math.max(x1, b.x + b.r + 3); y1 = Math.max(y1, b.y + b.r + 3);
@@ -3409,13 +3409,13 @@ G.RU = {
   // ───────── Редактор кнопок (Налаштування → «Кнопки на екрані», пауза → Керування) ─────────
   // T.editor.update(onDone) / draw(ctx): кличе сцена 'touchcfg' (70_ui) або меню паузи. Керується мишею/тапом
   // (G.input.mouse): тягни джойстик чи кнопку — переставити; рядки зверху — режим джойстика і розміри.
-  const ED = { drag: null, ox: 0, oy: 0, focus: -1, saved: 0 };
+  const ED = { drag: null, ox: 0, oy: 0, focus: -1, saved: 0, sel: null, moved: false }; // sel — вибрана кнопка/джойстик (її розмір у рядку «sel»)
   function edRows() {
     const w = 236, x = Math.round(VW() / 2 - w / 2);
     return [
       { id: 'fixed', r: { x, y: 30, w, h: 18 } },
       { id: 'size', r: { x, y: 51, w, h: 18 } },
-      { id: 'stick', r: { x, y: 72, w, h: 18 } },
+      { id: 'sel', r: { x, y: 72, w, h: 18 } },
       { id: 'reset', r: { x, y: 95, w: 114, h: 18 } },
       { id: 'done', r: { x: x + w - 114, y: 95, w: 114, h: 18 } },
     ];
@@ -3430,14 +3430,18 @@ G.RU = {
     const c = cfgCopy();
     if (id === 'fixed') c.fixed = !c.fixed;
     else if (id === 'size') c.size = stepSize(c.size, d);
-    else if (id === 'stick') c.stick = stepSize(c.stick, d);
-    else if (id === 'reset') { c.fixed = CFG_DEF.fixed; c.size = 1; c.stick = STICK_DEF; c.pos = {}; }
+    else if (id === 'sel') {
+      if (!ED.sel) return;
+      if (ED.sel === 'stick') c.stick = stepSize(c.stick, d);
+      else { const v = stepSize(+c.sz[ED.sel] || 1, d); if (Math.abs(v - 1) < 0.01) delete c.sz[ED.sel]; else c.sz[ED.sel] = v; }
+    }
+    else if (id === 'reset') { c.fixed = CFG_DEF.fixed; c.size = 1; c.stick = STICK_DEF; c.pos = {}; c.sz = {}; }
     cfgSave(c); edClick(); ED.saved = G.realTime;
   }
   T.isFixed = () => !!C().fixed;
   T.toggleFixed = () => { const c = cfgCopy(); c.fixed = !c.fixed; cfgSave(c); };
   T.editor = {
-    enter() { ED.drag = null; edCfg = null; ED.focus = -1; },
+    enter() { ED.drag = null; edCfg = null; ED.focus = -1; ED.sel = null; },
     get dragging() { return ED.drag; },
     update(onDone) {
       const m = I.mouse;
@@ -3446,16 +3450,18 @@ G.RU = {
         if (m.down) {
           const c = edCfg || (edCfg = cfgCopy());
           const r = ED.drag === 'stick' ? stR() : BTNS.find((b) => b.id === ED.drag).r;
+          if (!ED.moved && Math.hypot(m.x - ED.mx, m.y - ED.my) < 4) return; // просто торкнувся — лише вибрати
+          ED.moved = true;
           const x = G.util.clamp(m.x + ED.ox, r + 2, VW() - r - 2), y = G.util.clamp(m.y + ED.oy, r + 2, VH() - r - 2);
           c.pos = Object.assign({}, c.pos); c.pos[ED.drag] = storeOf(x, y);
-        } else { if (edCfg) cfgSave(edCfg); ED.drag = null; ED.saved = G.realTime; }
+        } else { if (ED.moved && edCfg) { cfgSave(edCfg); ED.saved = G.realTime; } edCfg = null; ED.drag = null; }
         return;
       }
       if (!m.clicked) return;
       for (const row of edRows()) {
         if (!inR(m.x, m.y, row.r, 0)) continue;
         m.clicked = false;
-        if (row.id === 'done') { edClick(); edCfg = null; if (onDone) onDone(); return; }
+        if (row.id === 'done') { edClick(); if (edCfg) cfgSave(edCfg); else cfgSave(cfgCopy()); ED.saved = G.realTime; if (onDone) onDone(); return; } // «Зберегти»
         // ліва половина значення — менше, права — більше
         edChange(row.id, m.x < row.r.x + 169 ? -1 : 1);
         return;
@@ -3464,7 +3470,7 @@ G.RU = {
       for (const b of BTNS) { const d = Math.hypot(m.x - b.x, m.y - b.y) - b.r; if (d < 6 && d < bd) { bd = d; best = b; } }
       const ds = Math.hypot(m.x - STICK_IDLE.x, m.y - STICK_IDLE.y) - stR();
       if (ds < 6 && ds < bd) best = { id: 'stick', x: STICK_IDLE.x, y: STICK_IDLE.y };
-      if (best) { m.clicked = false; ED.drag = best.id; ED.ox = best.x - m.x; ED.oy = best.y - m.y; edCfg = cfgCopy(); }
+      if (best) { m.clicked = false; edClick(); ED.sel = best.id; ED.drag = best.id; ED.moved = false; ED.mx = m.x; ED.my = m.y; ED.ox = best.x - m.x; ED.oy = best.y - m.y; edCfg = cfgCopy(); }
     },
     draw(ctx) {
       const U = G.ui && G.ui.gfx;
@@ -3483,26 +3489,31 @@ G.RU = {
         if (b.id === 'ability') { const ab = btnOpt(b); o.hero = ab.hero; o.label = ab.label; }
         drawButton(ctx, b, ED.drag === b.id, o);
       }
-      const hl = (x, y, r) => { ring(ctx, x, y, r + 4, 1, '#fde98f', 0.9); ctx.globalAlpha = 1; };
-      if (ED.drag === 'stick') hl(STICK_IDLE.x, STICK_IDLE.y, stR());
-      else if (ED.drag) { const b = BTNS.find((q) => q.id === ED.drag); if (b) hl(b.x, b.y, b.r); }
+      const hl = (x, y, r) => { ring(ctx, x, y, r + 4, 1, '#fde98f', 0.9); ring(ctx, x, y, r + 6, 1, '#fde98f', 0.45); ctx.globalAlpha = 1; };
+      const sel = ED.drag || ED.sel;
+      if (sel === 'stick') hl(STICK_IDLE.x, STICK_IDLE.y, stR());
+      else if (sel) { const b = BTNS.find((q) => q.id === sel); if (b) hl(b.x, b.y, b.r); }
       // панель налаштувань
       { const r0 = edRows()[0].r; U.panel(ctx, r0.x - 8, 4, r0.w + 16, 124, { fill: 'rgba(26,14,32,0.9)', border: '#f7c948' }); }
       U.text(ctx, 'КНОПКИ НА ЕКРАНІ', VW() / 2, 8, { size: 16, align: 'center', color: '#fde98f', outline: '#1a0e20', shadow: true });
       const pct = (v) => Math.round(v * 100) + '%';
       for (const row of edRows()) {
         const r = row.r;
-        if (row.id === 'reset' || row.id === 'done') { U.button(ctx, r, row.id === 'done' ? 'Готово' : 'Скинути все', row.id === 'done', { size: 8 }); continue; }
-        U.rect(ctx, '#120a18', r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+        if (row.id === 'reset' || row.id === 'done') { U.button(ctx, r, row.id === 'done' ? 'Зберегти' : 'Скинути все', row.id === 'done', { size: 8 }); continue; }
+        const on = row.id !== 'sel' || !!ED.sel;
+        U.rect(ctx, on && row.id === 'sel' ? '#f7c948' : '#120a18', r.x - 1, r.y - 1, r.w + 2, r.h + 2);
         U.rect(ctx, 'rgba(34,22,44,0.94)', r.x, r.y, r.w, r.h);
-        const lab = row.id === 'fixed' ? 'Джойстик' : row.id === 'size' ? 'Розмір кнопок' : 'Розмір джойстика';
-        U.text(ctx, lab, r.x + 8, r.y + 6, { size: 8, color: '#fbf6ea' });
-        const val = row.id === 'fixed' ? (c.fixed ? 'ФІКСОВАНИЙ' : 'ПЛАВАЮЧИЙ') : pct(+(row.id === 'size' ? c.size : c.stick) || (row.id === 'size' ? 1 : STICK_DEF));
+        if (!on) { U.text(ctx, 'Торкнись кнопку внизу — зміниш її розмір', r.x + r.w / 2, r.y + 6, { size: 7, align: 'center', color: '#8c8494' }); continue; }
+        const selB = row.id === 'sel' && ED.sel !== 'stick' ? BTNS.find((b) => b.id === ED.sel) : null;
+        const lab = row.id === 'fixed' ? 'Джойстик' : row.id === 'size' ? 'Усі кнопки разом' : 'Розмір: ' + (selB ? selB.label : 'ДЖОЙСТИК');
+        U.text(ctx, lab, r.x + 8, r.y + 6, { size: 8, color: row.id === 'sel' ? '#fde98f' : '#fbf6ea' });
+        const val = row.id === 'fixed' ? (c.fixed ? 'ФІКСОВАНИЙ' : 'ПЛАВАЮЧИЙ') : row.id === 'size' ? pct(+c.size || 1)
+          : selB ? pct(+(c.sz || {})[selB.id] || 1) : pct(+c.stick || STICK_DEF);
         U.tri(ctx, r.x + 112, r.y + 9, 'left', 4, '#fde98f'); U.tri(ctx, r.x + r.w - 10, r.y + 9, 'right', 4, '#fde98f');
         U.text(ctx, val, r.x + 169, r.y + 6, { size: 8, align: 'center', color: '#8fc7e4' });
       }
       const fresh = G.realTime - ED.saved < 1.2;
-      U.text(ctx, fresh ? 'Збережено ✓' : 'Тягни джойстик або кнопку пальцем, щоб переставити', VW() / 2, 117, { size: 7, align: 'center', color: fresh ? '#93c25b' : '#e8dcc8', shadow: true });
+      U.text(ctx, fresh ? 'Збережено ✓' : 'Торкнись кнопки — змінити розмір, тягни — переставити', VW() / 2, 117, { size: 7, align: 'center', color: fresh ? '#93c25b' : '#e8dcc8', shadow: true });
     },
   };
 
