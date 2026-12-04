@@ -1034,7 +1034,7 @@ window.TCK_WORLD_VER = '5e94b5005c';
   // Для діагностики на телефоні/планшеті гравця: к/с, середній і найгірший кадр, час гри/малювання/добудови карти,
   // ривки, синхронні побудови чанків, рівень графіки, масштаб, пристрій. Гравець робить скріншот — і видно, що гальмує.
   G.perf = (function () {
-    const P = { on: false, warm: 0, sync: 0, syncMs: 0, lines: null, _t: 0, _n: 0, _iv: 0, _max: 0, _tk: 0, _rd: 0, _wm: 0, _last: 0, spikes: [], _sy: 0, _syMs: 0 };
+    const P = { on: false, warm: 0, sync: 0, syncMs: 0, lines: null, _ivs: [], _t: 0, _n: 0, _iv: 0, _max: 0, _tk: 0, _rd: 0, _wm: 0, _last: 0, spikes: [], _sy: 0, _syMs: 0 };
     try { P.on = /[?&#]perf=1\b/.test(String(location.search) + String(location.hash)) || localStorage.getItem('tck_perf') === '1'; } catch (e) { /* */ }
     // розбивка часу по частинах: m0() — початок відліку, mk('r:назва') — час від попередньої мітки йде в «назва»
     const now = () => performance.now();
@@ -1060,18 +1060,21 @@ window.TCK_WORLD_VER = '5e94b5005c';
     P.set = function (v) { P.on = !!v; try { localStorage.setItem('tck_perf', P.on ? '1' : '0'); } catch (e) { /* */ } P.lines = null; P._t = 0; };
     P.frame = function (ts, tickMs, renderMs) {
       const iv = P._last ? ts - P._last : 0; P._last = ts;
-      if (iv > 0 && iv < 2000) { P._iv += iv; P._n++; if (iv > P._max) P._max = iv; if (iv > 60) P.spikes.push(ts); }
+      if (iv > 0 && iv < 2000) { P._iv += iv; P._n++; if (iv > P._max) P._max = iv; if (iv > 60) P.spikes.push(ts); if (P._ivs.length < 400) P._ivs.push(iv); }
       P._tk += tickMs; P._rd += renderMs; P._wm += P.warm; P.warm = 0;
       if (!P._t) P._t = ts;
       if (ts - P._t < 1000 || !P._n) return;
       while (P.spikes.length && ts - P.spikes[0] > 10000) P.spikes.shift();
       const n = P._n, nav = navigator || {}, f = (x) => (x / n).toFixed(1);
+      // найкоротші проміжки між кадрами = скільки кадрів дає сам браузер/екран (енергозбереження на iPhone — 30)
+      const ivs = P._ivs.sort((a, b) => a - b), p10 = ivs.length ? ivs[Math.floor(ivs.length * 0.1)] : 0; P._ivs = [];
+      const capHz = p10 > 0 ? Math.round(1000 / p10) : 0, work = (P._tk + P._rd) / n;
       const dS = P.sync - P._sy, dMs = P.syncMs - P._syMs; P._sy = P.sync; P._syMs = P.syncMs;
       hookCtx();
       const top = (pre) => Object.keys(P.acc).filter((k) => k.indexOf(pre) === 0).map((k) => [k.slice(2), P.acc[k] / n]).sort((a, b) => b[1] - a[1]).slice(0, 6).map((a) => a[0] + ' ' + a[1].toFixed(1)).join('  ');
       const cc = G.world && G.world._cc, ccN = cc && cc.has ? cc.has.size : (cc && cc.off ? 'вимк' : '…');
       P.lines = [
-        'FPS ' + Math.round(1000 * n / (ts - P._t)) + '  кадр ' + f(P._iv) + 'мс  гірший ' + Math.round(P._max) + 'мс',
+        'FPS ' + Math.round(1000 * n / (ts - P._t)) + '  кадр ' + f(P._iv) + 'мс  гірший ' + Math.round(P._max) + 'мс  екран дає ~' + capHz + ' к/с' + (capHz && capHz <= 35 && work < 20 && !(G.gfx && G.gfx.p && G.gfx.p.fps30) ? '  ← ліміт браузера (енергозбереження?)' : ''),
         'гра ' + f(P._tk) + '  малюв ' + f(P._rd) + '  карта ' + f(P._wm) + ' мс/кадр',
         'ривки>60мс за 10с: ' + P.spikes.length + '  чанки зараз: ' + dS + (dS ? ' (' + Math.round(dMs) + 'мс)' : '') + '  кеш ' + ccN,
         (G.quality || '?') + (G.swr ? ' CPU' : ' GPU') + ' x' + G.scale + ' ' + G.cfg.VIEW_W + 'x' + G.cfg.VIEW_H + ' екр ' + (G.screen ? G.screen.width + 'x' + G.screen.height : '?') + ' dpr ' + (window.devicePixelRatio || 1),
