@@ -606,6 +606,21 @@ window.TCK_WORLD_VER = '5e94b5005c';
   // Ручний вибір (меню паузи → Налаштування → Графіка) зберігається в G.save 'gfx' і вимикає автоматику.
   // ?q=low|medium|high у URL — примусово (для тестів). Параметри рівня: G.gfx.p (див. PRESET).
   G.quality = 'high';
+  // Round 65: «Рендер: процесор» (Налаштування) — усі 2D-полотна без відеочипа (willReadFrequently). На деяких слабких
+  // планшетах (PowerVR) Chrome малює через відеочип повільніше, ніж процесором: логічний кадр лише 480×300.
+  // Діє з наступного запуску (атрибути полотна задаються при створенні) — перемикач перезавантажує сторінку.
+  G.swr = false;
+  try {
+    if ((localStorage.getItem('tck_swr') === '1' || /[?&#]swr=1\b/.test(String(location.search) + String(location.hash))) && typeof HTMLCanvasElement !== 'undefined') {
+      const gc = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, opts) {
+        if (type === '2d') opts = Object.assign({}, opts || {}, { willReadFrequently: true });
+        return gc.call(this, type, opts);
+      };
+      G.swr = true;
+    }
+  } catch (e) { /* */ }
+  G.setSwr = function (on) { try { localStorage.setItem('tck_swr', on ? '1' : '0'); } catch (e) { /* */ } setTimeout(() => { try { location.reload(); } catch (e) { /* */ } }, 150); };
   // Round 62: телефон/планшет (сенсор) — для обмежень нижче: 60 к/с навіть на 120-Гц екранах, буфер екрана ≤ ×3,
   // автоякість не вище «середньої» (вручну можна будь-яку)
   let _mob = null;
@@ -1059,7 +1074,7 @@ window.TCK_WORLD_VER = '5e94b5005c';
         'FPS ' + Math.round(1000 * n / (ts - P._t)) + '  кадр ' + f(P._iv) + 'мс  гірший ' + Math.round(P._max) + 'мс',
         'гра ' + f(P._tk) + '  малюв ' + f(P._rd) + '  карта ' + f(P._wm) + ' мс/кадр',
         'ривки>60мс за 10с: ' + P.spikes.length + '  чанки зараз: ' + dS + (dS ? ' (' + Math.round(dMs) + 'мс)' : '') + '  кеш ' + ccN,
-        (G.quality || '?') + ' x' + G.scale + ' ' + G.cfg.VIEW_W + 'x' + G.cfg.VIEW_H + ' екр ' + (G.screen ? G.screen.width + 'x' + G.screen.height : '?') + ' dpr ' + (window.devicePixelRatio || 1),
+        (G.quality || '?') + (G.swr ? ' CPU' : ' GPU') + ' x' + G.scale + ' ' + G.cfg.VIEW_W + 'x' + G.cfg.VIEW_H + ' екр ' + (G.screen ? G.screen.width + 'x' + G.screen.height : '?') + ' dpr ' + (window.devicePixelRatio || 1),
         'М: ' + top('r:'),
         'Г: ' + top('t:') + '  виклики ' + Math.round(P.di / n) + '/' + Math.round(P.fr / n),
         'ядер ' + (nav.hardwareConcurrency || '?') + ' памʼять ' + (nav.deviceMemory || '?') + 'ГБ  ' + gpuName() + '  обʼєктів ' + (G.entities ? G.entities.length : 0) + '  ' + G.state,
@@ -28203,11 +28218,11 @@ G.RU = {
       legal.r = sup ? { x, y: y3 + 22, w: half, h: 20 } : { x, y: y3 + 22, w, h: 20 };
       out.push(legal);
       if (sup) { sup.r = { x: x + half + 6, y: y3 + 22, w: half, h: 20 }; out.push(sup); }
-      out.push({ id: 'perf', label: 'Показати FPS', r: { x, y: y3 + 44, w, h: 20 } });
+      out.push({ id: 'perf', label: 'Показати FPS', r: { x, y: y3 + 44, w: half, h: 20 } }, { id: 'swr', label: 'Рендер', r: { x: x + half + 6, y: y3 + 44, w: half, h: 20 } });
       bk.r = { x, y: y3 + 67, w, h: 20 }; out.push(bk);
       return out;
     }
-    { const bk = rows[rows.length - 1]; rows.splice(rows.length - 1, 0, { id: 'perf', label: 'Показати FPS', r: { x, y: bk.r.y, w, h: 20 } }); bk.r = { x, y: bk.r.y + 23, w, h: 20 }; }
+    { const bk = rows[rows.length - 1], hf = (w - 6) / 2; rows.splice(rows.length - 1, 0, { id: 'perf', label: 'Показати FPS', r: { x, y: bk.r.y, w: hf, h: 20 } }, { id: 'swr', label: 'Рендер', r: { x: x + hf + 6, y: bk.r.y, w: hf, h: 20 } }); bk.r = { x, y: bk.r.y + 23, w, h: 20 }; }
     return rows;
   };
   // Мелодія вимк/увімк: пам'ятаємо гучність, щоб повернути її
@@ -28244,7 +28259,7 @@ G.RU = {
     if (G.audio && G.audio.setVolume) G.audio.setVolume(which === 'music' ? k : v.music, which === 'sfx' ? k : v.sfx);
     if (which === 'sfx' && G.audio && G.audio.sfx) G.audio.sfx('click'); else click();
   }
-  function stChange(id, d) { if (id === 'mute') { stMute(); return; } if (id === 'music' || id === 'sfx') stVol(id, d * 0.1); else if (id === 'gfx') gfxCycle(d); else if (id === 'swear') { G.setNoSwear(!G.noSwear); click(); } else if (id === 'lang') { G.setLang(G.lang === 'ru' ? 'uk' : 'ru'); click(); } else if (id === 'joy' && G.touch && G.touch.toggleFixed) { G.touch.toggleFixed(); click(); } else if (id === 'perf' && G.perf) { G.perf.set(!G.perf.on); click(); } }
+  function stChange(id, d) { if (id === 'mute') { stMute(); return; } if (id === 'music' || id === 'sfx') stVol(id, d * 0.1); else if (id === 'gfx') gfxCycle(d); else if (id === 'swear') { G.setNoSwear(!G.noSwear); click(); } else if (id === 'lang') { G.setLang(G.lang === 'ru' ? 'uk' : 'ru'); click(); } else if (id === 'joy' && G.touch && G.touch.toggleFixed) { G.touch.toggleFixed(); click(); } else if (id === 'perf' && G.perf) { G.perf.set(!G.perf.on); click(); } else if (id === 'swr' && G.setSwr) { click(); G.setSwr(!G.swr); } }
   G.openLegal = () => G.openUrl('https://stasm4.github.io/tck/privacy.html', 'Правила й конфіденційність');
   function stAct(id) {
     if (id === 'ctrl') { click(); G._fromSettings = true; G.setState('controls'); }
@@ -28274,7 +28289,7 @@ G.RU = {
         if (m.clicked) {
           const id = rows[i].id;
           if (id === 'mute') stMute();
-          else if (id === 'music' || id === 'sfx' || id === 'gfx' || id === 'swear' || id === 'lang' || id === 'joy' || id === 'perf') stChange(id, m.x < r.x + 128 + (r.w - 128) / 2 ? -1 : 1); // ліва половина значення — менше, права — більше
+          else if (id === 'music' || id === 'sfx' || id === 'gfx' || id === 'swear' || id === 'lang' || id === 'joy') stChange(id, m.x < r.x + 128 + (r.w - 128) / 2 ? -1 : 1); // ліва половина значення — менше, права — більше
           else stAct(id);
           return;
         }
@@ -28288,6 +28303,7 @@ G.RU = {
       const v = (G.audio && G.audio.volume) || { music: 0.7, sfx: 0.8 };
       stRows().forEach((row, i) => {
         const r = row.r, f = i === ST.focus;
+        if (row.id === 'perf' || row.id === 'swr') { U.button(ctx, r, row.id === 'perf' ? 'FPS: ' + (G.perf && G.perf.on ? 'ПОКАЗУВАТИ' : 'ВИМК') : 'Рендер: ' + (G.swr ? 'ПРОЦЕСОР' : 'ВІДЕОЧИП'), f, { size: 8 }); return; }
         if (row.id === 'ctrl' || row.id === 'touch' || row.id === 'back' || row.id === 'legal' || row.id === 'support') { U.button(ctx, r, row.id === 'touch' ? 'Перемістити кнопки →' : row.id === 'ctrl' ? 'Керування →' : row.id === 'support' ? 'Підтримка (Telegram) ↗' : row.id === 'legal' ? (G.SUPPORT_TG ? 'Правила ↗' : 'Правила й конфіденційність ↗') : 'Назад', f, { size: 8 }); return; }
         U.rect(ctx, f ? '#fde98f' : '#120a18', r.x - 1, r.y - 1, r.w + 2, r.h + 2);
         U.rect(ctx, f ? 'rgba(72,52,86,0.97)' : 'rgba(34,22,44,0.92)', r.x, r.y, r.w, r.h);
@@ -28298,7 +28314,6 @@ G.RU = {
         else if (row.id === 'mute') U.text(ctx, v.music > 0 ? 'УВІМКНЕНО' : 'ВИМКНЕНО', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: v.music > 0 ? '#93c25b' : '#ef8a3b' });
         else if (row.id === 'joy') { const fx = G.touch && G.touch.isFixed && G.touch.isFixed(); U.text(ctx, fx ? 'ФІКСОВАНИЙ (не рухається)' : 'ПЛАВАЮЧИЙ (де торкнувся)', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: fx ? '#93c25b' : '#8fc7e4' }); }
         else if (row.id === 'lang') U.text(ctx, G.lang === 'ru' ? 'РУССКИЙ' : 'УКРАЇНСЬКА', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: '#8fc7e4' });
-        else if (row.id === 'perf') U.text(ctx, G.perf && G.perf.on ? 'ПОКАЗУВАТИ (зліва вгорі)' : 'ВИМКНЕНО', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: G.perf && G.perf.on ? '#93c25b' : '#b4abb2' });
         else if (row.id === 'swear') U.text(ctx, G.noSwear ? 'ВИМКНЕНО (без мату)' : 'УВІМКНЕНО', r.x + 136 + (r.w - 160) / 2, r.y + 7, { size: 8, align: 'center', color: G.noSwear ? '#93c25b' : '#ef8a3b' });
         else {
           const k = row.id === 'music' ? v.music : v.sfx, bx = r.x + 138, bw = r.w - 160;
