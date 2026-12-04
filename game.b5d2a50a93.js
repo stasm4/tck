@@ -1,5 +1,5 @@
 'use strict';
-window.TCK_WORLD_VER = '46f1c64dba';
+window.TCK_WORLD_VER = '5e94b5005c';
 /* ===== 00_core.js ===== */
 // 00_core.js — game-architect
 // Двигун: G, cfg, цикл з фіксованим кроком, масштаб, input, події, камера,
@@ -1008,11 +1008,12 @@ window.TCK_WORLD_VER = '46f1c64dba';
   G.displayHz = 60;
   function applySimHz() {
     const q = G.quality, hi = q === 'ultra' || q === 'high' || q === 'medium';
-    const want = hi && !G.isMobile() ? HZ.hz : 60; // телефони — завжди 60 (120 Гц удвічі гріє й садить батарею)
+    // Round 65: «мінімальна» (30 кадрів/с) — і гра рахується 30 разів/с: на кадр один крок замість двох (слабкі планшети)
+    const want = G.gfx && G.gfx.p && G.gfx.p.fps30 ? 30 : HZ.done && hi && !G.isMobile() ? HZ.hz : 60; // телефони — завжди 60 (120 Гц удвічі гріє й садить батарею)
     const dt = 1 / want;
     if (Math.abs(G.cfg.DT - dt) > 1e-6) { G.cfg.DT = dt; G.simHz = want; }
   }
-  G.events && G.events.on && G.events.on('quality:change', () => { if (HZ.done) applySimHz(); });
+  G.events && G.events.on && G.events.on('quality:change', () => applySimHz());
   const touchDev = () => { try { return (navigator.maxTouchPoints || 0) > 0 && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } };
   // ───────── Round 65: індикатор швидкодії (Налаштування → «Показати швидкодію», або ?perf=1) ─────────
   // Для діагностики на телефоні/планшеті гравця: к/с, середній і найгірший кадр, час гри/малювання/добудови карти,
@@ -1142,6 +1143,7 @@ window.TCK_WORLD_VER = '46f1c64dba';
       if (m) G.cfg.FIXED_W = G.util.clamp(Math.round(+m[1] / 2) * 2, G.cfg.VIEW_W_MIN, G.cfg.VIEW_W_MAX);
     } catch (e) { /* */ }
     if (G.gfx) G.gfx.init();
+    applySimHz();
     G.resize();
     window.addEventListener('resize', G.resize);
     G.events.on('state:change', () => G.resize()); // Round 27: висота світу залежить від сцени
@@ -14446,7 +14448,7 @@ G.RU = {
     const tx0 = cx * CH, ty0 = cy * CH, tx1 = Math.min(W, tx0 + CH) - 1, ty1 = Math.min(H, ty0 + CH) - 1;
     // 1) попіксельна земля
     const img = g.createImageData(CPX, CPX), d = img.data;
-    const YM = G.gfx && G.gfx.p && G.gfx.p.fps30 ? 1 : 3; // Round 65: «мінімальна» — кроки по 2 рядки (на слабкому планшеті 4 рядки ≈ 10 мс)
+    const YM = G.gfx && G.gfx.p && G.gfx.p.fps30 ? 1 : 3; // Round 65: «мінімальна» — кроки по 2 рядки (на слабкому планшеті 4 рядки ≈ 10 мс) // @chunkver-skip-line
     let p = 0;
     for (let py = 0; py < CPX; py++) {
       const wy = oy + py;
@@ -14531,6 +14533,7 @@ G.RU = {
       cx1: Math.min(NCX - 1, Math.floor((r.x + r.w) / CPX)), cy1: Math.min(NCY - 1, Math.floor((r.y + r.h + 40) / CPX)),
     };
   }
+  // @chunkver-skip-begin (build.py: цей код не впливає на пікселі чанків — не скидає їх кеш у гравців)
   // фонова підготовка навколо камери, покроково і не довше бюджету за кадр (G.gfx.p.warmMs):
   //  • чанки землі/крон — кільця 0..WARM_R навколо видимих;
   //  • будинки — до WARM_B: спрайт + розбір вікон для освітлення (35_lighting читає пікселі спрайта — на iPhone це
@@ -14680,7 +14683,7 @@ G.RU = {
     const now = () => performance.now();
     const t0 = now();
     if (lowGfx()) { // видимий чанк ще не готовий — більший бюджет, щоб «рівна земля» швидше стала справжньою
-      for (let cy = q.cy0; cy <= q.cy1 && budget < 12; cy++) for (let cx = q.cx0; cx <= q.cx1; cx++) { const k = cy * NCX + cx; if (!gChunks[k] || oChunks[k] === undefined) { budget = 12; break; } }
+      for (let cy = q.cy0; cy <= q.cy1 && budget < 5; cy++) for (let cx = q.cx0; cx <= q.cx1; cx++) { const k = cy * NCX + cx; if (!gChunks[k] || oChunks[k] === undefined) { budget = 5; break; } }
     }
     do {
       if (warmJob) {
@@ -14696,6 +14699,7 @@ G.RU = {
     } while (now() - t0 < budget);
   }
 
+  // @chunkver-skip-end
   function drawLight(ctx, x, y, state, axis) {
     if (G.lighting && typeof G.lighting.powerOff === 'function' && G.lighting.powerOff(x, y)) state = 'off'; // відключення світла
     const ext = extSprite('prop', { variant: 'traffic_light', frame: state === 'off' ? 3 : state === 'green' ? 0 : state === 'yellow' ? 1 : 2 });
@@ -15209,6 +15213,7 @@ G.RU = {
       G.events.on('run:start', () => { ensurePrep(); for (const l of lamps) G.addEntity(new Lamp(l)); for (const p of standProps) G.addEntity(new StandProp(p)); });
     },
     reset() { for (const n of nodes) if (n.lit) n.t = (n.id * 3.7) % CYCLE; updateLights(0); },
+  // @chunkver-skip-begin (build.py: цей код не впливає на пікселі чанків — не скидає їх кеш у гравців)
     idleWarm, _cc: CC,
 
     drawGround(ctx, r) {
@@ -15268,6 +15273,7 @@ G.RU = {
       // забивали відеопамʼять, і гра лагала тим сильніше, чим довше граєш). Повернуться з кешу, коли знадобляться.
       if ((++evictN & 31) === 0) evictFar(q, G.isMobile && G.isMobile() ? 3 : 5);
     },
+  // @chunkver-skip-end
     // дані для 35_lighting: тіньові обʼєкти, вікна, ліхтарі, вивіски, світлофори, вода в прямокутнику r (світові px)
     shade: {
       casters(r, pad) {
