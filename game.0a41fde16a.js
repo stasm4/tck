@@ -27280,7 +27280,7 @@ G.RU = {
     if (inc) { const on2 = Math.sin(G.realTime * 6) > -0.3, t = String(Math.min(inc, 9)); U.rect(ctx, '#120a18', r.x - 5, r.y - 4, 11, 11); U.rect(ctx, on2 ? '#ff4a3a' : '#c8302a', r.x - 4, r.y - 3, 9, 9); U.text(ctx, t, r.x + 0.5, r.y - 2, { size: 7, align: 'center', color: '#fff8e0' }); }
   }
   // великий банер сезонного пасу — між лого і кнопками праворуч, одразу кидається в око
-  const PASS_R = () => { const x0 = MENU_X + MENU_W + 10, x1 = VW() - 8 - 84 - 6; return { x: x0, y: 27, w: x1 - x0, h: 46 }; };
+  const PASS_R = () => { const x0 = MENU_X + MENU_W + 10, x1 = VW() - 8 - 84 - 6; return { x: x0, y: 27, w: x1 - x0, h: 38 }; };
   const LOOK_R = () => { const p = POD(), w = 96; return { x: p.cx - w / 2, y: p.feet + 25, w, h: 15 }; };
   const H3 = { ang: 0.08, vel: 0, drag: null, idle: 0, jump: 0, jumpV: 0, lastLvl: 0 };
   // подіум: тінь, бічна стінка, верх, світне кільце (rgb кольору кільця)
@@ -27515,7 +27515,6 @@ G.RU = {
     // Round 60: пас — головне, на чому гра заробляє: банер більший, яскравіший, зі смужкою рівня і кнопкою-закликом
     const PS = G.pass; if (!PS) return;
     const r = PASS_R(), t = G.realTime, hov = U.inRect(G.input.mouse.x, G.input.mouse.y, r), pulse = 0.5 + 0.5 * Math.sin(t * 4);
-    const big = r.w > 220;
     // світіння навколо (пульсує) + бігуча райдужно-золота рамка
     ctx.save(); ctx.globalAlpha = 0.35 + 0.35 * pulse; U.rect(ctx, '#ffe070', r.x - 4, r.y - 4, r.w + 8, r.h + 8); ctx.globalAlpha = 0.2 + 0.2 * pulse; U.rect(ctx, '#fff8c0', r.x - 6, r.y - 6, r.w + 12, r.h + 12); ctx.restore();
     U.rect(ctx, '#120a18', r.x - 2, r.y - 2, r.w + 4, r.h + 4);
@@ -27536,42 +27535,22 @@ G.RU = {
     // іскри
     for (let k = 0; k < 5; k++) { const ph = (t * 0.7 + k * 0.37) % 1, sx = r.x + ((k * 53 + 17) % Math.max(1, r.w - 10)) + 5, sy = r.y + 4 + ((k * 29) % Math.max(1, r.h - 8)); const a = Math.sin(ph * Math.PI); if (a < 0.2) continue; ctx.globalAlpha = a; U.rect(ctx, '#ffffff', sx, sy - 2, 1, 5); U.rect(ctx, '#ffffff', sx - 2, sy, 5, 1); ctx.globalAlpha = 1; }
     ctx.restore();
-    // квиток (більший, гойдається)
-    const narrow = U.measure('БІЛИЙ КВИТОК', 14) > r.w - 52; // вузький екран (16:9): без значка квитка, щоб влізла назва
-    const tx = narrow ? r.x - 31 : r.x + 6, ty = r.y + 9 + Math.round(Math.sin(t * 2.5));
-    if (!narrow) {
-    U.rect(ctx, 'rgba(0,0,0,0.25)', tx + 1, ty + 2, 32, 26);
-    U.rect(ctx, '#120a18', tx - 1, ty - 1, 32, 26); U.rect(ctx, '#fbf6ea', tx, ty, 30, 24); U.rect(ctx, '#e8dcc8', tx, ty + 17, 30, 7);
-    U.rect(ctx, '#f9c22e', tx, ty + 11, 2, 3); U.rect(ctx, '#f9c22e', tx + 28, ty + 11, 2, 3);
-    for (let k = 0; k < 3; k++) U.rect(ctx, '#c8302a', tx + 5 + k * 7, ty + 4, 4, 2);
-    U.rect(ctx, '#2a5fb4', tx + 4, ty + 10, 22, 3); U.rect(ctx, '#f7d248', tx + 4, ty + 13, 22, 3);
+    // квиток, текст, прев'ю — розміри як були (Round 60: лишилась лише яскравість)
+    const tx = r.x + 6, ty = r.y + 8;
+    U.rect(ctx, '#120a18', tx - 1, ty - 1, 26, 22); U.rect(ctx, '#fbf6ea', tx, ty, 24, 20); U.rect(ctx, '#e8dcc8', tx, ty + 14, 24, 6);
+    for (let k = 0; k < 3; k++) U.rect(ctx, '#c8302a', tx + 4 + k * 6, ty + 4, 3, 2);
+    U.rect(ctx, '#2a5fb4', tx + 4, ty + 9, 16, 2); U.rect(ctx, '#f7d248', tx + 4, ty + 11, 16, 2);
+    U.text(ctx, 'БІЛИЙ КВИТОК', tx + 31, r.y + 5, { size: 10, color: '#3a1a00' });
+    U.text(ctx, 'СЕЗОН 1 · ' + PS.SEASON.name, tx + 31, r.y + 18, { size: 7, color: '#7a3a00' });
+    U.text(ctx, 'рівень ' + PS.level + (PS.premium ? ' ★' : '') + (PS.canClaim ? ' · забери!' : ''), tx + 31, r.y + 27, { size: 7, color: PS.canClaim ? '#b01810' : '#5a3a10' });
+    const sk = G.sprites.rawGet ? G.sprites.rawGet('player', { skin: 'cat_ryzhyk', dir: 'down', frame: 0 }) : null;
+    if (r.w > 150) {
+      if (sk) { const bob = Math.round(Math.sin(t * 3) * 1); ctx.drawImage(sk, r.x + r.w - 24, r.y + r.h - sk.height - 1 + bob); }
+      PS.drawPet(ctx, 'patron', r.x + r.w - 40, r.y + r.h - 2 - Math.abs(Math.sin(t * 5)) * 2, 1, Math.floor(t * 6) % 2, false);
     }
-    // текст
-    const lx = tx + 37;
-    U.text(ctx, 'БІЛИЙ КВИТОК', lx, r.y + 4, { size: 14, color: '#3a1a00' });
-    U.text(ctx, 'СЕЗОН 1 · ' + PS.SEASON.name + ' · рівень ' + PS.level + (PS.premium ? ' ★' : ''), lx, r.y + 22, { size: 7, color: '#6a3000' });
-    // смужка досвіду до наступного рівня
-    const bx = lx, by = r.y + 33, bw = Math.max(40, (big ? r.w - 92 : r.w - 8) - (lx - r.x)), k = Math.min(1, (PS.cur || 0) / (PS.LV_XP || 400));
-    U.rect(ctx, '#3a1a00', bx - 1, by - 1, bw + 2, 8); U.rect(ctx, '#7a4a10', bx, by, bw, 6);
-    U.rect(ctx, '#5ee05a', bx, by, Math.round(bw * k), 6); U.rect(ctx, 'rgba(255,255,255,0.4)', bx, by, Math.round(bw * k), 2);
-    U.text(ctx, PS.level >= PS.MAXL ? 'МАКС' : (PS.cur || 0) + '/' + (PS.LV_XP || 400), bx + bw / 2, by - 1, { size: 7, align: 'center', color: '#fff8e0', outline: '#3a1a00' });
-    // прев'ю: легендарний скін і пес
-    if (big) {
-      const sk = G.sprites.rawGet ? G.sprites.rawGet('player', { skin: 'cat_ryzhyk', dir: 'down', frame: 0 }) : null;
-      if (sk) { const bob = Math.round(Math.sin(t * 3) * 1); ctx.drawImage(sk, r.x + r.w - 70 - Math.round(sk.width / 2) - 10, r.y + r.h - sk.height - 2 + bob); }
-      // кнопка-заклик
-      const cw = 62, ch = 20, cx = r.x + r.w - cw - 6, cy = r.y + Math.round(r.h / 2 - ch / 2), sc = PS.canClaim, pp = Math.sin(t * 6) > -0.2;
-      U.rect(ctx, '#120a18', cx - 1, cy - 1, cw + 2, ch + 3);
-      U.rect(ctx, sc ? (pp ? '#ff4a3a' : '#d8302a') : (pp ? '#5fc14a' : '#4aa83a'), cx, cy, cw, ch);
-      U.rect(ctx, 'rgba(255,255,255,0.35)', cx, cy, cw, 3);
-      U.text(ctx, sc ? 'ЗАБЕРИ!' : 'ВІДКРИТИ', cx + cw / 2, cy + 6, { size: 8, align: 'center', color: '#fff8e0', outline: '#1a0e20' });
-    }
-    // значок
-    if (!big || !PS.canClaim) {
-      const bt = PS.canClaim ? 'ЗАБЕРИ!' : 'НОВЕ', bw2 = U.measure(bt, 7) + 6, on = Math.sin(t * 6) > -0.3;
-      U.rect(ctx, '#1a0e20', r.x + r.w - bw2 - 3, r.y - 7, bw2 + 2, 11); U.rect(ctx, on ? '#ff4a3a' : '#c8302a', r.x + r.w - bw2 - 2, r.y - 6, bw2, 9);
-      U.text(ctx, bt, r.x + r.w - bw2 + 1, r.y - 5, { size: 7, color: '#fff8e0' });
-    }
+    const bt = PS.canClaim ? 'ЗАБЕРИ!' : 'НОВЕ', bw = U.measure(bt, 7) + 6, on = Math.sin(t * 6) > -0.3;
+    U.rect(ctx, '#1a0e20', r.x + r.w - bw - 3, r.y - 6, bw + 2, 11); U.rect(ctx, on ? '#ff4a3a' : '#c8302a', r.x + r.w - bw - 2, r.y - 5, bw, 9);
+    U.text(ctx, bt, r.x + r.w - bw + 1, r.y - 4, { size: 7, color: '#fff8e0' });
   }
   function drawPop(ctx) {
     if (!M.pop) return;
