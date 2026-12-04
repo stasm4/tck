@@ -28083,11 +28083,11 @@ G.RU = {
       legal.r = sup ? { x, y: y3 + 22, w: half, h: 20 } : { x, y: y3 + 22, w, h: 20 };
       out.push(legal);
       if (sup) { sup.r = { x: x + half + 6, y: y3 + 22, w: half, h: 20 }; out.push(sup); }
-      bk.r = { x, y: y3 + 44, w, h: 20 }; out.push(bk);
-      out.push({ id: 'perf', label: 'Швидкодія (FPS)', r: { x, y: y3 + 67, w, h: 20 } });
+      out.push({ id: 'perf', label: 'Показати FPS', r: { x, y: y3 + 44, w, h: 20 } });
+      bk.r = { x, y: y3 + 67, w, h: 20 }; out.push(bk);
       return out;
     }
-    rows.push({ id: 'perf', label: 'Швидкодія (FPS)', r: { x, y: rows[rows.length - 1].r.y + 23, w, h: 20 } });
+    { const bk = rows[rows.length - 1]; rows.splice(rows.length - 1, 0, { id: 'perf', label: 'Показати FPS', r: { x, y: bk.r.y, w, h: 20 } }); bk.r = { x, y: bk.r.y + 23, w, h: 20 }; }
     return rows;
   };
   // Мелодія вимк/увімк: пам'ятаємо гучність, щоб повернути її
@@ -29054,9 +29054,10 @@ G.RU = {
         { id: 'music', r: { x: x + 10, y: 82, w: PMW - 20, h: 22 }, bar: { x: x + 78, y: 90, w: PMW - 100, h: 6 } },
         { id: 'sfx', r: { x: x + 10, y: 110, w: PMW - 20, h: 22 }, bar: { x: x + 78, y: 118, w: PMW - 100, h: 6 } },
         { id: 'gfx', r: { x: x + 10, y: 138, w: PMW - 20, h: 22 } },
-        { id: 'back', r: { x: x + 45, y: 172, w: PMW - 90, h: 20 } },
+        { id: 'perf', r: { x: x + 10, y: 166, w: PMW - 20, h: 22 } },
+        { id: 'back', r: { x: x + 45, y: 198, w: PMW - 90, h: 20 } },
       ];
-      return { panel: { x, y: 46, w: PMW, h: 160 }, items };
+      return { panel: { x, y: 46, w: PMW, h: 188 }, items };
     }
     if (PM.view === 'controls') {
       const items = [{ id: 'back', r: { x: VW() / 2 - 50, y: 226, w: 100, h: 20 } }];
@@ -29101,6 +29102,7 @@ G.RU = {
     if (id === 'controls') { click(); pmGo('controls', 0); return; }
     if (id === 'touch') { click(); if (G.touch && G.touch.editor) G.touch.editor.enter(); pmGo('touch', 0); return; }
     if (id === 'gfx') { gfxCycle(1); return; }
+    if (id === 'perf') { if (G.perf) G.perf.set(!G.perf.on); click(); return; }
     if (id === 'back' || id === 'no') { click(); const f = PM.view === 'settings' ? 2 : PM.view === 'controls' ? 3 : PM.ask === 'exit' ? 4 : 1; pmGo('main', f); return; }
     if (id === 'yes') {
       click(PM.ask === 'restart' ? 'pickup' : 'click');
@@ -29201,7 +29203,13 @@ G.RU = {
           U.text(ctx, 'Графіка', q.r.x + 7, q.r.y + 6, { size: 8, color: f ? '#fff8e0' : '#e8dcc8' });
           U.text(ctx, (touch ? '' : '◀ ') + gfxLabel() + (touch ? '' : ' ▶'), q.r.x + q.r.w - 6, q.r.y + 6, { size: 8, align: 'right', color: f ? '#fde98f' : '#b4abb2' });
         }
-        U.button(ctx, R.items[3].r, 'Назад', PM.focus === 3, { size: 8 });
+        { // Round 65: індикатор швидкодії (FPS)
+          const q = R.items[3], f = PM.focus === 3, on = G.perf && G.perf.on;
+          U.panel(ctx, q.r.x, q.r.y, q.r.w, q.r.h, { fill: f ? 'rgba(94,152,70,0.55)' : 'rgba(58,46,68,0.9)', border: f ? '#fde98f' : '#1a0e20' });
+          U.text(ctx, 'FPS', q.r.x + 7, q.r.y + 6, { size: 8, color: f ? '#fff8e0' : '#e8dcc8' });
+          U.text(ctx, on ? 'ПОКАЗУВАТИ' : 'ВИМКНЕНО', q.r.x + q.r.w - 6, q.r.y + 6, { size: 8, align: 'right', color: on ? '#93c25b' : (f ? '#fde98f' : '#b4abb2') });
+        }
+        U.button(ctx, R.items[4].r, 'Назад', PM.focus === 4, { size: 8 });
         U.text(ctx, touch ? 'тягни повзунок · торкнись «Графіка»' : '←→ — гучність / графіка · Esc — назад', VW() / 2, P.y + P.h - 12, { size: 7, align: 'center', color: '#8c8494' });
       } else if (PM.view === 'controls') {
         U.text(ctx, 'КЕРУВАННЯ', VW() / 2, P.y + 5, { size: 10, align: 'center', color: '#fde98f', shadow: true });
