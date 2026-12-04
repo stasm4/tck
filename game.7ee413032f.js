@@ -1,5 +1,5 @@
 'use strict';
-window.TCK_WORLD_VER = 'd3164b58cf';
+window.TCK_WORLD_VER = '46f1c64dba';
 /* ===== 00_core.js ===== */
 // 00_core.js — game-architect
 // Двигун: G, cfg, цикл з фіксованим кроком, масштаб, input, події, камера,
@@ -630,7 +630,7 @@ window.TCK_WORLD_VER = 'd3164b58cf';
       medium: { maxScale: 3, light: 1, fx: 32, lines: 12, npcK: 1, carK: 1, warmMs: 4, mmEvery: 3, busDust: 14, snow: 0.8, steps: 4 },
       low: { maxScale: 2, light: 0, fx: 16, lines: 6, npcK: 0.7, carK: 0.75, warmMs: 3, mmEvery: 6, busDust: 6, snow: 0.5, steps: 3 },
       // Round 35: слабкі планшети/телефони — буфер ×1 (екран лише збільшує піксель-арт), рівні 30 кадрів/с, мінімум ефектів
-      min: { maxScale: 1, light: -1, fx: 8, lines: 0, npcK: 0.5, carK: 0.55, warmMs: 4, mmEvery: 10, busDust: 0, snow: 0.3, steps: 3, fps30: true },
+      min: { maxScale: 1, light: -1, fx: 8, lines: 0, npcK: 0.4, carK: 0.4, warmMs: 2, mmEvery: 10, busDust: 0, snow: 0.3, steps: 3, fps30: true },
     };
     const Q = { PRESET, p: PRESET.high, override: null, auto: 'high', forced: null, changes: 0 };
     // blocked[level] — до якого моменту (мс ігрового часу монітора) не повертатися на рівень, з якого впали;
@@ -1106,7 +1106,7 @@ window.TCK_WORLD_VER = 'd3164b58cf';
       if (n > 0 || !G._drawn) { G.render(); G._drawn = true; }
       if (G.perf.on) G.perf.frame(ts, w1 - w0, perfNow() - w1);
       // Round 64: у меню (світ не малюється) — потроху добудовувати й зберігати чанки міста (30_world idleWarm)
-      if (G.world && G.world.idleWarm && !G.isWorldState() && !IDLE_NO[G.state]) G.world.idleWarm(G.isMobile() ? 3 : 4);
+      if (G.world && G.world.idleWarm && !G.isWorldState() && !IDLE_NO[G.state]) G.world.idleWarm(G.isMobile() ? 5 : 4);
     } catch (e) {
       console.error(e);
     }
@@ -14446,6 +14446,7 @@ G.RU = {
     const tx0 = cx * CH, ty0 = cy * CH, tx1 = Math.min(W, tx0 + CH) - 1, ty1 = Math.min(H, ty0 + CH) - 1;
     // 1) попіксельна земля
     const img = g.createImageData(CPX, CPX), d = img.data;
+    const YM = G.gfx && G.gfx.p && G.gfx.p.fps30 ? 1 : 3; // Round 65: «мінімальна» — кроки по 2 рядки (на слабкому планшеті 4 рядки ≈ 10 мс)
     let p = 0;
     for (let py = 0; py < CPX; py++) {
       const wy = oy + py;
@@ -14453,7 +14454,7 @@ G.RU = {
         groundPixel(ox + px, wy);
         d[p] = OR; d[p + 1] = OG; d[p + 2] = OB; d[p + 3] = 255;
       }
-      if ((py & 3) === 3) yield; // Round 64: дрібніші кроки — на слабких планшетах кадр не зависає надовго
+      if ((py & YM) === YM) yield; // Round 64: дрібніші кроки — на слабких планшетах кадр не зависає надовго
     }
     // 2) пласкі деталі і живопліт
     stampChunk(d, ox, oy, CPX);
@@ -14541,8 +14542,10 @@ G.RU = {
     return { x0: Math.floor(b.x / CH), x1: Math.floor((b.x + b.w - 1) / CH), y0: Math.floor((b.y - 6) / CH), y1: Math.floor((b.y + b.h - 1) / CH) };
   }
   function nextWarm(q) {
-    for (let rr = 0; rr <= WARM_B; rr++) {
-      if (rr <= WARM_R) for (let cy = q.cy0 - rr; cy <= q.cy1 + rr; cy++) for (let cx = q.cx0 - rr; cx <= q.cx1 + rr; cx++) {
+    // Round 65: «мінімальна» — готуємо лише найближче кільце (слабкий планшет ледве встигав і так)
+    const lo = G.gfx && G.gfx.p && G.gfx.p.fps30, wr = lo ? 1 : WARM_R, wb = lo ? 2 : WARM_B;
+    for (let rr = 0; rr <= wb; rr++) {
+      if (rr <= wr) for (let cy = q.cy0 - rr; cy <= q.cy1 + rr; cy++) for (let cx = q.cx0 - rr; cx <= q.cx1 + rr; cx++) {
         if (cx < 0 || cy < 0 || cx >= NCX || cy >= NCY) continue;
         if (rr > 0 && cy > q.cy0 - rr && cy < q.cy1 + rr && cx > q.cx0 - rr && cx < q.cx1 + rr) continue; // лише край кільця
         const k = cy * NCX + cx;
@@ -14564,6 +14567,9 @@ G.RU = {
     b._warm = true;
   }
   let evictN = 0;
+  // Round 65: «мінімальна» — чанк, якого ще нема, не будуємо в кадрі (на слабкому планшеті це ~0.5 с зависання):
+  // поки що рівна земля, а фонова добудова займається ним першочергово і з більшим бюджетом
+  const lowGfx = () => !!(G.gfx && G.gfx.p && G.gfx.p.fps30);
   function evictFar(q, R) {
     if (CC.off || !CC.has || CC.ver !== ccVer()) return;
     for (let k = 0; k < NCX * NCY; k++) {
@@ -14651,7 +14657,7 @@ G.RU = {
   function idleWarm(budget) {
     if (CC.off || !CC.db || !CC.has || CC.ver !== ccVer()) return;
     const t0 = performance.now();
-    if (!ccOrder) { ccOrder = []; for (let k = 0; k < NCX * NCY; k++) ccOrder.push(k); const mx = NCX / 2, my = NCY / 2; ccOrder.sort((a, b) => Math.hypot(a % NCX - mx, ((a / NCX) | 0) - my) - Math.hypot(b % NCX - mx, ((b / NCX) | 0) - my)); }
+    if (!ccOrder) { ccOrder = []; for (let k = 0; k < NCX * NCY; k++) ccOrder.push(k); const spp = sp && sp.player, mx = spp ? spp.x / CPX : NCX / 2, my = spp ? spp.y / CPX : NCY / 2; ccOrder.sort((a, b) => Math.hypot(a % NCX - mx, ((a / NCX) | 0) - my) - Math.hypot(b % NCX - mx, ((b / NCX) | 0) - my)); }
     do {
       if (CC.idle) {
         const r = CC.idle.it.next();
@@ -14673,6 +14679,9 @@ G.RU = {
   function warmStep(q, budget) {
     const now = () => performance.now();
     const t0 = now();
+    if (lowGfx()) { // видимий чанк ще не готовий — більший бюджет, щоб «рівна земля» швидше стала справжньою
+      for (let cy = q.cy0; cy <= q.cy1 && budget < 12; cy++) for (let cx = q.cx0; cx <= q.cx1; cx++) { const k = cy * NCX + cx; if (!gChunks[k] || oChunks[k] === undefined) { budget = 12; break; } }
+    }
     do {
       if (warmJob) {
         const r = warmJob.it.next();
@@ -15208,7 +15217,7 @@ G.RU = {
         const k = cy * NCX + cx;
         if (!gChunks[k]) {
           // чанк саме вантажиться з кешу (≤0.6 с) — пласка заливка кольором землі замість зависання на побудові
-          if (ccWant('g', k) && ccPending('g', k)) { ctx.fillStyle = WINTER ? '#e6ecf4' : '#5d8a3c'; ctx.fillRect(cx * CPX, cy * CPX, CPX, CPX); continue; }
+          if ((ccWant('g', k) && ccPending('g', k)) || lowGfx()) { ctx.fillStyle = WINTER ? '#e6ecf4' : '#5d8a3c'; ctx.fillRect(cx * CPX, cy * CPX, CPX, CPX); continue; }
           const ts0 = performance.now();
           if (warmJob && warmJob.k === k) finishWarmJob(); else { gChunks[k] = buildGroundChunk(cx, cy); ccSave('g', k, gChunks[k]); }
           if (G.perf) { G.perf.sync++; G.perf.syncMs += performance.now() - ts0; }
@@ -15224,7 +15233,7 @@ G.RU = {
       const q = chunkRange(r);
       for (let cy = q.cy0; cy <= q.cy1; cy++) for (let cx = q.cx0; cx <= q.cx1; cx++) {
         const k = cy * NCX + cx;
-        if (oChunks[k] === undefined) { if (ccWant('o', k) && ccPending('o', k)) continue; const ts0 = performance.now(); oChunks[k] = buildOverlayChunk(cx, cy); ccSave('o', k, oChunks[k]); if (G.perf) { G.perf.sync++; G.perf.syncMs += performance.now() - ts0; } }
+        if (oChunks[k] === undefined) { if ((ccWant('o', k) && ccPending('o', k)) || lowGfx()) continue; const ts0 = performance.now(); oChunks[k] = buildOverlayChunk(cx, cy); ccSave('o', k, oChunks[k]); if (G.perf) { G.perf.sync++; G.perf.syncMs += performance.now() - ts0; } }
         if (oChunks[k]) ctx.drawImage(oChunks[k], cx * CPX, cy * CPX);
       }
       if (G.perf.on) G.perf.mk('r:дерева');
