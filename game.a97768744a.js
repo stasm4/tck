@@ -1,5 +1,5 @@
 'use strict';
-window.TCK_WORLD_VER = '7e4f418224';
+window.TCK_WORLD_VER = 'd3164b58cf';
 /* ===== 00_core.js ===== */
 // 00_core.js — game-architect
 // Двигун: G, cfg, цикл з фіксованим кроком, масштаб, input, події, камера,
@@ -929,6 +929,7 @@ window.TCK_WORLD_VER = '7e4f418224';
   G.render = function () {
     const ctx = G.ctx;
     if (!ctx) return;
+    if (G.perf.on) G.perf.m0();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = false;
@@ -943,11 +944,12 @@ window.TCK_WORLD_VER = '7e4f418224';
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     // сенсорне керування (05_touch.js) — поверх усього, лише на сенсорних пристроях
+    if (G.perf.on) G.perf.mk('r:сцена');
     if (G.touch && G.touch.active && G.touch.draw) {
       try { G.uiLayer(ctx, (g) => G.touch.draw(g)); } catch (e) { console.error('touch draw', e); G.touch.draw = null; }
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
     }
-    if (G.perf.on) G.perf.draw(ctx);
+    if (G.perf.on) { G.perf.mk('r:кнопки'); G.perf.draw(ctx); }
     if (G.debug) G.text(ctx, 'fps ' + G.fps.toFixed(0) + ' ent ' + G.entities.length + ' ' + G.state, 2, G.cfg.VIEW_H - 10, { size: 8, color: '#0f0' });
     // буфер → екран
     if (G.screenCtx) {
@@ -993,6 +995,7 @@ window.TCK_WORLD_VER = '7e4f418224';
         if (b) band(X, Y + BH, BW, SH - Y - BH, false, false);
       }
     }
+    if (G.perf.on) G.perf.mk('r:екран');
   };
 
   let acc = 0, last = 0, fpsAcc = 0, fpsN = 0;
@@ -1017,6 +1020,27 @@ window.TCK_WORLD_VER = '7e4f418224';
   G.perf = (function () {
     const P = { on: false, warm: 0, sync: 0, syncMs: 0, lines: null, _t: 0, _n: 0, _iv: 0, _max: 0, _tk: 0, _rd: 0, _wm: 0, _last: 0, spikes: [], _sy: 0, _syMs: 0 };
     try { P.on = /[?&#]perf=1\b/.test(String(location.search) + String(location.hash)) || localStorage.getItem('tck_perf') === '1'; } catch (e) { /* */ }
+    // розбивка часу по частинах: m0() — початок відліку, mk('r:назва') — час від попередньої мітки йде в «назва»
+    const now = () => performance.now();
+    P.acc = {}; P._m = 0; P.di = 0; P.fr = 0;
+    P.m0 = function () { P._m = now(); };
+    P.mk = function (k) { const t = now(); if (P._m) P.acc[k] = (P.acc[k] || 0) + (t - P._m); P._m = t; };
+    let gpu = null;
+    function gpuName() { // назва відеочипа (Mali-G52, Adreno 610…) — щоб знати, що за пристрій
+      if (gpu !== null) return gpu;
+      gpu = '?';
+      try {
+        const c = document.createElement('canvas'), gl = c.getContext('webgl');
+        if (gl) { const e = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).replace(/^ANGLE \(|\)$/g, '').slice(0, 40); const lc = gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); }
+      } catch (e) { /* */ }
+      return gpu;
+    }
+    function hookCtx() { // лічильник викликів малювання на логічному полотні
+      const c = G.ctx; if (!c || c._perfHook) return; c._perfHook = true;
+      const di = c.drawImage, fr = c.fillRect;
+      c.drawImage = function () { if (P.on) P.di++; return di.apply(this, arguments); };
+      c.fillRect = function () { if (P.on) P.fr++; return fr.apply(this, arguments); };
+    }
     P.set = function (v) { P.on = !!v; try { localStorage.setItem('tck_perf', P.on ? '1' : '0'); } catch (e) { /* */ } P.lines = null; P._t = 0; };
     P.frame = function (ts, tickMs, renderMs) {
       const iv = P._last ? ts - P._last : 0; P._last = ts;
@@ -1027,21 +1051,25 @@ window.TCK_WORLD_VER = '7e4f418224';
       while (P.spikes.length && ts - P.spikes[0] > 10000) P.spikes.shift();
       const n = P._n, nav = navigator || {}, f = (x) => (x / n).toFixed(1);
       const dS = P.sync - P._sy, dMs = P.syncMs - P._syMs; P._sy = P.sync; P._syMs = P.syncMs;
+      hookCtx();
+      const top = (pre) => Object.keys(P.acc).filter((k) => k.indexOf(pre) === 0).map((k) => [k.slice(2), P.acc[k] / n]).sort((a, b) => b[1] - a[1]).slice(0, 6).map((a) => a[0] + ' ' + a[1].toFixed(1)).join('  ');
       const cc = G.world && G.world._cc, ccN = cc && cc.has ? cc.has.size : (cc && cc.off ? 'вимк' : '…');
       P.lines = [
         'FPS ' + Math.round(1000 * n / (ts - P._t)) + '  кадр ' + f(P._iv) + 'мс  гірший ' + Math.round(P._max) + 'мс',
         'гра ' + f(P._tk) + '  малюв ' + f(P._rd) + '  карта ' + f(P._wm) + ' мс/кадр',
         'ривки>60мс за 10с: ' + P.spikes.length + '  чанки зараз: ' + dS + (dS ? ' (' + Math.round(dMs) + 'мс)' : '') + '  кеш ' + ccN,
         (G.quality || '?') + ' x' + G.scale + ' ' + G.cfg.VIEW_W + 'x' + G.cfg.VIEW_H + ' екр ' + (G.screen ? G.screen.width + 'x' + G.screen.height : '?') + ' dpr ' + (window.devicePixelRatio || 1),
-        'ядер ' + (nav.hardwareConcurrency || '?') + ' памʼять ' + (nav.deviceMemory || '?') + 'ГБ  обʼєктів ' + (G.entities ? G.entities.length : 0) + '  ' + G.state,
+        'М: ' + top('r:'),
+        'Г: ' + top('t:') + '  виклики ' + Math.round(P.di / n) + '/' + Math.round(P.fr / n),
+        'ядер ' + (nav.hardwareConcurrency || '?') + ' памʼять ' + (nav.deviceMemory || '?') + 'ГБ  ' + gpuName() + '  обʼєктів ' + (G.entities ? G.entities.length : 0) + '  ' + G.state,
       ];
-      P._t = ts; P._n = 0; P._iv = 0; P._max = 0; P._tk = 0; P._rd = 0; P._wm = 0;
+      P._t = ts; P._n = 0; P._iv = 0; P._max = 0; P._tk = 0; P._rd = 0; P._wm = 0; P.acc = {}; P.di = 0; P.fr = 0;
     };
     P.draw = function (ctx) {
       if (!P.lines) return;
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       const x = (G.pad ? 0 : 0) + 2, y = 2, h = 9 * P.lines.length + 3;
-      ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(x, y, 250, h);
+      ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(x, y, Math.min(G.cfg.VIEW_W - 4, 330), h);
       for (let i = 0; i < P.lines.length; i++) G.text(ctx, P.lines[i], x + 3, y + 2 + i * 9, { size: 7, color: i === 0 ? '#7dff7d' : '#e8f0ff' });
       ctx.restore();
     };
@@ -15187,8 +15215,10 @@ G.RU = {
         }
         ctx.drawImage(gChunks[k], cx * CPX, cy * CPX);
       }
+      if (G.perf.on) G.perf.mk('r:земля');
       // тіні від сонця (35_lighting) — на землю, під сутності
       if (G.lighting && G.lighting.drawShadows) G.lighting.drawShadows(ctx, r);
+      if (G.perf.on) G.perf.mk('r:тіні');
     },
     drawOverlay(ctx, r) {
       const q = chunkRange(r);
@@ -15197,6 +15227,7 @@ G.RU = {
         if (oChunks[k] === undefined) { if (ccWant('o', k) && ccPending('o', k)) continue; const ts0 = performance.now(); oChunks[k] = buildOverlayChunk(cx, cy); ccSave('o', k, oChunks[k]); if (G.perf) { G.perf.sync++; G.perf.syncMs += performance.now() - ts0; } }
         if (oChunks[k]) ctx.drawImage(oChunks[k], cx * CPX, cy * CPX);
       }
+      if (G.perf.on) G.perf.mk('r:дерева');
       const x0 = r.x - 64, y0 = r.y - 64, x1 = r.x + r.w + 64, y1 = r.y + r.h + 96;
       // світлофори на кутах перехресть: NW/SE — для горизонтального руху, NE/SW — для вертикального
       for (const n of nodes) {
@@ -15216,11 +15247,14 @@ G.RU = {
         drawBillboard(ctx, s);
       }
       // світло, кольорова градація, віньєт (35_lighting) — поверх світу, під бульбашки і HUD
+      if (G.perf.on) G.perf.mk('r:світлофори');
       if (G.lighting && G.lighting.post) G.lighting.post(ctx, r);
+      if (G.perf.on) G.perf.mk('r:світло');
       // фонова підготовка сусідніх чанків — покроково, у межах бюджету мс на кадр
       const tw0 = performance.now();
       warmStep(q, (G.gfx && G.gfx.p && G.gfx.p.warmMs) || 4);
       if (G.perf) G.perf.warm += performance.now() - tw0;
+      if (G.perf.on) G.perf.mk('r:карта');
       // Round 65: далекі чанки, вже збережені в кеші, — з памʼяті геть (на слабких планшетах сотні полотен 256×256
       // забивали відеопамʼять, і гра лагала тим сильніше, чим довше граєш). Повернуться з кешу, коли знадобляться.
       if ((++evictN & 31) === 0) evictFar(q, G.isMobile && G.isMobile() ? 3 : 5);
@@ -45625,31 +45659,43 @@ G.RU = {
   G.drawWorld = function (ctx) {
     const r = G.camera.rect();
     G.camera.apply(ctx);
+    if (G.perf.on) G.perf.mk('r:інше');
     call(G.world, 'drawGround', ctx, r);
     G.drawEntities(ctx, r);
+    if (G.perf.on) G.perf.mk('r:обʼєкти');
     call(G.world, 'drawOverlay', ctx, r);
     call(G.ui, 'drawWorld', ctx);
+    if (G.perf.on) G.perf.mk('r:бульбашки');
     G.camera.reset(ctx);
   };
   G.drawPlay = function (ctx) {
     G.drawWorld(ctx);
     if (G.gfx && G.gfx.p && G.gfx.p.ultra && G.lighting && G.lighting.ultraPost) { try { G.lighting.ultraPost(ctx); } catch (e) { /* */ } }
     if (G.safe && G.safe.s && G.player && G.missions && G.missions.drawScreenFx) G.missions.drawScreenFx(ctx, 'fx'); // дощ / небо тривоги — на весь екран
-    G.uiLayer(ctx, (g) => call(G.ui, 'drawHUD', g)); // Round 21: інтерфейс — у безпечній зоні
+    if (G.perf.on) G.perf.mk('r:інше');
+    G.uiLayer(ctx, (g) => call(G.ui, 'drawHUD', g));
+    if (G.perf.on) G.perf.mk('r:HUD'); // Round 21: інтерфейс — у безпечній зоні
   };
 
   // ── Крок гри в стані play (порядок з ARCHITECTURE.md) ──
   G.updatePlay = function (dt) {
     G.time += dt * G.cfg.GAME_MIN_PER_SEC;
+    const pf = G.perf.on;
+    if (pf) G.perf.m0();
     call(G.world, 'update', dt);   // світлофори
     call(G.traffic, 'update', dt);
+    if (pf) G.perf.mk('t:машини');
     call(G.npcs, 'update', dt);
+    if (pf) G.perf.mk('t:люди');
     if (G.player && G.player.alive) G.player.update(dt);
+    if (pf) G.perf.mk('t:гравець');
     call(G.tck, 'update', dt);
     call(G.bus, 'update', dt);
+    if (pf) G.perf.mk('t:тцк');
     call(G.brawl, 'update', dt);
     call(G.items, 'update', dt);
     G.physics.step(dt);
+    if (pf) G.perf.mk('t:фізика');
     G.removeDead();
     G.camera.update(dt);
     G.events.flush();
