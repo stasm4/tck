@@ -518,7 +518,9 @@ window.TCK_WORLD_VER = '5e94b5005c';
     }
     ctx.drawImage(c, Math.round(x) - c._hw, Math.round(y) - c._hh);
   };
-  const shadowC = new Map();
+  const shadowC = new Map();// @chunkver-skip-begin (Round 66 — не впливає на пікселі чанків)
+  G.events.on('gfx:lost', () => { shadowC.clear(); G._amb = null; G._softC = null; });
+  // @chunkver-skip-end
 
   // Тіні → сутності за y. Відсікає те, що поза кадром (з запасом).
   G.drawEntities = function (ctx, camRect) {
@@ -620,6 +622,48 @@ window.TCK_WORLD_VER = '5e94b5005c';
       G.swr = true;
     }
   } catch (e) { /* */ }
+  // Round 66: Android-браузер, поки гра у фоні, може стерти всі полотна (втрата контексту відеочипа) — повертаєшся,
+  // а замість тексту й картинок порожні рамки. Ловимо 'contextlost' на кожному полотні; коли гра знову на екрані:
+  // поза забігом — тихе перезавантаження (меню відкриється саме), у забігу — модулі перемальовують кеші ('gfx:lost'),
+  // а повне перезавантаження — при наступному виході в меню.
+  G.gfxLost = 0;
+  try {
+    if (typeof HTMLCanvasElement !== 'undefined') {
+      const seen = new WeakSet(), onLost = () => { G.gfxLost = performance.now(); };
+      const gc2 = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, opts) {
+        const c = gc2.call(this, type, opts);
+        if (type === '2d' && c && !seen.has(this)) { seen.add(this); try { this.addEventListener('contextlost', onLost); } catch (e) { /* */ } }
+        return c;
+      };
+    }
+  } catch (e) { /* */ }
+  // Запасна перевірка (не всі браузери шлють 'contextlost'): контрольне полотно 256×256 (досить велике, щоб жити
+  // на відеочипі) з відомим пікселем; після повернення з фону, якщо піксель зник — вмісту полотен більше немає.
+  try {
+    let probe = null, hiddenAt = 0;
+    const mkProbe = () => { try { probe = document.createElement('canvas'); probe.width = probe.height = 256;
+      const g = probe.getContext('2d'); g.fillStyle = '#ff0000'; g.fillRect(0, 0, 256, 256); } catch (e) { probe = null; } };
+    let ok = false;
+    try { mkProbe(); const d = probe.getContext('2d').getImageData(128, 128, 1, 1).data; ok = d[0] === 255 && d[1] === 0 && d[3] === 255; } catch (e) { /* */ }
+    probe = null;
+    if (ok) document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = performance.now(); if (!probe) mkProbe(); return; }
+      if (!probe || !hiddenAt) return;
+      const p = probe; probe = null;
+      setTimeout(() => { try { const d = p.getContext('2d').getImageData(128, 128, 1, 1).data;
+        if (d[0] < 200 || d[3] < 200) G.gfxLost = G.gfxLost || performance.now() - 1000; } catch (e) { /* */ } }, 300);
+    });
+  } catch (e) { /* */ }
+  G.recoverGfx = function () {
+    G.gfxLost = 0;
+    const inRun = G.run && !G.run.ended && G.player && G.state !== 'menu';
+    if (!inRun) { try { location.reload(); } catch (e) { /* */ } return; }
+    G._reloadAtMenu = true;
+    try { G.events.emit('gfx:lost'); } catch (e) { console.error('gfx:lost', e); }
+    G._drawn = false;
+  };
+  G.events.on('state:change', (d) => { if (G._reloadAtMenu && d && d.to === 'menu') { G._reloadAtMenu = false; setTimeout(() => { try { location.reload(); } catch (e) { /* */ } }, 50); } });
   G.setSwr = function (on) { try { localStorage.setItem('tck_swr', on ? '1' : '0'); } catch (e) { /* */ } setTimeout(() => { try { location.reload(); } catch (e) { /* */ } }, 150); };
   // Round 62: телефон/планшет (сенсор) — для обмежень нижче: 60 к/с навіть на 120-Гц екранах, буфер екрана ≤ ×3,
   // автоякість не вище «середньої» (вручну можна будь-яку)
@@ -1096,6 +1140,8 @@ window.TCK_WORLD_VER = '5e94b5005c';
   })();
 
   G._loop = function (ts) {
+    // Round 66: полотна стерті браузером — відновлюємо, щойно гра знову видима (0.4 с після останньої втрати)
+    if (G.gfxLost && document.visibilityState === 'visible' && performance.now() - G.gfxLost > 400) G.recoverGfx();
     if (!HZ.done && last && ts > last) {
       HZ.iv.push(ts - last);
       if (HZ.iv.length >= 90) {
@@ -3329,6 +3375,7 @@ G.RU = {
   // Round 62: коло/кільце малюється ОДИН раз у маленький canvas і далі лише копіюється (раніше — по рядку пікселів
   // щокадру: лише джойстик давав ~500 fillRect за кадр, на телефонах це помітно гальмувало)
   const shapeC = new Map();
+  G.events.on('gfx:lost', () => shapeC.clear());
   function shape(r, ri, col) {
     const k = r + '|' + ri + '|' + col;
     let c = shapeC.get(k);
@@ -10129,7 +10176,10 @@ G.RU = {
   GEN.rental = genRental;
   // ═══════════════════════════════ @@HEROES_END ═══════════════════════════════
   function fallback(key) { const b = new Buf(16, 16); b.rect(1, 1, 14, 14, '#ff00ff'); b.rect(4, 4, 8, 8, '#2a1a2e'); return b; }
-  const cache = new Map();
+  const cache = new Map();// @chunkver-skip-begin (Round 66: відновлення графіки — пікселі чанків не змінює)
+  // Round 66: браузер стер полотна (гра була у фоні) — перемальовуємо спрайти з піксельних буферів і текст
+  G.events.on('gfx:lost', () => { for (const e of cache.values()) e.c = null; textCache.clear(); });
+  // @chunkver-skip-end
   const warned = {};
   function idOf(key, o) {
     return key + '|' + (o.variant == null ? '' : o.variant) + '|' + (o.skin == null ? '' : o.skin) + '|' + (o.type || '') + '|' + (o.dir || '') + '|' + (o.frame | 0) + '|' + (o.w || '') + '|' + (o.h || '') + '|' + (o.state || '') +
@@ -14651,6 +14701,14 @@ G.RU = {
   // ── Round 65: спрайти будинків і форми для зіткнень — у тому ж кеші ──
   function bldIdx(b) { if (b._bi == null) b._bi = buildings.indexOf(b); return b._bi; }
   function bldSave(b, c, glow) { const i = bldIdx(b); if (i >= 0) ccSave(glow ? 'q' : 'b', i, c); }
+  // Round 66: браузер стер полотна (Android, гра довго у фоні) — чанки й будинки заново з кешу/генератора
+  G.events.on('gfx:lost', () => {
+    for (let k = 0; k < gChunks.length; k++) { const g = gChunks[k]; if (g && g.close) g.close(); gChunks[k] = null; }
+    for (let k = 0; k < oChunks.length; k++) { const o = oChunks[k]; if (o && o.close) o.close(); oChunks[k] = undefined; }
+    warmJob = null; CC.idle = null;
+    for (const b of buildings) { b._bmp = null; b._gbmp = null; b._glow = undefined; }
+    setTimeout(bldPreload, 0);
+  });
   function bldPreload() {
     if (CC.off || !CC.db || !CC.has) return;
     const ver = CC.ver, jobs = [];
@@ -16281,6 +16339,7 @@ G.RU = {
   // ───────────────────────── Місячне світло на кронах ─────────────────────────
   // для кожного спрайта крони — «місячна» копія: уся крона трохи бірюзова + світлий обідок зверху/зліва
   const crownC = new Map();
+  G.events.on('gfx:lost', () => { crownC.clear(); bwCache.clear(); });
   function moonCrown(img) {
     let c = crownC.get(img);
     if (c !== undefined) return c;
@@ -17334,6 +17393,7 @@ G.RU = {
 
   const GEN = { kiosk, maf, np_locker: npLocker, ilovekyiv: iloveKyiv, mosaic, church, motherland, debris, crates, carousel, firetruck, person, stretcher, awning };
   const cache = new Map();
+  G.events.on('gfx:lost', () => cache.clear());
   const A = G.kyivArt = {
     prop(kind, o) {
       o = o || {};
@@ -26724,6 +26784,7 @@ G.RU = {
   };
   // силует (сірий) з кешем
   const silCache = new Map();
+  G.events.on('gfx:lost', () => { silCache.clear(); mmC = null; });
   U.silhouette = (img, color) => {
     let c = silCache.get(img);
     if (c) return c;
@@ -34062,6 +34123,7 @@ G.RU = {
   }
   // сирий спрайт без контуру (для 3D-моделі в меню)
   const rawCache = new Map();
+  G.events.on('gfx:lost', () => { rawCache.clear(); petCache.clear(); });
   function petRaw(id) {
     if (rawCache.has(id)) return rawCache.get(id);
     const d = PETS[id]; if (!d) return null;
@@ -42775,7 +42837,9 @@ G.RU = {
   }
   // Round 62: клуб пари — готова картинка з кешу (за радіусом/кольором), прозорість — globalAlpha;
   // раніше ~7 fillRect на клуб щокадру (до 100+ за кадр), а ще малювались і клуби поза екраном
-  const puffC = new Map();
+  const puffC = new Map();// @chunkver-skip-begin (Round 66 — не впливає на пікселі чанків)
+  G.events.on('gfx:lost', () => puffC.clear());
+  // @chunkver-skip-end
   function puffImg(R, col, day) {
     const k = R + '|' + col + '|' + (day ? 1 : 0);
     let c = puffC.get(k);
@@ -44878,6 +44942,7 @@ G.RU = {
 
   // голова зі спрайта гравця: 14×14 навколо обличчя (з шапкою, якщо є)
   const headCache = new Map();
+  G.events.on('gfx:lost', () => headCache.clear());
   function headImg(skin) {
     if (headCache.has(skin)) return headCache.get(skin);
     const U = G.ui.gfx, img = U.spr('player', { skin, dir: 'down', frame: 0, bare: true }) || U.person('player', skin, 'down', 0);
