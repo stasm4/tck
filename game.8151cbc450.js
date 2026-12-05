@@ -775,8 +775,17 @@ window.TCK_WORLD_VER = '5e94b5005c';
     const sa = G.safeArea = readSafeArea();
     // iOS Safari: видима висота з урахуванням нижньої панелі — visualViewport (якщо є), інакше innerHeight
     const vv = window.visualViewport;
-    const vw = vv && vv.width > 0 ? Math.min(window.innerWidth || vv.width, vv.width) : window.innerWidth;
-    const vh = vv && vv.height > 0 ? Math.min(window.innerHeight || vv.height, vv.height) : window.innerHeight;
+    let vw = vv && vv.width > 0 ? Math.min(window.innerWidth || vv.width, vv.width) : window.innerWidth;
+    let vh = vv && vv.height > 0 ? Math.min(window.innerHeight || vv.height, vv.height) : window.innerHeight;
+    // Round 69: панель браузера (адресний рядок у TWA без перевірки, Custom Tab) може не зменшити innerHeight —
+    // беремо ще й реальний розмір body (position: fixed, 100dvh) і кореня, щоб канвас ніколи не вилазив за екран
+    try {
+      const de = document.documentElement, br = document.body && document.body.getBoundingClientRect ? document.body.getBoundingClientRect() : null;
+      if (de && de.clientWidth > 0) vw = Math.min(vw || de.clientWidth, de.clientWidth);
+      if (de && de.clientHeight > 0) vh = Math.min(vh || de.clientHeight, de.clientHeight);
+      if (br && br.width > 0) vw = Math.min(vw || br.width, br.width);
+      if (br && br.height > 0) vh = Math.min(vh || br.height, br.height);
+    } catch (e) { /* */ }
     // Round 21: картинка — на ВЕСЬ екран (і під вирізом/кутами); інтерфейс відступає на G.safe.s (логічні px) з боків
     const aw = Math.max(1, vw), ah = Math.max(1, vh);
     // Round 18: динамічна логічна ширина — висота завжди 270, ширина за пропорцією видимої області
@@ -1218,6 +1227,11 @@ window.TCK_WORLD_VER = '5e94b5005c';
     // iOS після повороту віддає старі innerWidth/innerHeight — перераховуємо ще раз трохи згодом
     window.addEventListener('orientationchange', () => { G.resize(); setTimeout(G.resize, 250); setTimeout(G.resize, 700); });
     if (window.visualViewport && window.visualViewport.addEventListener) window.visualViewport.addEventListener('resize', G.resize);
+    // Round 69: панель браузера може зʼявитися/зникнути без події resize — раз на секунду звіряємо розмір (дешево)
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { G.resize(); setTimeout(G.resize, 300); } });
+    setInterval(() => { try { const b = document.body.getBoundingClientRect(), r = G.screen.getBoundingClientRect();
+      if (r.height > b.height + 1 || r.width > b.width + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1 || G._lastBodyH !== Math.round(b.height) || G._lastBodyW !== Math.round(b.width)) {
+        G._lastBodyH = Math.round(b.height); G._lastBodyW = Math.round(b.width); G.resize(); } } catch (e) { /* */ } }, 1000);
     G.input._attach(window, G.screen);
     if (G.touch && G.touch._attach) G.touch._attach(window, G.screen);
     if (G.screen.focus) G.screen.focus();
