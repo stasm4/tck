@@ -777,6 +777,11 @@ window.TCK_WORLD_VER = '5e94b5005c';
     const vv = window.visualViewport;
     let vw = vv && vv.width > 0 ? Math.min(window.innerWidth || vv.width, vv.width) : window.innerWidth;
     let vh = vv && vv.height > 0 ? Math.min(window.innerHeight || vv.height, vv.height) : window.innerHeight;
+    // Round 70: поки відкрита системна клавіатура (фокус у полі вводу), лише висота меншає — гру не стискаємо
+    try {
+      const ae = document.activeElement;
+      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !ae.readOnly && G._rsW && Math.abs(vw - G._rsW) < 2 && vh < G._rsH - 40) return;
+    } catch (e) { /* */ }
     // Round 69: панель браузера (адресний рядок у TWA без перевірки, Custom Tab) може не зменшити innerHeight —
     // беремо ще й реальний розмір body (position: fixed, 100dvh) і кореня, щоб канвас ніколи не вилазив за екран
     try {
@@ -786,6 +791,7 @@ window.TCK_WORLD_VER = '5e94b5005c';
       if (br && br.width > 0) vw = Math.min(vw || br.width, br.width);
       if (br && br.height > 0) vh = Math.min(vh || br.height, br.height);
     } catch (e) { /* */ }
+    G._rsW = vw; G._rsH = vh;
     // Round 21: картинка — на ВЕСЬ екран (і під вирізом/кутами); інтерфейс відступає на G.safe.s (логічні px) з боків
     const aw = Math.max(1, vw), ah = Math.max(1, vh);
     // Round 18: динамічна логічна ширина — висота завжди 270, ширина за пропорцією видимої області
@@ -819,6 +825,118 @@ window.TCK_WORLD_VER = '5e94b5005c';
     G.screenCtx.imageSmoothingEnabled = false;
   };
 
+  // ───────────────────────── Round 70: власна клавіатура гри (телефони) ─────────────────────────
+  // Системна клавіатура Android у горизонталі займає пів екрана + стискає гру. Для коротких полів (нік, пошук, код
+  // кімнати) на сенсорних екранах показуємо свою піксельну клавіатуру: виїжджає знизу, ~40% висоти, гра не змінюється.
+  // G.vkbd.attach(box, input, {layout:'text'|'num', onEnter}) → true, якщо підключено (інакше — звичайне поле).
+  // G.kbFit(box, panel) — вікно з полями під системну клавіатуру: тримається у видимій області, поле — в центрі.
+  G.vkbd = (function () {
+    const ROWS = {
+      ua: ['йцукенгшщзхї', 'фівапролджє', '^ячсмитьбю<'],
+      en: ['qwertyuiop', 'asdfghjkl', '^zxcvbnm<'],
+      sym: ['1234567890', "-_.'ґ!?@#", '^ ,:()+=<'],
+      num: ['123', '456', '789', '<0>'],
+    };
+    let css = false;
+    function style() {
+      if (css) return; css = true;
+      const s = document.createElement('style');
+      s.textContent =
+        '.vk{position:absolute;left:0;right:0;bottom:0;background:#120a18;border-top:3px solid #fde98f;box-shadow:0 -3px 0 #2a1a30;padding:5px 6px calc(5px + env(safe-area-inset-bottom));' +
+        'transform:translateY(105%);transition:transform .22s cubic-bezier(.2,.9,.3,1.1);font-family:monospace;user-select:none;-webkit-user-select:none;touch-action:manipulation;z-index:2}' +
+        '.vk.on{transform:translateY(0)}.vk-r{display:flex;gap:4px;justify-content:center;margin:4px auto 0;max-width:860px}.vk-r:first-child{margin-top:0}' +
+        '.vk-k{flex:1 1 0;max-width:64px;min-width:0;height:var(--kh,38px);display:flex;align-items:center;justify-content:center;background:#3a2a46;color:#fbf6ea;' +
+        'border:2px solid #120a18;box-shadow:inset 0 -3px 0 #24142a,inset 0 2px 0 #54405f;font:bold 16px monospace;border-radius:3px;cursor:pointer;padding:0}' +
+        '.vk-k.dn{transform:translateY(2px);box-shadow:inset 0 -1px 0 #24142a;background:#54405f}' +
+        '.vk-k.w{max-width:110px;flex:1.6 1 0;font-size:12px;color:#fde98f}.vk-k.sp{max-width:none;flex:5 1 0;font-size:11px;color:#b4abb2}' +
+        '.vk-k.ic{font-size:20px;color:#fbf6ea}.vk-k.ok{max-width:140px;flex:2.2 1 0;background:#93c25b;color:#1a0e20;box-shadow:inset 0 -3px 0 #5f8a32}.vk-k.on2{background:#fde98f;color:#1a0e20}' +
+        '';
+      document.head.appendChild(s);
+    }
+    const need = () => !!(G.isMobile && G.isMobile());
+    function attach(box, inp, o) {
+      o = o || {};
+      if (!need() || !box || !inp) return false;
+      style();
+      // поле лише показує текст: системна клавіатура не відкривається
+      inp.readOnly = true; inp.setAttribute('inputmode', 'none'); inp.style.borderColor = '#fde98f'; inp.style.caretColor = 'transparent'; inp.blur();
+      const max = +inp.maxLength > 0 ? +inp.maxLength : 32;
+      const kb = document.createElement('div'); kb.className = 'vk';
+      let lay = o.layout === 'num' ? 'num' : 'ua', shift = false;
+      const put = (ch) => {
+        if (ch === '<') inp.value = inp.value.slice(0, -1);
+        else if (inp.value.length < max) inp.value += ch;
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        if (shift && ch !== '<') { shift = false; draw(); }
+      };
+      function key(label, cls, fn) {
+        const b = document.createElement('button'); b.className = 'vk-k ' + (cls || ''); b.textContent = label; b.type = 'button';
+        const down = (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('dn'); try { if (G.audio && G.audio.sfx) G.audio.sfx('click', { vol: 0.25 }); } catch (er) { /* */ } if (navigator.vibrate) try { navigator.vibrate(8); } catch (er) { /* */ } fn(); };
+        const up = (e) => { e.preventDefault(); e.stopPropagation(); b.classList.remove('dn'); };
+        b.addEventListener('touchstart', down, { passive: false }); b.addEventListener('touchend', up, { passive: false });
+        b.addEventListener('mousedown', (e) => { if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return; down(e); }); b.addEventListener('mouseup', up); b.addEventListener('mouseleave', () => b.classList.remove('dn'));
+        b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+        return b;
+      }
+      function draw() {
+        kb.innerHTML = '';
+        const rows = ROWS[lay];
+        rows.forEach((r) => {
+          const row = document.createElement('div'); row.className = 'vk-r';
+          for (const ch of r) {
+            if (ch === '<') row.appendChild(key('⌫', 'w ic', () => put('<')));
+            else if (ch === '^') row.appendChild(lay === 'sym' ? key('АБВ', 'w', () => { lay = 'ua'; draw(); }) : key('⇧', 'w ic' + (shift ? ' on2' : ''), () => { shift = !shift; draw(); }));
+            else if (ch === '>') row.appendChild(key('OK', 'ok', () => o.onEnter && o.onEnter()));
+            else { const c = shift ? ch.toUpperCase() : ch; row.appendChild(key(c, '', () => put(c))); }
+          }
+          kb.appendChild(row);
+        });
+        if (lay !== 'num') {
+          const row = document.createElement('div'); row.className = 'vk-r';
+          row.appendChild(key(lay === 'en' ? 'УКР' : 'ENG', 'w', () => { lay = lay === 'en' ? 'ua' : 'en'; draw(); }));
+          row.appendChild(key(lay === 'sym' ? 'АБВ' : '123', 'w', () => { lay = lay === 'sym' ? 'ua' : 'sym'; draw(); }));
+          row.appendChild(key('пробіл', 'sp', () => put(' ')));
+          row.appendChild(key('ГОТОВО', 'ok', () => o.onEnter && o.onEnter()));
+          kb.appendChild(row);
+        }
+        fit();
+      }
+      // висота клавіш: клавіатура ≤ ~42% видимої висоти (у вертикалі — ≤ 34%)
+      function fit() {
+        const vv = window.visualViewport, H = vv && vv.height > 0 ? vv.height : window.innerHeight, W = vv && vv.width > 0 ? vv.width : window.innerWidth;
+        const n = kb.children.length || 4, k = Math.max(26, Math.min(46, Math.floor((H * (W > H ? 0.42 : 0.34) - 14) / n - 4)));
+        kb.style.setProperty('--kh', k + 'px');
+        const pad = kb.offsetHeight || n * (k + 4) + 14;
+        box.style.paddingBottom = pad + 'px'; box.style.boxSizing = 'border-box';
+        // вікно над клавіатурою не влазить — трохи зменшуємо його (низькі екрани, адресний рядок браузера)
+        const pn = Array.prototype.find.call(box.children, (c) => c !== kb && c.tagName === 'DIV');
+        if (pn) { pn.style.transform = ''; const ph = pn.offsetHeight, av = H - pad - 8; if (ph > av && av > 40) { pn.style.transform = 'scale(' + Math.max(0.55, av / ph).toFixed(3) + ')'; pn.style.transformOrigin = 'center center'; } }
+      }
+      box.appendChild(kb); box._vkFit = fit;
+      draw();
+      requestAnimationFrame(() => requestAnimationFrame(() => { kb.classList.add('on'); fit(); }));
+      window.addEventListener('resize', fit);
+      inp.addEventListener('focus', () => inp.blur());
+      const obs = new MutationObserver(() => { if (!box.isConnected) { window.removeEventListener('resize', fit); obs.disconnect(); } });
+      obs.observe(document.body, { childList: true });
+      return true;
+    }
+    return { attach, need };
+  })();
+  G.kbFit = function (box) {
+    if (!box) return () => {};
+    const fit = () => {
+      const vv = window.visualViewport, h = vv && vv.height > 0 ? vv.height : window.innerHeight;
+      box.style.top = (vv ? Math.max(0, vv.offsetTop) : 0) + 'px'; box.style.bottom = 'auto'; box.style.height = h + 'px';
+      box.style.overflow = 'auto'; box.style.alignItems = h < 360 ? 'flex-start' : 'center';
+      const a = document.activeElement; if (a && box.contains(a) && a.scrollIntoView) try { a.scrollIntoView({ block: 'center' }); } catch (e) { /* */ }
+    };
+    const vv = window.visualViewport;
+    if (vv && vv.addEventListener) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+    box.addEventListener('focusin', () => setTimeout(fit, 300));
+    fit();
+    return () => { if (vv && vv.removeEventListener) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); } };
+  };
   // Round 18: логічна ширина для області aw×ah (CSS px). G.cfg.FIXED_W — примусова ширина (тести/налагодження, ?w=480).
   G.cfg.VIEW_W_MIN = 480; G.cfg.VIEW_W_MAX = 860; G.cfg.VIEW_H_BASE = 270; G.cfg.VIEW_H_MAX = 360;
   G.viewHeightFor = function (aw, ah, W) {
@@ -1227,6 +1345,7 @@ window.TCK_WORLD_VER = '5e94b5005c';
     // iOS після повороту віддає старі innerWidth/innerHeight — перераховуємо ще раз трохи згодом
     window.addEventListener('orientationchange', () => { G.resize(); setTimeout(G.resize, 250); setTimeout(G.resize, 700); });
     if (window.visualViewport && window.visualViewport.addEventListener) window.visualViewport.addEventListener('resize', G.resize);
+    document.addEventListener('focusout', () => setTimeout(G.resize, 350)); // Round 70: клавіатура сховалась — повний розмір
     // Round 69: панель браузера може зʼявитися/зникнути без події resize — раз на секунду звіряємо розмір (дешево)
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { G.resize(); setTimeout(G.resize, 300); } });
     setInterval(() => { try { const b = document.body.getBoundingClientRect(), r = G.screen.getBoundingClientRect();
@@ -43970,7 +44089,9 @@ G.RU = {
       if (!box) return;
       const vv = window.visualViewport, h = vv && vv.height > 0 ? vv.height : window.innerHeight;
       box.style.top = (vv ? Math.max(0, vv.offsetTop) : 0) + 'px'; box.style.height = h + 'px';
-      box.classList.toggle('tn-mini', h < 150); box.classList.toggle('tn-mid', h >= 150 && h < 330);
+      const he = h - (parseFloat(box.style.paddingBottom) || 0); // мінус власна клавіатура гри (Round 70)
+      box.classList.toggle('tn-mini', he < 150); box.classList.toggle('tn-mid', he >= 150 && he < 330);
+      if (box._vkFit && !box._vkIn) { box._vkIn = true; try { box._vkFit(); } finally { box._vkIn = false; } }
     };
     fit();
     const vvo = window.visualViewport;
@@ -43994,9 +44115,8 @@ G.RU = {
     box.querySelector('.tn-x').onclick = () => { close(); if (done) done(false); };
     inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') ok(); if (e.key === 'Escape') { close(); if (done) done(false); } });
     ['keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
-    // на телефоні клавіатуру не відкриваємо одразу — спершу видно все вікно (правила, кнопки); поле — дотиком
-    const touch = G.isMobile && G.isMobile();
-    if (touch) return;
+    // Round 70: на телефоні — власна клавіатура гри (виїжджає знизу, гра не стискається)
+    if (G.vkbd && G.vkbd.attach(box, inp, { onEnter: ok })) { fit(); setTimeout(fit, 260); return; }
     setTimeout(() => inp.focus(), 50);
   }
 
@@ -45331,6 +45451,7 @@ G.RU = {
     codeBox.querySelector('.c').onclick = () => close(null);
     inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') ok(); if (e.key === 'Escape') close(null); });
     ['keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((t) => codeBox.addEventListener(t, (e) => e.stopPropagation()));
+    if (G.vkbd && G.vkbd.attach(codeBox, inp, { onEnter: ok, layout: 'num' })) return;
     setTimeout(() => inp.focus(), 50);
   }
   function heroImg(info, dir, f) {
@@ -45723,6 +45844,7 @@ G.RU = {
     box.querySelector('.c').onclick = close;
     inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') ok(); if (e.key === 'Escape') close(); });
     ['keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
+    if (G.vkbd && G.vkbd.attach(box, inp, { onEnter: ok, layout: /ID|цифр/i.test(hint + ph) && !/нік/i.test(hint + ph) ? 'num' : 'text' })) return;
     setTimeout(() => inp.focus(), 50);
   }
   const hasNick = () => !!(G.online && G.online.realName);
@@ -46219,7 +46341,7 @@ G.RU = {
     get pid() { return st.pid; }, get avatar() { return myAvatar(); }, get frame() { return myFrame(); },
     get incoming() { return incoming(); }, get friends() { return S.friends.slice(); }, get nosql() { return S.nosql; },
     drawAvatar, hello, loadFriends, find, FRAMES, avatarList,
-    _state: S, _st: st, _ls: LS_,
+    _state: S, _st: st, _ls: LS_, _askText: (t, h, p, d) => askText(t, h, p, d),
   };
 })();
 
@@ -46303,9 +46425,10 @@ G.RU = {
     box.innerHTML = '<div style="background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px 18px 14px;width:min(340px,88vw);color:#fbf6ea;text-align:center">' + html + '</div>';
     document.body.appendChild(box);
     ['keydown', 'keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
+    if (G.kbFit) box._unfit = G.kbFit(box); // Round 70: системна клавіатура (пошта/пароль) — вікно у видимій області
     return box;
   }
-  function close() { if (box) { box.remove(); box = null; } }
+  function close() { if (box) { if (box._unfit) box._unfit(); box.remove(); box = null; } }
   const T = (s) => (G.tr ? G.tr(s) : s);
   const btn = (cls, label, bg, fg) => '<button class="' + cls + '" style="flex:1;' + css + ';background:' + bg + ';color:' + (fg || '#1a0e20') + '">' + T(label) + '</button>';
   const head = (t, sub) => '<div style="color:#fde98f;font-size:18px;font-weight:bold;margin-bottom:6px">' + T(t) + '</div><div style="font-size:12px;color:#b4abb2;margin-bottom:10px">' + T(sub) + '</div>';
