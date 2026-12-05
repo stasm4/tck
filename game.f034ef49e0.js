@@ -16520,12 +16520,14 @@ G.RU = {
     for (let k = 0; k < es.length; k++) {
       const e = es[k];
       if (!e.alive || e.x < x0 - 30 || e.x > x1 + 30 || e.y < y0 - 30 || e.y > y1 + 10) continue;
-      if (e.kind === 'car' || e.kind === 'bus') {
-        const v = vehLights(e);
+      if (e.kind === 'car' || e.kind === 'bus' || e.lightPts) {
+        const v = e.lightPts ? e.lightPts() : vehLights(e);
         if (!v) continue;
-        coneAt(g, hc, v.f[0], v.f[1], v.a, 0.7 * lk + 0.2 * dark);
+        if (v.beacon) spot(g, glow(v.bcol, true), v.beacon[0], v.beacon[1] + 10, 70, 56, 0.55 * lk + 0.25 * dark); // мигалка (Round 69)
+        if (v.F && !v.F.length) { spot(g, glow('#ff3020', true), v.r[0], v.r[1], 20, 16, 0.5 * lk); continue; }
+        coneAt(g, hc, v.f[0], v.f[1], v.a, (0.7 * lk + 0.2 * dark) * (v.hi ? 1.6 : 1));
         spot(g, glow('#fff0cc', true), v.f[0] + Math.cos(v.a) * 40, v.f[1] + Math.sin(v.a) * 40, 60, 46, 0.32 * lk);
-        spot(g, glow('#ff3020', true), v.r[0], v.r[1], 20, 16, (e.braking ? 0.85 : 0.4) * lk);
+        spot(g, glow('#ff3020', true), v.r[0], v.r[1], 20, 16, (e.braking || v.braking ? 0.85 : 0.4) * lk);
       } else if (e.kind === 'player') {
         if (e.hidden) continue;
         if (n > 0.15) { // особисте світло: широка м'яка пляма + щільніше ядро на фігурі — героя видно завжди
@@ -16656,16 +16658,18 @@ G.RU = {
     for (let k = 0; k < es.length; k++) {
       const e = es[k];
       if (!e.alive || e.x < r.x - 80 || e.x > r.x + r.w + 80 || e.y < r.y - 60 || e.y > r.y + r.h + 60) continue;
-      if (e.kind === 'car' || e.kind === 'bus') {
-        const v = vehLights(e);
+      if (e.kind === 'car' || e.kind === 'bus' || e.lightPts) {
+        const v = e.lightPts ? e.lightPts() : vehLights(e);
         if (!v) continue;
-        if (lq0 < 1) { /* низька якість: лише точки фар */ }
+        if (v.beacon) { ctx.globalCompositeOperation = 'lighter'; spot(ctx, glow(v.bcol, true), v.beacon[0], v.beacon[1], 22 + 10 * n, 16 + 8 * n, 0.5 + 0.4 * n); ctx.globalCompositeOperation = 'source-over'; }
+        if (!v.F || !v.F.length) { /* ззаду — лише стопи */ }
+        else if (lq0 < 1) { /* низька якість: лише точки фар */ }
         else if (dark < 0.2) coneAt(ctx, cn, v.f[0], v.f[1], v.a, 0.22 + 0.3 * w);
         else coneAt(ctx, cone('#fff0cc', 120, 48, 22, 1.4), v.f[0], v.f[1], v.a, 0.12 * n);
         ctx.globalCompositeOperation = 'lighter';
         const ha = 0.75 + 0.2 * n, hs = 8 + 3 * n;
         for (const q of v.F) { spot(ctx, glow('#fff4d8'), q[0], q[1], hs, hs, ha); spot(ctx, glow('#ffffff'), q[0], q[1], 3, 3, 0.9 * n); }
-        const ra = e.braking ? 0.95 : 0.35 + 0.25 * n;
+        const ra = e.braking || v.braking ? 0.95 : 0.35 + 0.25 * n;
         for (const q of v.R) { spot(ctx, glow('#ff3020'), q[0], q[1], 8, 7, ra); spot(ctx, glow('#ff2a18', true), q[0], q[1], 16, 12, ra * 0.35 * n); }
       }
     }
@@ -23746,67 +23750,132 @@ G.RU = {
   }
   const GOLD = '#ffd23a';
   G.tck_bossImg = bossImg;
-  // Round 68: Гелік воєнкома — чорний G-клас: view 'side' (праворуч), 'front' (вниз), 'back' (вгору); f — кадр коліс/мигалки; hl — фари світять
-  function gelikImg(view, f, hl) {
-    const key = 'gel' + view + (f & 1) + (hl ? 1 : 0);
+  // Round 69: Гелік воєнкома, перемальований у ракурсі машин гри (зверху під кутом: дах + борт): view 'side' (праворуч),
+  // 'front' (вниз), 'back' (вгору); f — кадр коліс/мигалки; hl — фари світять; door — відчинені передні двері; wreck — побитий
+  function gelikImg(view, f, hl, door, wreck) {
+    const key = 'gel' + view + (f & 1) + (hl ? 1 : 0) + (door || 0) + (wreck ? 1 : 0);
     if (bossCache[key]) return bossCache[key];
-    const side = view === 'side', W = side ? 62 : 32, H = side ? 34 : 40;
-    const c = G.util.makeCanvas(W + 2, H + 2), x = c.getContext('2d');
-    const R = (cx, cy, w, h, col) => { x.fillStyle = col; x.fillRect(cx + 1, cy + 1, w, h); };
-    const K = '#121216', B = '#1c1d22', B2 = '#2a2c33', HL = '#4a4e58', CH = '#c9ced6', CH2 = '#8d939c', GL = '#3d5a73', GL2 = '#7fa6c4', T = '#0b0b0d', RM = '#5e636b';
-    const bl = f & 1 ? '#3a7bff' : '#ff3a3a', br = f & 1 ? '#ff3a3a' : '#3a7bff', Y = hl ? '#fff6c8' : '#ffd968';
+    const side = view === 'side', W = side ? 48 : 30, H = side ? 29 : 44;
+    const c = G.util.makeCanvas(W + 2, H + 2); const x = c.getContext('2d');
+    const R = (cx, cy, w, h, col) => { if (w <= 0 || h <= 0) return; x.fillStyle = col; x.fillRect(cx + 1, cy + 1, w, h); };
+    const P = (cx, cy, col) => R(cx, cy, 1, 1, col);
+    // палітра (чорний лак з холодними відблисками)
+    const K0 = '#101016', K1 = '#1b1b23', K2 = '#262732', K3 = '#353746', K4 = '#4d5266', SH = '#8790a8',
+      GL0 = '#1d2a3e', GL1 = '#2f4866', GL2 = '#5d84ad', GL3 = '#a9cdec',
+      CH = '#d4d9e0', CH2 = '#8d939c', T = '#0a0a0c', RIM = '#4a4e56', RIM2 = '#7b818b',
+      AM = '#ff9a3a', RD = '#c8322c', RD2 = '#ff5a48', Y = hl ? '#ffffff' : '#ffe9a0', Y2 = hl ? '#fff6c8' : '#d6b860';
+    const bl = f & 1 ? '#3a7bff' : '#1b2f66', br = f & 1 ? '#5a1414' : '#ff3a3a';
     if (side) {
-      // дах + багажник з фарами
-      R(15, 2, 32, 2, K); R(16, 2, 30, 1, CH2); R(24, 0, 6, 2, bl); R(31, 0, 6, 2, br);
-      // кабіна (квадратна, вертикальні стійки)
-      R(8, 4, 45, 13, K); R(9, 5, 43, 12, B); R(9, 5, 43, 1, HL);
-      R(10, 6, 9, 9, GL); R(11, 7, 2, 6, GL2);
-      R(21, 6, 12, 9, GL); R(22, 7, 3, 3, GL2); R(25, 9, 6, 6, '#e3a77c'); R(24, 7, 8, 2, '#3f5132'); R(24, 8, 8, 1, '#c03030'); R(26, 11, 4, 1, '#121216');
-      R(35, 6, 10, 9, GL); R(36, 7, 2, 5, GL2);
-      R(47, 6, 5, 8, GL); R(47, 6, 1, 8, GL2);
-      R(19, 5, 2, 12, K); R(33, 5, 2, 12, K); R(45, 5, 2, 12, K);
-      R(52, 7, 3, 3, K); R(53, 8, 2, 1, B2); // дзеркало
-      // нижня частина кузова
-      R(6, 16, 50, 1, K); R(6, 17, 50, 9, B); R(6, 17, 50, 1, HL); R(6, 21, 50, 1, '#3a3d46'); R(6, 25, 50, 1, K);
-      R(27, 19, 4, 1, CH); R(41, 19, 4, 1, CH); // ручки дверей
-      R(49, 18, 2, 2, '#ff8a3a'); // поворотник
-      // капот-ніс і фари
-      R(55, 11, 4, 15, K); R(56, 12, 3, 13, B2); R(56, 16, 4, 4, K); R(57, 17, 3, 2, Y); R(59, 12, 2, 4, '#ff8a3a');
-      R(54, 23, 8, 4, CH); R(54, 26, 8, 1, CH2);
-      // запаска ззаду
-      R(0, 9, 7, 14, K); R(1, 10, 5, 12, '#202024'); R(1, 13, 4, 6, RM); R(2, 14, 2, 4, CH); R(2, 15, 1, 2, K);
-      R(5, 20, 2, 4, '#c03030'); R(3, 24, 4, 2, CH2);
-      // поріг
-      R(13, 26, 34, 2, K); R(14, 26, 32, 1, CH2);
-      // колеса з арками
-      for (const wx of [15, 46]) {
-        R(wx - 8, 18, 16, 3, K); R(wx - 9, 20, 2, 4, K); R(wx + 7, 20, 2, 4, K); R(wx - 7, 19, 14, 1, '#2e3038');
-        R(wx - 6, 22, 12, 12, T); R(wx - 7, 24, 14, 8, T); R(wx - 4, 24, 8, 8, RM); R(wx - 3, 25, 6, 6, CH2); R(wx - 2, 26, 4, 4, CH);
-        R(wx - 1 + (f & 1), 27, 1, 2, K); R(wx - 1, 27 + (f & 1), 2, 1, K);
+      // ── колеса: невеликі, заховані під арками ──
+      const wheel = (wx) => {
+        R(wx - 5, 21, 10, 8, T); R(wx - 4, 28, 8, 1, T);
+        R(wx - 3, 22, 6, 5, RIM); R(wx - 2, 23, 4, 3, RIM2); P(wx - 1 + (f & 1), 24, K0); P(wx, 24, K0);
+      };
+      wheel(11); wheel(38);
+      // ── запаска на задніх дверях ──
+      R(0, 9, 4, 13, K0); R(1, 10, 3, 11, K2); R(1, 12, 2, 7, K3); R(1, 14, 1, 3, CH2);
+      // ── борт ──
+      R(3, 12, 43, 10, K1);
+      R(3, 12, 43, 1, K4);
+      R(6, 17, 38, 1, K3); R(8, 17, 14, 1, SH);       // лінія пояса + відблиск
+      R(3, 20, 43, 2, K0);
+      // бокові вікна
+      R(6, 13, 7, 4, GL1); R(14, 13, 7, 4, GL1); R(22, 13, 8, 4, GL1);
+      R(6, 13, 7, 1, GL2); R(14, 13, 7, 1, GL2); R(22, 13, 8, 1, GL2);
+      P(7, 14, GL3); P(15, 14, GL3); P(23, 14, GL3); P(24, 14, GL2);
+      if (!door) { R(25, 14, 4, 3, '#d49a72'); R(24, 13, 6, 1, '#556b3a'); P(28, 15, K0); }
+      R(13, 13, 1, 4, K0); R(21, 13, 1, 4, K0); R(30, 13, 2, 4, K0);
+      R(13, 17, 1, 3, K0); R(21, 17, 1, 3, K0); R(30, 17, 1, 3, K0);
+      R(18, 18, 2, 1, CH); R(27, 18, 2, 1, CH);
+      P(14, 14, CH2); P(14, 18, CH2); P(22, 14, CH2); P(22, 18, CH2);
+      // ── передок ──
+      R(32, 13, 14, 1, K4);
+      R(44, 12, 2, 10, K0);
+      R(42, 14, 4, 4, CH2); R(43, 14, 3, 3, CH); R(43, 15, 2, 2, Y);   // кругла фара
+      R(42, 18, 3, 1, AM);
+      R(30, 11, 3, 3, K0); R(31, 12, 2, 1, K3);                         // дзеркало
+      // арки-розширювачі
+      R(4, 19, 14, 2, K0); R(5, 18, 12, 1, K2); R(6, 18, 10, 1, K3);
+      R(31, 19, 14, 2, K0); R(32, 18, 12, 1, K2); R(33, 18, 10, 1, K3);
+      R(17, 21, 14, 2, K0); R(18, 21, 12, 1, CH2);                       // підніжка
+      R(21, 23, 6, 1, CH); R(21, 24, 6, 1, CH2);                         // бічний вихлоп
+      R(3, 14, 2, 5, RD); P(3, 14, RD2);                                 // задній ліхтар
+      R(43, 20, 5, 3, K0); R(44, 20, 3, 1, K3); P(46, 21, Y2);          // бампер
+      // ── дах (вигляд зверху) ──
+      R(4, 3, 28, 9, K3);
+      R(4, 3, 28, 1, K4); R(5, 4, 26, 1, K4);
+      R(6, 6, 24, 1, CH2); R(6, 9, 24, 1, CH2);
+      for (let i = 0; i < 5; i++) { P(7 + i * 5, 7, K1); P(7 + i * 5, 8, K1); }
+      R(8, 5, 9, 1, SH); P(9, 4, '#b8c0d4');
+      R(14, 0, 8, 3, K0); R(15, 0, 3, 2, bl); R(18, 0, 3, 2, br); R(15, 2, 6, 1, K3);
+      // лобове скло
+      R(32, 3, 3, 9, GL1); R(32, 3, 1, 9, GL2); P(33, 4, GL3); P(33, 5, GL3); R(35, 3, 1, 9, K0);
+      // капот
+      R(36, 5, 8, 7, K2); R(36, 5, 8, 1, K4); R(38, 7, 5, 2, K3); R(38, 7, 5, 1, SH);
+      R(42, 5, 2, 1, AM); R(42, 11, 2, 1, AM);
+      R(44, 5, 2, 7, K0); for (let i = 0; i < 3; i++) P(45, 6 + i * 2, CH2);
+      if (door) {
+        // салон: темний проріз, сидіння; door 1 — воєнком у кашкеті ще всередині
+        R(22, 13, 9, 7, '#0b0a0f'); R(23, 16, 5, 4, '#6a3a2c'); R(23, 16, 5, 1, '#8a5040');
+        if (door === 1) { R(26, 13, 4, 2, '#556b3a'); R(26, 12, 4, 1, '#3f5132'); R(26, 15, 4, 2, '#d49a72'); P(27, 16, K0); P(29, 16, K0); }
+        // відчинені двері — до камери, з торцем і склом
+        R(31, 12, 6, 15, K0); R(32, 13, 4, 13, K3); R(32, 13, 4, 1, SH); R(32, 14, 4, 4, GL2); P(32, 14, GL3); P(33, 15, GL3);
+        R(32, 19, 4, 1, K4); R(33, 21, 2, 1, CH); R(32, 25, 4, 1, K1);
+      }
+      if (wreck) {
+        R(39, 6, 3, 3, K4); P(40, 7, SH); P(38, 9, K0);
+        P(33, 6, '#d9e6f2'); P(34, 7, '#d9e6f2'); P(33, 8, '#d9e6f2'); P(32, 9, '#d9e6f2');
+        R(43, 15, 2, 2, '#3a3a3a'); P(44, 15, '#bbbbbb');
+        R(44, 21, 3, 2, K3);
       }
     } else {
       const front = view === 'front';
-      R(2, 9, 28, 24, K); R(3, 10, 26, 22, B); R(3, 10, 26, 1, HL);
-      R(1, 31, 4, 8, T); R(27, 31, 4, 8, T);
+      // колеса
+      for (const wx of [0, 24]) { R(wx, 30, 6, 12, T); R(wx + 1, 41, 4, 1, '#000'); }
       if (front) {
-        R(4, 11, 24, 8, K); R(5, 12, 22, 6, GL); R(6, 12, 5, 4, GL2); R(12, 14, 8, 4, '#e3a77c'); R(11, 12, 10, 2, '#3f5132');
-        R(5, 21, 22, 6, K); for (let i = 0; i < 5; i++) R(7 + i * 4, 22, 2, 4, CH2);
-        R(2, 21, 5, 5, K); R(3, 22, 3, 3, Y); R(25, 21, 5, 5, K); R(26, 22, 3, 3, Y);
-        R(13, 22, 6, 3, CH); R(14, 23, 4, 1, K);
-        R(1, 28, 30, 4, CH); R(1, 31, 30, 1, CH2); R(10, 29, 12, 2, '#e8e8e0'); R(11, 29, 10, 1, '#1b1b24');
-        if (hl) { R(3, 22, 3, 3, '#ffffff'); R(26, 22, 3, 3, '#ffffff'); }
+        // дах (згори), рейлінги, мигалка
+        R(3, 3, 24, 15, K2); R(3, 3, 24, 1, K4); R(4, 4, 22, 1, K3);
+        R(5, 5, 1, 12, CH2); R(24, 5, 1, 12, CH2);
+        R(8, 6, 3, 8, SH); R(8, 6, 1, 8, '#a6aec4');
+        R(10, 0, 10, 4, K0); R(11, 1, 4, 2, bl); R(15, 1, 4, 2, br); R(11, 3, 8, 1, K3);
+        // лобове скло
+        R(3, 18, 24, 6, GL1); R(3, 18, 24, 1, GL2); R(5, 19, 4, 2, GL3); R(4, 19, 1, 4, GL2);
+        R(14, 20, 6, 4, '#d49a72'); R(13, 19, 8, 1, '#556b3a'); R(13, 18, 8, 1, '#3f5132'); P(15, 21, K0); P(18, 21, K0);
+        R(2, 18, 1, 6, K0); R(27, 18, 1, 6, K0);
+        // дзеркала
+        R(0, 20, 2, 3, K0); R(28, 20, 2, 3, K0);
+        // капот
+        R(2, 24, 26, 6, K2); R(2, 24, 26, 1, K4); R(8, 25, 14, 3, K3); R(8, 25, 14, 1, K4);
+        R(2, 24, 3, 1, AM); R(25, 24, 3, 1, AM);   // «брови»
+        // передня панель: круглі фари, решітка
+        R(1, 30, 28, 8, K1);
+        R(2, 31, 6, 5, CH); R(3, 32, 4, 3, Y); R(22, 31, 6, 5, CH); R(23, 32, 4, 3, Y);
+        if (hl) { R(2, 31, 6, 5, '#ffffff'); }
+        R(9, 31, 12, 5, K0); for (let i = 0; i < 3; i++) R(10, 32 + i * 1.5 | 0, 10, 1, CH2);
+        R(14, 31, 2, 5, K0); P(14, 33, CH); P(15, 33, CH);
+        R(1, 36, 28, 1, AM); R(4, 36, 22, 1, K1);
+        // бампер з номером
+        R(1, 37, 28, 4, K0); R(2, 37, 26, 1, K3); R(10, 38, 10, 2, '#e8e8e0'); R(11, 38, 8, 1, '#1b1b24');
+        if (wreck) { R(3, 32, 4, 3, '#3a3a3a'); P(4, 33, '#bbb'); P(8, 20, '#d9e6f2'); P(9, 21, '#d9e6f2'); P(10, 20, '#d9e6f2'); R(11, 25, 4, 2, K4); }
       } else {
-        R(4, 11, 24, 7, K); R(5, 12, 22, 5, GL); R(6, 12, 4, 3, GL2);
-        R(2, 20, 4, 6, '#a01818'); R(26, 20, 4, 6, '#a01818'); R(3, 21, 2, 2, '#ff5040'); R(27, 21, 2, 2, '#ff5040');
-        R(9, 18, 14, 14, K); R(10, 19, 12, 12, '#222'); R(12, 21, 8, 8, RM); R(14, 23, 4, 4, CH); R(15, 24, 2, 2, K);
-        R(1, 31, 30, 3, CH2); R(11, 32, 10, 2, '#e8e8e0');
+        // вигляд ззаду (їде вгору): спершу капот і скло далеко, потім дах, потім задні двері з запаскою
+        R(4, 3, 22, 4, K2); R(4, 3, 22, 1, K3); R(4, 3, 3, 1, AM); R(23, 3, 3, 1, AM);
+        R(3, 7, 24, 3, GL1); R(3, 7, 24, 1, GL2);
+        R(3, 10, 24, 15, K2); R(3, 10, 24, 1, K4); R(5, 11, 1, 13, CH2); R(24, 11, 1, 13, CH2); R(8, 12, 3, 9, SH);
+        R(10, 13, 10, 4, K0); R(11, 14, 4, 2, bl); R(15, 14, 4, 2, br);
+        R(3, 25, 24, 4, GL1); R(3, 25, 24, 1, GL2); P(5, 26, GL3);
+        R(0, 26, 2, 3, K0); R(28, 26, 2, 3, K0);
+        R(1, 29, 28, 9, K1); R(1, 29, 28, 1, K3);
+        R(1, 30, 3, 6, RD); P(2, 31, RD2); R(26, 30, 3, 6, RD); P(27, 31, RD2);
+        // запаска з чохлом
+        R(8, 28, 14, 12, K0); R(9, 29, 12, 10, K2); R(11, 31, 8, 6, K3); R(13, 33, 4, 2, CH2);
+        R(1, 38, 28, 3, K0); R(2, 38, 26, 1, K3);
+        if (wreck) { P(8, 26, '#d9e6f2'); P(9, 27, '#d9e6f2'); }
       }
-      R(0, 14, 3, 5, K); R(29, 14, 3, 5, K);
-      R(5, 6, 22, 3, K); R(7, 5, 8, 3, bl); R(17, 5, 8, 3, br); R(6, 4, 20, 1, K);
     }
     const img = x.getImageData(0, 0, W + 2, H + 2), d = img.data, o = new Uint8ClampedArray(d);
     const A = (xx, yy) => xx >= 0 && yy >= 0 && xx < W + 2 && yy < H + 2 && d[(yy * (W + 2) + xx) * 4 + 3] > 0;
-    for (let yy = 0; yy < H + 2; yy++) for (let xx = 0; xx < W + 2; xx++) { const i = (yy * (W + 2) + xx) * 4; if (d[i + 3]) continue; if (A(xx - 1, yy) || A(xx + 1, yy) || A(xx, yy - 1) || A(xx, yy + 1)) { o[i] = 14; o[i + 1] = 12; o[i + 2] = 18; o[i + 3] = 255; } }
+    for (let yy = 0; yy < H + 2; yy++) for (let xx = 0; xx < W + 2; xx++) { const i = (yy * (W + 2) + xx) * 4; if (d[i + 3]) continue; if (A(xx - 1, yy) || A(xx + 1, yy) || A(xx, yy - 1) || A(xx, yy + 1)) { o[i] = 14; o[i + 1] = 10; o[i + 2] = 20; o[i + 3] = 255; } }
     img.data.set(o); x.putImageData(img, 0, 0);
     bossCache[key] = c; return c;
   }
@@ -40817,6 +40886,7 @@ G.RU = {
       super(x, y, 40, 12, 'decor'); this.body = 'manual';
       this.st = 'enter'; this.t = 0; this.life = 0; this.sp = 0; this.ang = 0; this.crashes = 0; this.charges = 0;
       this.hitP = false; this.out = false; this.smoke = []; this.view = 'side'; this.flip = false; this.f = 0;
+      this.door = false; this.skid = []; this.sirenOn = false; // Round 69: двері, сліди шин
       const p = G.player; if (p) this.ang = Math.atan2(p.y - y, p.x - x);
     }
     go(st) { this.st = st; this.t = 0; }
@@ -40851,16 +40921,20 @@ G.RU = {
       if (G.ui && G.ui.bigText && this.crashes < GEL_CRASH) big('БАЦ! ' + this.crashes + '/' + GEL_CRASH, 800, { color: '#ff8a3a', size: 18 });
       addScore('combo', 150 * this.crashes, this, 'ТАРАН У СТІНУ! +' + 150 * this.crashes, '#ff8a3a');
     }
-    exitDriver() {
+    // Round 69: вихід воєнкома — зупинка, двері відчиняються, він вилазить біля дверей
+    exitDriver() { if (this.st !== 'exit' && !this.out) { this.sp = 0; this.go('exit'); this.view = 'side'; this.flip = Math.cos(this.ang) < 0; } }
+    spawnDriver() {
       this.out = true; this.go('wreck');
       if (!G.tck || !G.tck.spawnGroup) return;
-      const side = this.view === 'side' ? 0 : 14;
-      const out = G.tck.spawnGroup(this.x + side, this.y + 12, 1, ['rude'], { state: 'chase', exact: true });
+      const dx = this.view === 'side' ? (this.flip ? -8 : 8) : 16, dy = this.view === 'side' ? 9 : 4;
+      const out = G.tck.spawnGroup(this.x + dx, this.y + dy, 1, ['rude'], { state: 'chase', exact: true });
       const t = out && out[0]; if (!t) return;
       makeBoss(t, 'voenkom');
       S.bossHpTotal = t.maxHp;
+      t.stun = 0.5; // мить — вилазить і поправляє кашкет
       if (G.ui && G.ui.bubble) G.ui.bubble(t, 'ВСЕ! ТЕПЕР Я ТЕБЕ САМ ПРИЗВУ!', 2400, { style: 'shout' });
       big('ВОЄНКОМ ВИЛІЗ!', 1200, { color: '#ff4040', size: 22 });
+      if (G.juice && G.juice.dust) try { G.juice.dust(t.x, t.y + 6, 8); } catch (e) { /* */ }
       if (G.tck.forceChase) G.tck.forceChase('major');
     }
     update(dt) {
@@ -40869,22 +40943,42 @@ G.RU = {
       this.smoke = this.smoke.filter((q) => q.t < q.life);
       if ((this.st === 'crash' || this.st === 'wreck') && Math.random() < dt * 8) this.smoke.push({ x: this.x + Math.cos(this.ang) * 14 + (Math.random() - 0.5) * 8, y: this.y - 10, vx: (Math.random() - 0.5) * 12, vy: -18 - Math.random() * 10, t: 0, life: 1.2, s: 3 + Math.random() * 3 });
       const p = G.player;
+      for (const m of this.skid) m.t += dt;
+      if (this.skid.length) this.skid = this.skid.filter((m) => m.t < 7);
+      // сліди шин, коли гальмує або різко крутить на швидкості
+      if ((this.st === 'brake' || (this.st === 'aim' && this.sp > 30) || this.st === 'crash' && this.t < 0.1) && this.skid.length < 160) {
+        const c0 = Math.cos(this.ang), s0 = Math.sin(this.ang), side = this.view === 'side';
+        for (const k of [-1, 1]) this.skid.push({ x: this.x - c0 * 14 - s0 * k * (side ? 4 : 9), y: this.y + 4 + c0 * k * (side ? 3 : 0), t: 0 });
+      }
       if (this.st === 'wreck') { if (this.t > 30) this.alive = false; return; }
+      if (this.st === 'exit') {
+        if (this.t > 0.25 && !this.door) { this.door = 1; sfx('door'); if (G.ui && G.ui.bubble) G.ui.bubble({ x: this.x, y: this.y - 26 }, 'Ну все…', 900, { style: 'say' }); }
+        if (this.t > 1.1) { this.door = 2; this.spawnDriver(); }
+        return;
+      }
       if (!p || !S || S.caught) { this.sp = Math.max(0, this.sp - 300 * dt); this.move(dt); return; }
       const dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy);
       if (this.st === 'enter') {
+        if (!this.sirenOn) { this.sirenOn = true; sfx('horn'); sfx('police_siren', { vol: 0.35, dur: 3 }); }
         this.turnTo(p.x, p.y, 2.5, dt); this.sp = Math.min(150, this.sp + 200 * dt);
         if (!this.move(dt)) this.unstick(dt);
-        if (d < 150 || this.t > 3) this.go('aim');
+        if (d < 150 || this.t > 3) { this.go('aim'); sfx('brakes'); }
       } else if (this.st === 'aim') {
         this.sp = Math.max(0, this.sp - 400 * dt); this.move(dt);
         this.turnTo(p.x, p.y, 5, dt);
         if (this.life > 45) { this.go('giveup'); return; }
-        if (this.t > 0.85) { this.go('charge'); this.hitP = false; this.charges++; sfx('horn'); }
+        if (this.t > 0.85) { this.go('charge'); this.hitP = false; this.charges++; this.run = 0; sfx('horn'); }
       } else if (this.st === 'charge' || this.st === 'brake') {
         if (this.st === 'charge') { this.sp = Math.min(260, this.sp + 460 * dt); if (this.t < 0.35) this.turnTo(p.x, p.y, 1.2, dt); if (this.t > 1.7) { this.go('brake'); sfx('brakes'); } }
         else { this.sp = Math.max(0, this.sp - 420 * dt); if (this.sp <= 0) this.go(this.life > 40 ? 'giveup' : 'aim'); }
-        if (!this.move(dt)) { if (this.sp > 70) { this.crash(); return; } this.unstick(dt); }
+        const ox0 = this.x, oy0 = this.y;
+        if (!this.move(dt)) {
+          // Round 69: зараховується лише удар із розгону (≥ 40 px); впритул до стіни — здає назад і цілиться знову
+          if (this.sp > 70 && (this.run || 0) > 40) { this.crash(); return; }
+          if (this.st === 'charge' && (this.run || 0) <= 40) { this.sp = 0; this.go('reverse'); return; }
+          this.unstick(dt);
+        }
+        this.run = (this.run || 0) + Math.hypot(this.x - ox0, this.y - oy0);
         if (!this.hitP && this.sp > 90 && d < 18 && !p.hidden && !p.riding && typeof p.hurt === 'function') {
           this.hitP = true;
           if (p.hurt(22, { x: this.x, y: this.y, source: 'gelik', knock: 220 })) { sfx('hit'); if (G.camera && G.camera.shake) G.camera.shake(6, 250); }
@@ -40896,29 +40990,64 @@ G.RU = {
       } else if (this.st === 'crash') {
         if (this.t > 2.0) {
           if (this.crashes >= GEL_CRASH) { this.exitDriver(); return; }
-          const a0 = this.ang; this.ang = a0 + Math.PI; this.sp = 40; this.move(0.25); this.ang = a0; this.sp = 0;
-          this.go('aim');
+          this.go('reverse'); sfx('brakes');
         }
+      } else if (this.st === 'reverse') { // здає назад від стіни ~0.9 с, розвертаючись до гравця
+        if (this.life > 45) { this.go('giveup'); return; }
+        const a0 = this.ang; this.sp = 75; this.ang = a0 + Math.PI;
+        const ok = this.move(dt); this.ang = a0; this.sp = 0;
+        this.turnTo(p.x, p.y, 1.4, dt);
+        if (this.t > 0.9 || (!ok && this.t > 0.3)) this.go('aim');
       } else if (this.st === 'giveup') { // ніяк не врізався — сам виходить «розібратися»
         this.exitDriver();
       }
       const c = Math.cos(this.ang), sn = Math.sin(this.ang);
       this.view = Math.abs(c) >= Math.abs(sn) * 0.75 ? 'side' : sn > 0 ? 'front' : 'back'; this.flip = c < 0;
     }
+    // Round 69: світло для карти освітлення (35_lighting): фари, стопи, мигалка — уночі Гелік видно здалеку
+    lightPts() {
+      if (this.out && this.st === 'wreck' && this.t > 2) return null;
+      const c = Math.cos(this.ang), sn = Math.sin(this.ang), x = this.x, y = this.y, v = this.view, k = this.flip ? -1 : 1;
+      let F, Rr, bc;
+      if (v === 'side') { F = [[x + 22 * k, y - 7]]; Rr = [[x - 22 * k, y - 9]]; bc = [x - 4 * k, y - 22]; }
+      else if (v === 'front') { F = [[x - 10, y - 4], [x + 10, y - 4]]; Rr = []; bc = [x, y - 37]; }
+      else { F = []; Rr = [[x - 12, y - 6], [x + 12, y - 6]]; bc = [x, y - 26]; }
+      const f = F.length ? [(F[0][0] + (F[1] || F[0])[0]) / 2, (F[0][1] + (F[1] || F[0])[1]) / 2] : [x + c * 20, y + sn * 8];
+      return { f, r: Rr[0] || [x - c * 20, y - 6], a: this.ang, F, R: Rr, braking: this.st === 'brake' || this.st === 'crash', beacon: bc, bcol: this.f & 1 ? '#3a7bff' : '#ff3a3a', hi: this.st === 'aim' && Math.floor(this.t * 10) % 2 === 0 };
+    }
     draw(ctx) {
       if (!G.tck_gelikImg) return;
       const hl = this.st === 'aim' && Math.floor(this.t * 10) % 2 === 0;
-      let img = G.tck_gelikImg(this.view, this.st === 'wreck' ? 0 : this.f, hl);
+      // сліди шин
+      if (this.skid.length) { ctx.fillStyle = '#141018'; for (const m of this.skid) { ctx.globalAlpha = 0.45 * Math.max(0, 1 - m.t / 7); ctx.fillRect(Math.round(m.x) - 1, Math.round(m.y), 2, 2); } ctx.globalAlpha = 1; }
+      const moving = this.sp > 5 && this.st !== 'wreck' && this.st !== 'exit';
+      let img = G.tck_gelikImg(this.view, moving || this.st === 'aim' ? this.f : 0, hl, this.door, this.crashes > 0 || this.st === 'wreck');
       if (this.view === 'side' && this.flip && G.tck_flip) img = G.tck_flip(img);
-      const shake = this.st === 'aim' ? Math.round((Math.random() - 0.5) * 2) : 0;
+      const shake = this.st === 'aim' || this.st === 'exit' && this.t < 0.3 ? Math.round((Math.random() - 0.5) * 2) : 0;
+      // тінь під машиною
+      ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(Math.round(this.x - img.width / 2) + 2, Math.round(this.y + 4), img.width - 4, 4);
       if (this.st === 'wreck') { ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, (30 - this.t) / 2)); }
-      ctx.drawImage(img, Math.round(this.x - img.width / 2) + shake, Math.round(this.y + 7 - img.height));
+      this._img = img; this._dx = Math.round(this.x - img.width / 2) + shake; this._dy = Math.round(this.y + 7 - img.height);
+      ctx.drawImage(img, this._dx, this._dy);
       if (this.st === 'wreck') ctx.restore();
       if (this.st === 'charge' && this.sp > 150) { ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = '#ffffff'; for (let i = 0; i < 4; i++) ctx.fillRect(Math.round(this.x - Math.cos(this.ang) * (26 + i * 7)), Math.round(this.y - 12 + i * 4 - Math.sin(this.ang) * (26 + i * 7)), 6, 1); ctx.restore(); }
       for (const q of this.smoke) { ctx.globalAlpha = 0.55 * (1 - q.t / q.life); ctx.fillStyle = q.t < 0.2 ? '#ffb040' : '#5a5a62'; ctx.fillRect(Math.round(q.x - q.s / 2), Math.round(q.y - q.s / 2), Math.round(q.s), Math.round(q.s)); }
       ctx.globalAlpha = 1;
     }
   }
+  // Round 69: крони дерев малюються поверх усього — якщо Гелік під кроною, крізь листя видно його силует
+  function crownOver(x0, y0, x1, y1) {
+    const tr = G.world && G.world._debug && G.world._debug.trees, T = G.cfg.TILE;
+    if (!tr) return false;
+    for (let i = 0; i < tr.length; i++) { const t = tr[i], cx = t.x * T + 8, by = t.y * T + 8; if (cx + 16 < x0 || cx - 16 > x1 || by < y0 || by - 34 > y1) continue; return true; }
+    return false;
+  }
+  G.events.on('draw:above', (ctx) => {
+    const g = S && S.gelik; if (!g || !g.alive || !g._img) return;
+    const im = g._img, x = g._dx, y = g._dy;
+    if (!crownOver(x, y, x + im.width, y + im.height)) return;
+    ctx.save(); ctx.globalAlpha = (g.st === 'wreck' ? Math.max(0, Math.min(1, (30 - g.t) / 2)) : 1) * 0.55; ctx.drawImage(im, x, y); ctx.restore();
+  });
   function spawnVoenkom() {
     const p = G.player; if (!p) return;
     S.majorThisWave = true; S.bossKind = 'voenkom'; S.bossList = []; S.bossFallback = null; S.bossT0 = S.waveT;
@@ -43806,30 +43935,68 @@ G.RU = {
     if (box) return;
     st.asked = 1; persist();
     box = document.createElement('div');
-    box.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.78);font-family:monospace';
-    box.innerHTML = '<div style="background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px 18px 14px;width:min(320px,86vw);color:#fbf6ea;text-align:center">' +
-      '<div style="color:#fde98f;font-size:18px;font-weight:bold;margin-bottom:6px">ТВІЙ НІК</div>' +
-      '<div style="font-size:12px;color:#b4abb2;margin-bottom:10px">Його побачать усі в таблиці лідерів (2–16 символів)</div>' +
-      '<input maxlength="16" style="width:100%;box-sizing:border-box;font:16px monospace;padding:8px;background:#120a18;color:#fbf6ea;border:2px solid #8fc7e4;outline:none" />' +
-      (st.terms ? '' : '<label style="display:flex;gap:8px;align-items:flex-start;text-align:left;font-size:12px;color:#e8dcc8;margin-top:10px;cursor:pointer"><input class="tc" type="checkbox" style="margin-top:2px;width:18px;height:18px;flex:none" /><span>Погоджуюсь з <a href="https://stasm4.github.io/tck/privacy.html" target="_blank" style="color:#8fc7e4">правилами гри й політикою конфіденційності</a>: без образливих ніків і поведінки</span></label>') +
-      '<div class="e" style="color:#ff6050;font-size:12px;min-height:16px;margin-top:6px"></div>' +
-      '<div style="display:flex;gap:8px;margin-top:6px"><button class="c" style="flex:1;font:bold 14px monospace;padding:9px;background:#3a2a46;color:#e8dcc8;border:2px solid #120a18">Скасувати</button>' +
-      '<button class="o" style="flex:1;font:bold 14px monospace;padding:9px;background:#93c25b;color:#1a0e20;border:2px solid #120a18">ГОТОВО</button></div></div>';
+    // Round 69: вікно підлаштовується під ВИДИМУ висоту (visualViewport): у горизонталі на телефоні клавіатура
+    // з адресним рядком лишають ~70–150 px — тоді компактно: усе в один-два рядки над клавіатурою
+    box.style.cssText = 'position:fixed;left:0;right:0;top:0;height:100%;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.78);font-family:monospace;overflow:auto';
+    box.innerHTML = '<style>' +
+      '.tn-p{background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px 18px 14px;width:min(320px,86vw);color:#fbf6ea;text-align:center;box-sizing:border-box}' +
+      '.tn-t{color:#fde98f;font-size:18px;font-weight:bold;margin-bottom:6px}.tn-h{font-size:12px;color:#b4abb2;margin-bottom:10px}' +
+      '.tn-r{display:flex;gap:8px;align-items:center}.tn-i{flex:1;min-width:0;box-sizing:border-box;font:16px monospace;padding:8px;background:#120a18;color:#fbf6ea;border:2px solid #8fc7e4;outline:none}' +
+      '.tn-l{display:flex;gap:8px;align-items:flex-start;text-align:left;font-size:12px;color:#e8dcc8;margin-top:10px;cursor:pointer}.tn-l input{margin-top:2px;width:18px;height:18px;flex:none}' +
+      '.tn-e{color:#ff6050;font-size:12px;min-height:16px;margin-top:6px}.tn-b{display:flex;gap:8px;margin-top:6px}' +
+      '.tn-b button{flex:1;font:bold 14px monospace;padding:9px;border:2px solid #120a18}.tn-x{display:none}' +
+      /* середня висота: ширше, без підзаголовка, кнопки в рядку з полем */
+      '.tn-mid .tn-p{width:min(600px,94vw);padding:8px 12px}.tn-mid .tn-t{font-size:14px;margin-bottom:4px}.tn-mid .tn-h{display:none}' +
+      '.tn-mid .tn-l{margin-top:6px}.tn-mid .tn-e{min-height:0;margin-top:2px}' +
+      /* дуже низько (клавіатура + адресний рядок): усе в один рядок */
+      '.tn-mini{align-items:flex-start!important}.tn-mini .tn-p{width:96vw;padding:4px 8px;border-width:2px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}' +
+      '.tn-mini .tn-t{font-size:12px;margin:0}.tn-mini .tn-h,.tn-mini .tn-b .c{display:none}.tn-mini .tn-r{flex:1 1 220px}' +
+      '.tn-mini .tn-i{padding:5px;font-size:15px}.tn-mini .tn-l{margin:0;font-size:11px;flex:1 1 260px;align-items:center}.tn-mini .tn-l input{margin:0}' +
+      '.tn-mini .tn-b{order:2}.tn-mini .tn-x{order:3}.tn-mini .tn-e{order:4;flex:1 1 100%;margin:0;min-height:0;font-size:11px}.tn-mini .tn-e:empty{display:none}.tn-mini .tn-b{margin:0}.tn-mini .tn-b button{padding:5px 10px}' +
+      '.tn-mini .tn-x{display:block;flex:none;font:bold 14px monospace;padding:5px 9px;background:#3a2a46;color:#e8dcc8;border:2px solid #120a18}' +
+      '</style><div class="tn-p">' +
+      '<div class="tn-t">ТВІЙ НІК</div>' +
+      '<div class="tn-h">Його побачать усі в таблиці лідерів (2–16 символів)</div>' +
+      '<div class="tn-r"><input class="tn-i" maxlength="16" placeholder="2–16 символів" /></div>' +
+      (st.terms ? '' : '<label class="tn-l"><input class="tc" type="checkbox" /><span>Погоджуюсь з <a href="https://stasm4.github.io/tck/privacy.html" target="_blank" style="color:#8fc7e4">правилами гри й політикою конфіденційності</a>: без образливих ніків і поведінки</span></label>') +
+      '<div class="tn-e e"></div>' +
+      '<div class="tn-b"><button class="c" style="background:#3a2a46;color:#e8dcc8">Скасувати</button>' +
+      '<button class="o" style="background:#93c25b;color:#1a0e20">ГОТОВО</button></div>' +
+      '<button class="tn-x" aria-label="Скасувати">✕</button></div>';
     document.body.appendChild(box);
-    const inp = box.querySelector('input'), err = box.querySelector('.e');
+    const inp = box.querySelector('input.tn-i'), err = box.querySelector('.e');
     inp.value = st.auto ? '' : (st.name || '');
-    const close = () => { if (box) { box.remove(); box = null; } };
+    const fit = () => {
+      if (!box) return;
+      const vv = window.visualViewport, h = vv && vv.height > 0 ? vv.height : window.innerHeight;
+      box.style.top = (vv ? Math.max(0, vv.offsetTop) : 0) + 'px'; box.style.height = h + 'px';
+      box.classList.toggle('tn-mini', h < 150); box.classList.toggle('tn-mid', h >= 150 && h < 330);
+    };
+    fit();
+    const vvo = window.visualViewport;
+    if (vvo && vvo.addEventListener) { vvo.addEventListener('resize', fit); vvo.addEventListener('scroll', fit); }
+    window.addEventListener('resize', fit);
+    inp.addEventListener('focus', () => setTimeout(fit, 350));
+    const close = () => {
+      if (vvo && vvo.removeEventListener) { vvo.removeEventListener('resize', fit); vvo.removeEventListener('scroll', fit); }
+      window.removeEventListener('resize', fit);
+      if (box) { box.remove(); box = null; }
+    };
     const ok = () => {
       const tc = box.querySelector('.tc');
-      if (tc && !tc.checked) { err.textContent = 'Постав галочку згоди з правилами'; return; }
+      if (tc && !tc.checked) { err.textContent = 'Постав галочку згоди з правилами'; const l = box.querySelector('.tn-l'); if (l) { l.style.outline = '2px solid #ff6050'; l.style.outlineOffset = '2px'; } return; }
       if (tc) { st.terms = 1; persist(); }
       if (setName(inp.value)) { close(); if (done) done(true); }
       else err.textContent = 'Тільки букви й цифри, 2–16 символів, без матів';
     };
     box.querySelector('.o').onclick = ok;
     box.querySelector('.c').onclick = () => { close(); if (done) done(false); };
+    box.querySelector('.tn-x').onclick = () => { close(); if (done) done(false); };
     inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') ok(); if (e.key === 'Escape') { close(); if (done) done(false); } });
     ['keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
+    // на телефоні клавіатуру не відкриваємо одразу — спершу видно все вікно (правила, кнопки); поле — дотиком
+    const touch = G.isMobile && G.isMobile();
+    if (touch) return;
     setTimeout(() => inp.focus(), 50);
   }
 
@@ -46306,6 +46473,7 @@ G.RU = {
     G.drawEntities(ctx, r);
     if (G.perf.on) G.perf.mk('r:обʼєкти');
     call(G.world, 'drawOverlay', ctx, r);
+    if (G.events) G.events.emit('draw:above', ctx); // Round 69: поверх крон дерев (силуети босів крізь листя)
     call(G.ui, 'drawWorld', ctx);
     if (G.perf.on) G.perf.mk('r:бульбашки');
     G.camera.reset(ctx);
