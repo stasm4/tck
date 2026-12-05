@@ -23609,10 +23609,11 @@ G.RU = {
 
   // ═══ Боси «Втечі»: власні великі моделі (Майор, Рекс, Спецназ ТЦК) — малюються піксель за пікселем, з контуром ═══
   const bossCache = {};
+  G.events.on('gfx:lost', () => { for (const k in bossCache) delete bossCache[k]; });
   function bossImg(kind, back, frame) {
     const key = kind + (back ? 'B' : 'F') + (frame & 1);
     if (bossCache[key]) return bossCache[key];
-    const D = { major: [30, 46], rex: [36, 48], spec: [26, 40] }[kind] || [30, 46], W = D[0], H = D[1];
+    const D = { major: [30, 46], rex: [36, 48], spec: [26, 40], gryaz: [38, 46], babka: [24, 36], voenkom: [30, 48], cop: [24, 42], general: [36, 54] }[kind] || [30, 46], W = D[0], H = D[1];
     const c = G.util.makeCanvas(W + 2, H + 2), x = c.getContext('2d');
     const R = (cx, cy, w, h, col) => { x.fillStyle = col; x.fillRect(cx + 1, cy + 1, w, h); };
     const E = (cx, cy, rx, ry, col) => { x.fillStyle = col; for (let yy = -ry; yy <= ry; yy++) { const hw = Math.round(rx * Math.sqrt(Math.max(0, 1 - (yy * yy) / (ry * ry)))); x.fillRect(cx - hw + 1, cy + yy + 1, hw * 2 + 1, 1); } };
@@ -23642,6 +23643,75 @@ G.RU = {
       R(13, 15 + bob, 10, 4, SD);                                                              // шия
       R(12, 4 + bob, 12, 12, SK); R(12, 3 + bob, 12, 3, '#2a1e18'); R(20, 5 + bob, 4, 10, SD);
       if (!back) { R(11, 8 + bob, 14, 3, '#121216'); R(13, 8 + bob, 3, 1, '#6a7a9a'); R(20, 8 + bob, 3, 1, '#6a7a9a'); R(15, 13 + bob, 6, 1, '#8a4a3a'); R(14, 19 + bob, 8, 1, GOLD); }
+    } else if (kind === 'gryaz') { // Грязнулька: товстий, форма в плямах, кашкет набік, щетина
+      const OL = '#5f6c3a', OD = '#48522c', OH = '#74804a', MU = '#6b4a22', MD = '#4e3418', SK = '#d6a07c', SD = '#b88262';
+      R(9, 37 + Math.min(0, lA), 7, 7 - Math.min(0, lA), OD); R(22, 37 + Math.min(0, lB), 7, 7 - Math.min(0, lB), OD);
+      R(8, 43 + Math.min(0, lA), 9, 3, '#2a1c10'); R(21, 43 + Math.min(0, lB), 9, 3, '#2a1c10'); R(10, 44 + Math.min(0, lA), 4, 1, MU);
+      E(19, 28 + bob, 16, 11, OL); E(22, 30 + bob, 11, 8, OD); E(14, 25 + bob, 7, 5, OH);
+      R(10, 24 + bob, 5, 4, MU); R(24, 31 + bob, 7, 4, MU); R(16, 34 + bob, 4, 3, MD); R(27, 22 + bob, 3, 3, MU); R(6, 30 + bob, 3, 2, MD);
+      R(4, 35 + bob, 30, 2, '#3a2a18'); if (!back) { R(18, 21 + bob, 2, 3, '#e8e0c0'); R(18, 27 + bob, 2, 2, '#e8e0c0'); }
+      R(1, 20 + bob, 5, 13, OL); R(32, 20 + bob, 5, 13, OD); R(1, 31 + bob, 5, 3, SK); R(32, 31 + bob, 5, 3, SK); R(2, 25 + bob, 3, 3, MU);
+      E(19, 12 + bob, 8, 7, SK); R(19, 13 + bob, 8, 6, SD);
+      if (!back) { R(14, 11 + bob, 2, 2, '#1a1418'); R(22, 11 + bob, 2, 2, '#1a1418'); for (let i = 0; i < 6; i++) R(13 + i * 2, 16 + bob + (i & 1), 1, 1, '#5a4a3a'); R(16, 17 + bob, 6, 1, '#8a3d2a'); R(11, 13 + bob, 2, 2, MU); }
+      E(17, 5 + bob, 10, 3, OL); R(8, 6 + bob, 19, 3, OD); R(8, 7 + bob, 19, 1, '#7a2a24'); if (!back) R(5, 8 + bob, 9, 1, '#16121a'); R(12, 4 + bob, 3, 2, MU);
+    } else if (kind === 'babka') { // Бабка-донощиця: хустка в горох, окуляри, фіолетове пальто, сумка, телефон
+      const SC = '#c0392b', SCd = '#8f2320', CT = '#7e4bb8', CD = '#5e3591', SK = '#e8b08a', SD = '#c98f6c';
+      R(7, 30 + Math.min(0, lA), 4, 4 - Math.min(0, lA), '#3a3d44'); R(13, 30 + Math.min(0, lB), 4, 4 - Math.min(0, lB), '#3a3d44');
+      R(6, 33 + Math.min(0, lA), 6, 2, '#1b1b24'); R(12, 33 + Math.min(0, lB), 6, 2, '#1b1b24');
+      R(4, 15 + bob, 16, 16, CT); R(4, 28 + bob, 16, 3, CD); R(11, 15 + bob, 2, 16, CD); R(5, 18 + bob, 14, 1, CD);
+      R(1, 16 + bob, 3, 10, CT); R(20, 16 + bob, 3, 10, CD); R(1, 25 + bob, 3, 2, SK);
+      R(0, 22 + bob, 5, 7, '#8a5a32'); R(1, 21 + bob, 3, 1, '#6b4422');
+      if (!back) { R(19, 17 + bob, 4, 7, '#2a2c33'); R(20, 18 + bob, 2, 4, '#7fd6ea'); R(20, 24 + bob, 3, 2, SK); }
+      E(12, 9 + bob, 6, 6, SK); R(12, 10 + bob, 5, 5, SD);
+      if (!back) { R(7, 8 + bob, 10, 1, '#1b1b24'); R(7, 9 + bob, 4, 2, '#9bd3e6'); R(13, 9 + bob, 4, 2, '#9bd3e6'); R(10, 13 + bob, 4, 1, '#a0573a'); }
+      E(12, 6 + bob, 8, 5, SC); R(4, 6 + bob, 3, 9, SC); R(17, 6 + bob, 3, 9, SC); R(10, 14 + bob, 4, 3, SCd);
+      R(8, 3 + bob, 1, 1, '#f3e3a0'); R(13, 2 + bob, 1, 1, '#f3e3a0'); R(16, 5 + bob, 1, 1, '#f3e3a0'); R(5, 9 + bob, 1, 1, '#f3e3a0'); R(18, 11 + bob, 1, 1, '#f3e3a0');
+      if (!back) { R(4, 12 + bob, 3, 1, '#f3e3a0'); } else { R(8, 7 + bob, 8, 7, SC); R(10, 9 + bob, 1, 1, '#f3e3a0'); R(14, 11 + bob, 1, 1, '#f3e3a0'); }
+    } else if (kind === 'voenkom') { // Воєнком: парадна форма, «аеродром», окуляри, ключі від Гелика
+      const GR = '#3f5132', GD = '#2f3e25', GH = '#56693f', SK = '#eab08a', SD = '#cc9068', GO = '#ffd23a';
+      R(9, 37 + Math.min(0, lA), 5, 8 - Math.min(0, lA), '#1e2618'); R(17, 37 + Math.min(0, lB), 5, 8 - Math.min(0, lB), '#1e2618');
+      R(9, 37 + Math.min(0, lA), 1, 8, '#c03030'); R(21, 37 + Math.min(0, lB), 1, 8, '#c03030');
+      R(8, 45 + Math.min(0, lA), 7, 3, '#0c0c10'); R(16, 45 + Math.min(0, lB), 7, 3, '#0c0c10'); R(9, 45 + Math.min(0, lA), 3, 1, '#5a5a66');
+      E(15, 28 + bob, 11, 10, GR); E(18, 30 + bob, 7, 7, GD); E(12, 25 + bob, 5, 5, GH);
+      R(4, 35 + bob, 23, 2, '#2a1a10'); R(14, 35 + bob, 3, 2, GO);
+      if (!back) { for (let i = 0; i < 3; i++) R(8 + i * 3, 22 + bob, 2, 3, ['#d23b33', GO, '#4a8cff'][i]); R(19, 22 + bob, 3, 1, GO); R(19, 24 + bob, 3, 1, GO); }
+      R(1, 20 + bob, 5, 13, GR); R(25, 20 + bob, 5, 13, GD); R(1, 33 + bob, 5, 3, SK); R(25, 33 + bob, 5, 3, SK);
+      if (!back) { R(0, 35 + bob, 3, 3, '#c9ced6'); R(1, 37 + bob, 1, 2, '#8d939c'); }
+      R(3, 18 + bob, 7, 2, GO); R(21, 18 + bob, 7, 2, GO);
+      E(15, 12 + bob, 7, 7, SK); R(15, 13 + bob, 7, 6, SD);
+      if (!back) { R(9, 10 + bob, 13, 3, '#121216'); R(10, 10 + bob, 4, 1, '#6a7a9a'); R(17, 10 + bob, 4, 1, '#6a7a9a'); R(12, 16 + bob, 7, 1, '#8a4a3a'); R(11, 14 + bob, 9, 1, '#6a3a26'); }
+      E(15, 5 + bob, 14, 4, GR); R(3, 5 + bob, 25, 2, GD); R(5, 7 + bob, 21, 2, '#c03030'); E(15, 2 + bob, 8, 2, GH);
+      if (!back) { R(6, 9 + bob, 19, 1, '#0c0c10'); R(13, 2 + bob, 5, 4, GO); R(14, 3 + bob, 3, 2, '#c99a1e'); R(7, 7 + bob, 17, 1, GO); }
+    } else if (kind === 'cop') { // Лігавий: синя форма, кашкет з кокардою, жилет, кийок
+      const BL = '#24477e', BD = '#18335e', BH = '#3561a8', SK = '#e3a77c', SD = '#c48a62';
+      R(7, 31 + Math.min(0, lA), 5, 8 - Math.min(0, lA), BD); R(13, 31 + Math.min(0, lB), 5, 8 - Math.min(0, lB), BD);
+      R(6, 39 + Math.min(0, lA), 7, 3, '#0c0c10'); R(12, 39 + Math.min(0, lB), 7, 3, '#0c0c10');
+      R(4, 15 + bob, 17, 17, BL); R(5, 17 + bob, 15, 10, '#2a2e36'); R(4, 30 + bob, 17, 2, '#111');
+      if (!back) { R(6, 18 + bob, 13, 3, '#e8e8ee'); R(7, 19 + bob, 11, 1, BD); R(14, 22 + bob, 3, 3, '#f2c94c'); } else { R(5, 20 + bob, 15, 4, '#e8e8ee'); R(6, 21 + bob, 13, 2, BD); }
+      R(1, 16 + bob, 3, 12, BL); R(21, 16 + bob, 3, 12, BH); R(1, 27 + bob, 3, 3, SK); R(21, 27 + bob, 3, 3, SK);
+      if (!back) { R(22, 24 + bob, 2, 12, '#1b1b24'); R(22, 24 + bob, 2, 2, '#444'); }
+      E(12, 9 + bob, 6, 6, SK); R(12, 10 + bob, 5, 5, SD);
+      if (!back) { R(9, 9 + bob, 2, 2, '#1a1418'); R(14, 9 + bob, 2, 2, '#1a1418'); R(10, 13 + bob, 5, 1, '#8a4a3a'); }
+      E(12, 3 + bob, 8, 3, BL); R(4, 4 + bob, 17, 2, BD); R(4, 5 + bob, 17, 1, '#f2c94c');
+      if (!back) { R(5, 6 + bob, 15, 1, '#0c0c10'); R(11, 1 + bob, 3, 3, '#f2c94c'); }
+    } else if (kind === 'general') { // Генерал Бусифікатор: здоровий, лампаси, медалі, величезний кашкет, вуса
+      const OL = '#3d4c22', OD = '#2c3818', OH = '#55673a', SK = '#eab08a', SD = '#c88d66', GO = '#ffd23a', RD = '#c03030';
+      R(10, 42 + Math.min(0, lA), 6, 9 - Math.min(0, lA), OD); R(20, 42 + Math.min(0, lB), 6, 9 - Math.min(0, lB), OD);
+      R(10, 42 + Math.min(0, lA), 2, 9, RD); R(24, 42 + Math.min(0, lB), 2, 9, RD);
+      R(9, 50 + Math.min(0, lA), 8, 3, '#0c0c10'); R(19, 50 + Math.min(0, lB), 8, 3, '#0c0c10');
+      E(18, 32 + bob, 15, 12, OL); E(21, 35 + bob, 10, 8, OD); E(13, 28 + bob, 7, 6, OH);
+      R(4, 40 + bob, 28, 3, '#2a1a10'); R(16, 40 + bob, 4, 3, GO);
+      if (!back) {
+        for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) R(7 + i * 3, 23 + r * 3 + bob, 2, 2, [RD, GO, '#4a8cff', '#c0c6cf'][(i + r) % 4]);
+        R(22, 23 + bob, 5, 5, GO); R(23, 24 + bob, 3, 3, RD); R(24, 29 + bob, 2, 4, GO);
+        for (let i = 0; i < 4; i++) R(18, 22 + i * 4 + bob, 1, 1, GO);
+      }
+      R(0, 22 + bob, 6, 15, OL); R(30, 22 + bob, 6, 15, OD); R(0, 36 + bob, 6, 4, SK); R(30, 36 + bob, 6, 4, SK);
+      R(1, 19 + bob, 10, 3, GO); R(25, 19 + bob, 10, 3, GO); R(1, 19 + bob, 10, 1, '#c99a1e'); R(25, 19 + bob, 10, 1, '#c99a1e');
+      E(18, 13 + bob, 8, 8, SK); R(18, 14 + bob, 8, 7, SD);
+      if (!back) { R(13, 11 + bob, 3, 2, '#1a1418'); R(21, 11 + bob, 3, 2, '#1a1418'); R(12, 9 + bob, 5, 1, '#3a2a20'); R(20, 9 + bob, 5, 1, '#3a2a20'); R(11, 15 + bob, 15, 2, '#d8d4cc'); R(12, 17 + bob, 13, 1, '#bcb6aa'); R(15, 19 + bob, 7, 1, '#8a3d2a'); }
+      E(18, 5 + bob, 17, 5, OL); R(2, 6 + bob, 32, 3, OD); R(4, 8 + bob, 28, 2, RD); E(18, 1 + bob, 10, 2, OH);
+      if (!back) { R(3, 10 + bob, 30, 1, '#0c0c10'); R(14, 1 + bob, 8, 6, GO); R(16, 2 + bob, 4, 4, '#c99a1e'); R(5, 8 + bob, 26, 1, GO); R(9, 10 + bob, 18, 1, GO); }
     } else { // spec
       const BK = '#1d1e24', BD = '#121318', VE = '#2c3038', PO = '#3a3f4a';
       R(7, 29 + Math.min(0, lA), 5, 9 - Math.min(0, lA), BD); R(14, 29 + Math.min(0, lB), 5, 9 - Math.min(0, lB), BD);
@@ -23662,6 +23732,72 @@ G.RU = {
   }
   const GOLD = '#ffd23a';
   G.tck_bossImg = bossImg;
+  // Round 68: Гелік воєнкома — чорний G-клас: view 'side' (праворуч), 'front' (вниз), 'back' (вгору); f — кадр коліс/мигалки; hl — фари світять
+  function gelikImg(view, f, hl) {
+    const key = 'gel' + view + (f & 1) + (hl ? 1 : 0);
+    if (bossCache[key]) return bossCache[key];
+    const side = view === 'side', W = side ? 62 : 32, H = side ? 34 : 40;
+    const c = G.util.makeCanvas(W + 2, H + 2), x = c.getContext('2d');
+    const R = (cx, cy, w, h, col) => { x.fillStyle = col; x.fillRect(cx + 1, cy + 1, w, h); };
+    const K = '#121216', B = '#1c1d22', B2 = '#2a2c33', HL = '#4a4e58', CH = '#c9ced6', CH2 = '#8d939c', GL = '#3d5a73', GL2 = '#7fa6c4', T = '#0b0b0d', RM = '#5e636b';
+    const bl = f & 1 ? '#3a7bff' : '#ff3a3a', br = f & 1 ? '#ff3a3a' : '#3a7bff', Y = hl ? '#fff6c8' : '#ffd968';
+    if (side) {
+      // дах + багажник з фарами
+      R(15, 2, 32, 2, K); R(16, 2, 30, 1, CH2); R(24, 0, 6, 2, bl); R(31, 0, 6, 2, br);
+      // кабіна (квадратна, вертикальні стійки)
+      R(8, 4, 45, 13, K); R(9, 5, 43, 12, B); R(9, 5, 43, 1, HL);
+      R(10, 6, 9, 9, GL); R(11, 7, 2, 6, GL2);
+      R(21, 6, 12, 9, GL); R(22, 7, 3, 3, GL2); R(25, 9, 6, 6, '#e3a77c'); R(24, 7, 8, 2, '#3f5132'); R(24, 8, 8, 1, '#c03030'); R(26, 11, 4, 1, '#121216');
+      R(35, 6, 10, 9, GL); R(36, 7, 2, 5, GL2);
+      R(47, 6, 5, 8, GL); R(47, 6, 1, 8, GL2);
+      R(19, 5, 2, 12, K); R(33, 5, 2, 12, K); R(45, 5, 2, 12, K);
+      R(52, 7, 3, 3, K); R(53, 8, 2, 1, B2); // дзеркало
+      // нижня частина кузова
+      R(6, 16, 50, 1, K); R(6, 17, 50, 9, B); R(6, 17, 50, 1, HL); R(6, 21, 50, 1, '#3a3d46'); R(6, 25, 50, 1, K);
+      R(27, 19, 4, 1, CH); R(41, 19, 4, 1, CH); // ручки дверей
+      R(49, 18, 2, 2, '#ff8a3a'); // поворотник
+      // капот-ніс і фари
+      R(55, 11, 4, 15, K); R(56, 12, 3, 13, B2); R(56, 16, 4, 4, K); R(57, 17, 3, 2, Y); R(59, 12, 2, 4, '#ff8a3a');
+      R(54, 23, 8, 4, CH); R(54, 26, 8, 1, CH2);
+      // запаска ззаду
+      R(0, 9, 7, 14, K); R(1, 10, 5, 12, '#202024'); R(1, 13, 4, 6, RM); R(2, 14, 2, 4, CH); R(2, 15, 1, 2, K);
+      R(5, 20, 2, 4, '#c03030'); R(3, 24, 4, 2, CH2);
+      // поріг
+      R(13, 26, 34, 2, K); R(14, 26, 32, 1, CH2);
+      // колеса з арками
+      for (const wx of [15, 46]) {
+        R(wx - 8, 18, 16, 3, K); R(wx - 9, 20, 2, 4, K); R(wx + 7, 20, 2, 4, K); R(wx - 7, 19, 14, 1, '#2e3038');
+        R(wx - 6, 22, 12, 12, T); R(wx - 7, 24, 14, 8, T); R(wx - 4, 24, 8, 8, RM); R(wx - 3, 25, 6, 6, CH2); R(wx - 2, 26, 4, 4, CH);
+        R(wx - 1 + (f & 1), 27, 1, 2, K); R(wx - 1, 27 + (f & 1), 2, 1, K);
+      }
+    } else {
+      const front = view === 'front';
+      R(2, 9, 28, 24, K); R(3, 10, 26, 22, B); R(3, 10, 26, 1, HL);
+      R(1, 31, 4, 8, T); R(27, 31, 4, 8, T);
+      if (front) {
+        R(4, 11, 24, 8, K); R(5, 12, 22, 6, GL); R(6, 12, 5, 4, GL2); R(12, 14, 8, 4, '#e3a77c'); R(11, 12, 10, 2, '#3f5132');
+        R(5, 21, 22, 6, K); for (let i = 0; i < 5; i++) R(7 + i * 4, 22, 2, 4, CH2);
+        R(2, 21, 5, 5, K); R(3, 22, 3, 3, Y); R(25, 21, 5, 5, K); R(26, 22, 3, 3, Y);
+        R(13, 22, 6, 3, CH); R(14, 23, 4, 1, K);
+        R(1, 28, 30, 4, CH); R(1, 31, 30, 1, CH2); R(10, 29, 12, 2, '#e8e8e0'); R(11, 29, 10, 1, '#1b1b24');
+        if (hl) { R(3, 22, 3, 3, '#ffffff'); R(26, 22, 3, 3, '#ffffff'); }
+      } else {
+        R(4, 11, 24, 7, K); R(5, 12, 22, 5, GL); R(6, 12, 4, 3, GL2);
+        R(2, 20, 4, 6, '#a01818'); R(26, 20, 4, 6, '#a01818'); R(3, 21, 2, 2, '#ff5040'); R(27, 21, 2, 2, '#ff5040');
+        R(9, 18, 14, 14, K); R(10, 19, 12, 12, '#222'); R(12, 21, 8, 8, RM); R(14, 23, 4, 4, CH); R(15, 24, 2, 2, K);
+        R(1, 31, 30, 3, CH2); R(11, 32, 10, 2, '#e8e8e0');
+      }
+      R(0, 14, 3, 5, K); R(29, 14, 3, 5, K);
+      R(5, 6, 22, 3, K); R(7, 5, 8, 3, bl); R(17, 5, 8, 3, br); R(6, 4, 20, 1, K);
+    }
+    const img = x.getImageData(0, 0, W + 2, H + 2), d = img.data, o = new Uint8ClampedArray(d);
+    const A = (xx, yy) => xx >= 0 && yy >= 0 && xx < W + 2 && yy < H + 2 && d[(yy * (W + 2) + xx) * 4 + 3] > 0;
+    for (let yy = 0; yy < H + 2; yy++) for (let xx = 0; xx < W + 2; xx++) { const i = (yy * (W + 2) + xx) * 4; if (d[i + 3]) continue; if (A(xx - 1, yy) || A(xx + 1, yy) || A(xx, yy - 1) || A(xx, yy + 1)) { o[i] = 14; o[i + 1] = 12; o[i + 2] = 18; o[i + 3] = 255; } }
+    img.data.set(o); x.putImageData(img, 0, 0);
+    bossCache[key] = c; return c;
+  }
+  G.tck_gelikImg = gelikImg;
+  G.tck_flip = (img) => flipC(img);
   const flipCache = new WeakMap();
   function flipC(img) { let f = flipCache.get(img); if (f) return f; f = G.util.makeCanvas(img.width, img.height); const g = f.getContext('2d'); g.translate(img.width, 0); g.scale(-1, 1); g.drawImage(img, 0, 0); flipCache.set(img, f); return f; }
   // важкі кроки боса: земля трусится (сильніше, що ближче до гравця) і пил з-під чобіт
@@ -23671,7 +23807,7 @@ G.RU = {
     if (!mv || ph === t._stepPh) { t._stepPh = ph; return; }
     t._stepPh = ph;
     const p = G.player, d = p ? Math.hypot(p.x - t.x, p.y - t.y) : 999;
-    const pow = t.bossSkin === 'rex' ? 4 : t.bossSkin === 'major' ? 3 : 1.5;
+    const pow = { rex: 4, major: 3, gryaz: 3.5, general: 5, voenkom: 3, cop: 1.5, babka: 0.6 }[t.bossSkin] || 1.5;
     if (d < 220 && G.camera && G.camera.shake) G.camera.shake(pow * (1 - d / 260), 140);
     if (G.juice && G.juice.dust) try { G.juice.dust(t.x, t.y + t.h / 2, 4); } catch (e) { /* */ }
   }
@@ -39555,6 +39691,11 @@ G.RU = {
     major: { name: 'БОС: МАЙОР', desc: 'величезний Майор з мегафоном особисто', color: '#f7c948' },
     rex: { name: 'БОС: РЕКСИ', desc: 'здоровенні ТЦКшники — бийся або тікай', color: '#ff8a3a' },
     spec: { name: 'БОС: СПЕЦНАЗ ТЦК', desc: 'чорна форма, бігають швидко, бʼють боляче', color: '#ff4040' },
+    gryaz: { name: 'БОС: ГРЯЗНУЛЬКА', desc: 'смердить так, що ноги не йдуть — і лишає багно', color: '#9bbf3a' },
+    babka: { name: 'БОС: БАБКА', desc: 'побачить — подзвонить у ТЦК. Вибий телефон!', color: '#c08af0' },
+    voenkom: { name: 'БОС: ВОЄНКОМ', desc: 'таранить джипом — заманюй у стіни', color: '#ff4040' },
+    ligavi: { name: 'БОС: ЛІГАВІ', desc: 'поліція з бусом: свисток — і всі ТЦК на тебе', color: '#4a8cff' },
+    general: { name: 'БОС: ГЕНЕРАЛ', desc: 'фінальний бос. Кличе підкріплення', color: '#f2c94c' },
     oblava: { name: 'ОБЛАВА', desc: 'три буси зʼїжджаються до тебе', color: '#ff6050' },
     marsh: { name: 'МАРШРУТКА-РЯТІВНИЦЯ', desc: 'маршрутки не зупиняють, їдь до 6 зупинок', color: '#93c25b' },
     snitch: { name: 'ПИЛЬНІ ГРОМАДЯНИ', desc: 'здають удвічі швидше', color: '#c08af0' },
@@ -39863,7 +40004,7 @@ G.RU = {
     if (m > 0) { S.combo = m; S.bestCombo = Math.max(S.bestCombo, m); }
   }
   G.events.on('tck:knockout', (d) => {
-    if (S && S.bossList && d && d.tck && S.bossList.indexOf(d.tck) >= 0 && S.bossList.every((t) => t.ko || !t.alive)) { big(S.bossKind === 'rex' ? 'РЕКСІВ ПОКЛАДЕНО!' : 'СПЕЦНАЗ РОЗБИТО!', 1800, { color: '#93c25b', size: 24 }); if (G.slowmo) G.slowmo(0.4, 700); addScore('combo', 400 * S.wave, d.tck, 'БОС! +' + 400 * S.wave, '#f7c948'); }
+    if (S && S.bossList && d && d.tck && S.bossList.indexOf(d.tck) >= 0 && S.bossList.every((t) => t.ko || !t.alive)) { big((BOSS_HUD[S.bossKind] || BOSS_HUD.spec)[3], 1800, { color: '#93c25b', size: 24 }); if (G.slowmo) G.slowmo(0.4, 700); addScore('combo', 400 * S.wave, d.tck, 'БОС! +' + 400 * S.wave, '#f7c948'); }
     if (S && S.major && d && d.tck === S.major) { big('МАЙОРА ВИРУБАНО!', 1800, { color: '#f7c948', size: 24 }); if (G.slowmo) G.slowmo(0.4, 700); addScore('combo', 300 * S.wave, d.tck, 'МАЙОР! +' + 300 * S.wave, '#f7c948'); }
   });
 
@@ -39977,10 +40118,20 @@ G.RU = {
   // Round 20: не більше одного «важкого» модифікатора; хвиля Майора — лише Майор; 1–2 — без модифікаторів;
   // з 8-ї хвилі до важкого може додатися легкий (дощ / блекаут / маршрутка / тривога)
   const MOD_HARD = ['oblava', 'sprint', 'snitch'], MOD_SOFT = ['rain', 'blackout', 'marsh', 'alarm'];
+  // Round 68: боси — що далі, то рідше й сильніше: 5 Майор, 10 Рекси, 15 Спецназ, 25 Грязнулька, 35 Бабка, 50 Воєнком, 70 Лігаві, 100 Генерал;
+  // після 100-ї — кожні 20 хвиль випадковий бос (сильніший з кожним разом)
+  const BOSS_IDS = ['major', 'rex', 'spec', 'gryaz', 'babka', 'voenkom', 'ligavi', 'general'];
+  const BOSS_AT = { 5: 'major', 10: 'rex', 15: 'spec', 25: 'gryaz', 35: 'babka', 50: 'voenkom', 70: 'ligavi', 100: 'general' };
+  function bossFor(n) {
+    if (BOSS_AT[n]) return BOSS_AT[n];
+    if (n > 100 && n % 20 === 0) return BOSS_IDS[(n / 20 * 5 + 3) % BOSS_IDS.length];
+    return null;
+  }
+  const bossMod = () => (S && S.modOn ? BOSS_IDS.find((id) => S.modOn[id]) : null);
   function modsFor(n) {
     if (S.forceMods) { const f = S.forceMods; S.forceMods = null; return f.slice(); } // тести
     if (S.mode === 'daily') return (S.plan.combo || []).slice();
-    if (n % 5 === 0) return [['major', 'rex', 'spec'][Math.floor(n / 5 - 1) % 3]]; // хвиля-бос
+    const bk = bossFor(n); if (bk) return [bk]; // хвиля-бос
     if (n <= 2) return [];
     const prev = S.mods || [];
     const pick = (pool) => { const q = pool.filter((id) => prev.indexOf(id) < 0); const L = q.length ? q : pool; return L[Math.floor(G.rng.next() * L.length)]; };
@@ -40016,7 +40167,7 @@ G.RU = {
     const p = G.player;
     // Round 29: ТЦК, що здались у минулій хвилі, не лишаються стояти біля гравця в новій
     if (!first && G.tck && G.tck.list) for (const t of G.tck.list) if (t.alive && !t.ko && t.state === 'give_up') t.fadeOut = true;
-    S.wave = n; S.waveT = 0; S.overtime = false; S.majorThisWave = false; S.major = null; S.bossList = null; S.bossKind = null; S.bossIntro = null; S.bossFallback = null; S.bossBeaten = false; S.bossLock = false; S.late = false; S.cleared = false; S.clearT = 0;
+    S.wave = n; S.waveT = 0; S.overtime = false; S.majorThisWave = false; S.major = null; S.bossList = null; S.bossKind = null; S.bossIntro = null; S.gelik = null; S.bt = {}; S.stinkT = 0; S.bossFallback = null; S.bossBeaten = false; S.bossLock = false; S.late = false; S.cleared = false; S.clearT = 0;
     S.waveContact = !!(G.tck && G.tck.chaseActive);
     S.contacts[n] = S.contacts[n] || 0;
     S.waveScore = 0; S.povistka = false; S.dispatches = 0;
@@ -40153,6 +40304,7 @@ G.RU = {
       if (!k) continue;
       if (mul) v *= Math.pow(1 + k, S.perks[id]); else v += k * S.perks[id];
     }
+    if (name === 'speed' && S.stinkT > 0) v *= 0.68; // сморід Грязнульки / багно
     if (name === 'speed' && stacks('adrenaline') && G.player && G.player.maxHp && G.player.hp < G.player.maxHp * 0.3) v *= 1.2;
     return v;
   }
@@ -40358,6 +40510,22 @@ G.RU = {
     major: { name: 'МАЙОР', sub: 'ГРОМАДЯНИНЕ! ВИ ОТОЧЕНІ!', col: '#f7c948', dark: '#6a4a08', n: 1, k: 3 },
     rex: { name: 'РЕКСИ', sub: 'МИ — РЕКСИ. ДОКУМЕНТИ!', col: '#ff8a3a', dark: '#6a2a08', n: 2, k: 2.6 },
     spec: { name: 'СПЕЦНАЗ ТЦК', sub: 'ВСІМ СТОЯТИ! РУКИ ЗА ГОЛОВУ!', col: '#ff4040', dark: '#5a0a12', n: 3, k: 2.8 },
+    gryaz: { name: 'ГРЯЗНУЛЬКА', sub: 'Я НЕ МИВСЯ З 2022-ГО!', col: '#9bbf3a', dark: '#2e3a10', n: 1, k: 2.9 },
+    babka: { name: 'БАБКА-ДОНОЩИЦЯ', sub: 'АЛЛО, ТЦК? ВІН ТУТ, У КУРТЦІ!', col: '#c08af0', dark: '#3a1a5a', n: 1, k: 3.4 },
+    voenkom: { name: 'ВОЄНКОМ НА ГЕЛИКУ', sub: 'З ДОРОГИ, ПРИЗОВНИК!', col: '#ff4040', dark: '#5a0a12', n: 1, k: 2.2, img: (f) => G.tck_gelikImg ? G.tck_gelikImg('side', f, true) : null },
+    ligavi: { name: 'ЛІГАВІ', sub: 'ДОКУМЕНТИКИ! БЕЗПРЕДЕЛ!', col: '#4a8cff', dark: '#0a1a4a', n: 3, k: 2.8, skin: 'cop' },
+    general: { name: 'ГЕНЕРАЛ БУСИФІКАТОР', sub: 'ВСІХ — У БУС! ЦЕ НАКАЗ!', col: '#f2c94c', dark: '#5a4a08', n: 1, k: 3.1 },
+  };
+  // назва на смузі HP · колір · показувати кількість · фраза після перемоги
+  const BOSS_HUD = {
+    major: ['БОС: МАЙОР З МЕГАФОНОМ', '#f7c948', false, 'МАЙОРА ВИРУБАНО!'],
+    rex: ['БОС: РЕКСИ', '#ff8a3a', true, 'РЕКСІВ ПОКЛАДЕНО!'],
+    spec: ['БОС: СПЕЦНАЗ ТЦК', '#ff4040', true, 'СПЕЦНАЗ РОЗБИТО!'],
+    gryaz: ['БОС: ГРЯЗНУЛЬКА', '#9bbf3a', false, 'ГРЯЗНУЛЬКУ ВІДМИТО!'],
+    babka: ['БОС: БАБКА-ДОНОЩИЦЯ', '#c08af0', false, 'БАБКА БІЛЬШЕ НЕ ДЗВОНИТЬ!'],
+    voenkom: ['БОС: ВОЄНКОМ', '#ff4040', false, 'ВОЄНКОМА ДЕМОБІЛІЗОВАНО!'],
+    ligavi: ['БОС: ЛІГАВІ', '#4a8cff', true, 'ЛІГАВИХ РОЗІГНАНО!'],
+    general: ['БОС: ГЕНЕРАЛ БУСИФІКАТОР', '#f2c94c', true, 'ГЕНЕРАЛА ПЕРЕМОЖЕНО!!!'],
   };
   const INTRO_T = 4.3;
   function bossIntro(kind) {
@@ -40371,6 +40539,7 @@ G.RU = {
   const ease = (x) => 1 - Math.pow(1 - clamp01(x), 3);
   const backOut = (x) => { x = clamp01(x); const c = 2.2; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
   const silCache = {};
+  G.events.on('gfx:lost', () => { for (const k in silCache) delete silCache[k]; });
   function bossSil(img, key, col) { const k = key + col; if (silCache[k]) return silCache[k]; const c = G.util.makeCanvas(img.width, img.height), x = c.getContext('2d'); x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); silCache[k] = c; return c; }
   function drawBossIntro(ctx, u) {
     const bi = S && S.bossIntro; if (!bi) return;
@@ -40399,7 +40568,7 @@ G.RU = {
       ctx.globalAlpha = 0.7 * (1 - out) * (e > REV ? 1 : 0.4); ctx.fillStyle = gl; ctx.fillRect(cx - 130, cy - 130, 260, 260); ctx.globalAlpha = 1;
     }
     // 3) бос: спершу чорний силует росте з глибини, на REV — спалах і колір
-    const img = G.tck_bossImg ? G.tck_bossImg(bi.kind, false, Math.floor(G.realTime * 6) % 2) : null;
+    const img = info.img ? info.img(Math.floor(G.realTime * 6) % 2) : G.tck_bossImg ? G.tck_bossImg(info.skin || bi.kind, false, Math.floor(G.realTime * 6) % 2) : null;
     if (img) {
       const g0 = backOut((e - 0.2) / 0.7), K = info.k * (0.35 + 0.65 * g0) * (1 + out * 1.5);
       ctx.imageSmoothingEnabled = false;
@@ -40435,7 +40604,7 @@ G.RU = {
       }
     }
     // 4) імʼя — кожна літера «гупає» з хроматичним зсувом
-    const name = (G.tr ? G.tr(info.name) : info.name), size = name.length > 8 ? 22 : 32, LT = 1.15, step = 0.075;
+    const name = (G.tr ? G.tr(info.name) : info.name), size = name.length > 14 ? 17 : name.length > 8 ? 22 : 32, LT = 1.15, step = name.length > 14 ? 0.05 : 0.075;
     let tx = Math.round(W * 0.05 - out * W), ty = Math.round(H * 0.38);
     u.text(ctx, (G.tr ? G.tr('БОС · ХВИЛЯ') : 'БОС · ХВИЛЯ') + ' ' + bi.wave, tx, ty - 14, { size: 9, color: info.col, shadow: true });
     let xx = tx;
@@ -40492,8 +40661,10 @@ G.RU = {
     return Math.round(base * hp * (1 + 0.5 * lap) * (1 + 0.5 * (pl - 1)));
   }
   function spawnBoss() {
-    const kind = S.modOn.rex ? 'rex' : S.modOn.spec ? 'spec' : 'major';
+    const kind = bossMod() || 'major';
     if (kind === 'major') return spawnMajor();
+    if (kind === 'voenkom') return spawnVoenkom();
+    if (NEW_BOSS[kind]) return spawnSquad(kind);
     if (!G.bus || !G.bus.spawnDrop || !G.tck) return;
     S.majorThisWave = true; S.bossKind = kind; S.bossList = [];
     if (G.tck.forceChase) G.tck.forceChase('major');
@@ -40529,6 +40700,272 @@ G.RU = {
     G.bus.spawnDrop(110, 320, { crew: 3, crewTypes: ['rude', 'polite', 'tired'], onCrew });
     if (G.tck.setWanted) G.tck.setWanted(3);
     bossIntro('major');
+  }
+
+  // ═══════════════════════════ Round 68: нові боси ═══════════════════════════
+  // HP фіксовані (не множаться на «коло» — інакше на 100-й хвилі генерала не пробити); після 100-ї — +30% за кожен повтор
+  const NEW_BOSS = {
+    gryaz: { hp: 900, speed: 58, w: 16, crew: ['rude', 'tired'], line: 'Я НЕ МИВСЯ З 2022-ГО! ОБІЙМЕМОСЬ?' },
+    babka: { hp: 350, speed: 50, w: 10, crew: ['polite', 'rude', 'tired'], line: 'Алло, ТЦК? Він тут!' },
+    ligavi: { hp: 600, speed: 96, w: 10, crew: ['sprinter', 'rude', 'rude'], squad: 3, skin: 'cop', line: 'ДОКУМЕНТИКИ! ЛИЦЕМ ДО СТІНИ!' },
+    general: { hp: 3000, speed: 72, w: 16, crew: ['rude', 'rude', 'polite'], line: 'ВСІХ — У БУС! ЦЕ НАКАЗ!' },
+    voenkom: { hp: 1100, speed: 82, w: 14 },
+  };
+  const GEL_CRASH = 3;
+  function newBossHp(kind) {
+    const n = S.wave, rep = n > 100 ? 1 + 0.3 * Math.floor((n - 100) / 20) : 1;
+    const pl = G.coop && G.coop.inGame ? Math.max(1, G.coop.players || 1) : 1;
+    return Math.round(NEW_BOSS[kind].hp * rep * (1 + 0.5 * (pl - 1)));
+  }
+  function makeBoss(t, kind) {
+    const cfg = NEW_BOSS[kind];
+    t.isMajor = true; t.isBoss = true; t.stamina = 999; t.bossKind2 = kind;
+    t.bossSkin = cfg.skin || kind; t.w = cfg.w; t.maxHp = t.hp = newBossHp(kind); t.speed = cfg.speed;
+    if (kind === 'babka') t.P = Object.assign({}, t.P, { hit: 4, firstStrike: false, grabCd: 2 });
+    if (kind === 'general') t.P = Object.assign({}, t.P, { hit: 16 });
+    if (kind === 'gryaz') { const d0 = t.draw; t.draw = function (ctx) { drawStink(ctx, this, true); d0.call(this, ctx); drawStink(ctx, this, false); }; }
+    S.bossList.push(t);
+    return t;
+  }
+  function spawnSquad(kind) {
+    if (!G.bus || !G.bus.spawnDrop || !G.tck) return;
+    const cfg = NEW_BOSS[kind], nb = cfg.squad || 1;
+    S.majorThisWave = true; S.bossKind = kind; S.bossList = []; S.bt = { callCd: 7, whistleCd: 9, reinfCd: 14 };
+    if (G.tck.forceChase) G.tck.forceChase('major');
+    S.bossHpTotal = nb * newBossHp(kind);
+    S.bossT0 = S.waveT;
+    const onCrew = (t, i) => {
+      if (!S.bossList || S.bossList.length >= nb || (nb === 1 && i !== 0)) return;
+      makeBoss(t, kind);
+      if (S.bossList.length === 1 && G.ui && G.ui.bubble) G.ui.bubble(t, cfg.line, 2400, { style: 'shout' });
+    };
+    S.bossFallback = { n: Math.max(nb, cfg.crew.length), types: cfg.crew, onCrew };
+    const bus = G.bus.spawnDrop(110, 320, { crew: cfg.crew.length, crewTypes: cfg.crew, onCrew });
+    if (kind === 'ligavi' && bus) policeBus(bus);
+    if (G.tck.setWanted) G.tck.setWanted(3);
+    bossIntro(kind);
+  }
+  // поліцейський бус: мигалки і напис над дахом (сам бус — той самий, малюємо поверх)
+  function policeBus(bus) {
+    if (bus._police) return; bus._police = true;
+    const d0 = bus.draw;
+    bus.draw = function (ctx) {
+      d0.call(this, ctx);
+      if (!S || S.bossKind !== 'ligavi') return;
+      const f = Math.floor(G.realTime * 6) % 2, x = Math.round(this.x), y = Math.round(this.y - (this.h || 16) / 2 - 16);
+      ctx.fillStyle = '#121216'; ctx.fillRect(x - 9, y, 18, 4);
+      ctx.fillStyle = f ? '#3a7bff' : '#ff3a3a'; ctx.fillRect(x - 8, y + 1, 7, 2);
+      ctx.fillStyle = f ? '#ff3a3a' : '#3a7bff'; ctx.fillRect(x + 1, y + 1, 7, 2);
+      ctx.globalAlpha = 0.25; ctx.fillStyle = f ? '#3a7bff' : '#ff3a3a'; ctx.beginPath(); ctx.arc(x + (f ? -5 : 5), y + 2, 14, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+      if (G.ui && G.ui.gfx) G.ui.gfx.text(ctx, 'ПОЛІЦІЯ', x, y - 9, { size: 7, align: 'center', color: '#e8f0ff', outline: '#0a1a4a' });
+    };
+  }
+  // сморід Грязнульки: зелені хмарки й мухи
+  function drawStink(ctx, t, back) {
+    if (t.ko || !t.alive) return;
+    const tm = G.realTime, cx = t.x, cy = t.y - 18;
+    if (back) {
+      ctx.save(); ctx.globalAlpha = 0.16;
+      for (let i = 0; i < 6; i++) { const a = tm * 0.7 + i * 1.05, r = 26 + 6 * Math.sin(tm * 1.3 + i); ctx.fillStyle = i % 2 ? '#8fb04a' : '#6f9a2a'; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.55, 12 + 3 * Math.sin(tm * 2 + i), 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore(); return;
+    }
+    ctx.fillStyle = '#16121a';
+    for (let i = 0; i < 5; i++) { const a = tm * (3 + i * 0.7) + i * 2, r = 12 + 5 * Math.sin(tm * 5 + i * 3); ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy - 14 + Math.sin(a * 1.3) * r * 0.6), 1, 1); }
+    ctx.globalAlpha = 0.7; ctx.fillStyle = '#a8c860';
+    for (let i = 0; i < 3; i++) { const k = (tm * 0.8 + i / 3) % 1; ctx.fillRect(Math.round(cx - 8 + i * 8 + Math.sin(tm * 3 + i) * 2), Math.round(cy - 20 - k * 18), 2, 1); }
+    ctx.globalAlpha = 1;
+  }
+  // калюжа багна (Грязнулька)
+  class Mud extends G.Entity {
+    constructor(x, y) { super(x, y, 18, 8, 'decor'); this.body = 'manual'; this.t = 0; this.life = 14; this.r = 9 + Math.random() * 4; }
+    get shadow() { return false; }
+    update(dt) { this.t += dt; if (this.t > this.life || !S || S.bossKind !== 'gryaz') this.alive = false; }
+    draw(ctx) {
+      const a = Math.min(1, this.t * 3, (this.life - this.t) / 2);
+      ctx.save(); ctx.globalAlpha = 0.85 * a; ctx.fillStyle = '#4e3418';
+      ctx.beginPath(); ctx.ellipse(this.x, this.y, this.r, this.r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#6b4a22'; ctx.beginPath(); ctx.ellipse(this.x - 2, this.y - 1, this.r * 0.6, this.r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+  // ── Воєнком на Гелику: джип таранить; врізався у стіну 3 рази — воєнком вилазить і бʼється сам ──
+  function gelikSpot(p) {
+    for (let tries = 0; tries < 60; tries++) {
+      const a = G.rng.next() * Math.PI * 2, r = 170 + G.rng.next() * 90, x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r;
+      if (G.physics.rectSolid(x, y, 46, 22)) continue;
+      if (G.world.onCarriage && !G.world.onCarriage(x, y) && tries < 40) continue;
+      return { x, y };
+    }
+    return null;
+  }
+  class Gelik extends G.Entity {
+    constructor(x, y) {
+      super(x, y, 40, 12, 'decor'); this.body = 'manual';
+      this.st = 'enter'; this.t = 0; this.life = 0; this.sp = 0; this.ang = 0; this.crashes = 0; this.charges = 0;
+      this.hitP = false; this.out = false; this.smoke = []; this.view = 'side'; this.flip = false; this.f = 0;
+      const p = G.player; if (p) this.ang = Math.atan2(p.y - y, p.x - x);
+    }
+    go(st) { this.st = st; this.t = 0; }
+    solidAt(x, y) { return G.physics.rectSolid(x, y, 26, 12); }
+    // повільно впритул до стіни — шукаємо вільний напрям (±30°…±120°), щоб обʼїхати
+    unstick(dt) {
+      const a0 = this.ang;
+      for (const da of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) {
+        this.ang = a0 + da; const sp = this.sp; this.sp = Math.max(this.sp, 60);
+        if (this.move(dt)) { this.sp = sp; return true; }
+        this.sp = sp;
+      }
+      this.ang = a0; return false;
+    }
+    move(dt) {
+      const nx = this.x + Math.cos(this.ang) * this.sp * dt, ny = this.y + Math.sin(this.ang) * this.sp * dt;
+      if (this.solidAt(nx, ny)) return false;
+      this.x = nx; this.y = ny; return true;
+    }
+    turnTo(tx, ty, rate, dt) {
+      const want = Math.atan2(ty - this.y, tx - this.x); let d = want - this.ang;
+      while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+      this.ang += Math.max(-rate * dt, Math.min(rate * dt, d));
+    }
+    crash() {
+      this.crashes++; this.sp = 0; this.go('crash');
+      sfx('hit'); sfx('brakes'); if (G.camera && G.camera.shake) G.camera.shake(9, 450);
+      if (navigator.vibrate) try { navigator.vibrate(80); } catch (e) { /* */ }
+      for (let i = 0; i < 14; i++) this.smoke.push({ x: this.x + Math.cos(this.ang) * 18, y: this.y - 8, vx: (Math.random() - 0.5) * 50, vy: -20 - Math.random() * 30, t: 0, life: 0.8 + Math.random() * 0.8, s: 3 + Math.random() * 4 });
+      const lines = ['Мій Гелік!!!', 'Хто тут поставив стіну?!', 'Я тебе однаково призву!', 'Страховка не покриє…'];
+      if (G.ui && G.ui.bubble) G.ui.bubble({ x: this.x, y: this.y - 24 }, lines[(this.crashes - 1) % lines.length], 1600, { style: 'shout' });
+      if (G.ui && G.ui.bigText && this.crashes < GEL_CRASH) big('БАЦ! ' + this.crashes + '/' + GEL_CRASH, 800, { color: '#ff8a3a', size: 18 });
+      addScore('combo', 150 * this.crashes, this, 'ТАРАН У СТІНУ! +' + 150 * this.crashes, '#ff8a3a');
+    }
+    exitDriver() {
+      this.out = true; this.go('wreck');
+      if (!G.tck || !G.tck.spawnGroup) return;
+      const side = this.view === 'side' ? 0 : 14;
+      const out = G.tck.spawnGroup(this.x + side, this.y + 12, 1, ['rude'], { state: 'chase', exact: true });
+      const t = out && out[0]; if (!t) return;
+      makeBoss(t, 'voenkom');
+      S.bossHpTotal = t.maxHp;
+      if (G.ui && G.ui.bubble) G.ui.bubble(t, 'ВСЕ! ТЕПЕР Я ТЕБЕ САМ ПРИЗВУ!', 2400, { style: 'shout' });
+      big('ВОЄНКОМ ВИЛІЗ!', 1200, { color: '#ff4040', size: 22 });
+      if (G.tck.forceChase) G.tck.forceChase('major');
+    }
+    update(dt) {
+      this.t += dt; this.life += dt; this.f = Math.floor(G.realTime * 6);
+      for (const q of this.smoke) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.96; }
+      this.smoke = this.smoke.filter((q) => q.t < q.life);
+      if ((this.st === 'crash' || this.st === 'wreck') && Math.random() < dt * 8) this.smoke.push({ x: this.x + Math.cos(this.ang) * 14 + (Math.random() - 0.5) * 8, y: this.y - 10, vx: (Math.random() - 0.5) * 12, vy: -18 - Math.random() * 10, t: 0, life: 1.2, s: 3 + Math.random() * 3 });
+      const p = G.player;
+      if (this.st === 'wreck') { if (this.t > 30) this.alive = false; return; }
+      if (!p || !S || S.caught) { this.sp = Math.max(0, this.sp - 300 * dt); this.move(dt); return; }
+      const dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy);
+      if (this.st === 'enter') {
+        this.turnTo(p.x, p.y, 2.5, dt); this.sp = Math.min(150, this.sp + 200 * dt);
+        if (!this.move(dt)) this.unstick(dt);
+        if (d < 150 || this.t > 3) this.go('aim');
+      } else if (this.st === 'aim') {
+        this.sp = Math.max(0, this.sp - 400 * dt); this.move(dt);
+        this.turnTo(p.x, p.y, 5, dt);
+        if (this.life > 45) { this.go('giveup'); return; }
+        if (this.t > 0.85) { this.go('charge'); this.hitP = false; this.charges++; sfx('horn'); }
+      } else if (this.st === 'charge' || this.st === 'brake') {
+        if (this.st === 'charge') { this.sp = Math.min(260, this.sp + 460 * dt); if (this.t < 0.35) this.turnTo(p.x, p.y, 1.2, dt); if (this.t > 1.7) { this.go('brake'); sfx('brakes'); } }
+        else { this.sp = Math.max(0, this.sp - 420 * dt); if (this.sp <= 0) this.go(this.life > 40 ? 'giveup' : 'aim'); }
+        if (!this.move(dt)) { if (this.sp > 70) { this.crash(); return; } this.unstick(dt); }
+        if (!this.hitP && this.sp > 90 && d < 18 && !p.hidden && !p.riding && typeof p.hurt === 'function') {
+          this.hitP = true;
+          if (p.hurt(22, { x: this.x, y: this.y, source: 'gelik', knock: 220 })) { sfx('hit'); if (G.camera && G.camera.shake) G.camera.shake(6, 250); }
+        }
+        if (G.tck) for (const t of G.tck.list) if (t.alive && !t.ko && !t.isBoss && Math.hypot(t.x - this.x, t.y - this.y) < 16 && this.sp > 90 && !t._gelHit) {
+          t._gelHit = true; t.takeHit({ damage: 60, stun: 1.6, kx: Math.cos(this.ang) * 170, ky: Math.sin(this.ang) * 170, x: this.x, y: this.y });
+          G.after(1500, () => { t._gelHit = false; }, {});
+        }
+      } else if (this.st === 'crash') {
+        if (this.t > 2.0) {
+          if (this.crashes >= GEL_CRASH) { this.exitDriver(); return; }
+          const a0 = this.ang; this.ang = a0 + Math.PI; this.sp = 40; this.move(0.25); this.ang = a0; this.sp = 0;
+          this.go('aim');
+        }
+      } else if (this.st === 'giveup') { // ніяк не врізався — сам виходить «розібратися»
+        this.exitDriver();
+      }
+      const c = Math.cos(this.ang), sn = Math.sin(this.ang);
+      this.view = Math.abs(c) >= Math.abs(sn) * 0.75 ? 'side' : sn > 0 ? 'front' : 'back'; this.flip = c < 0;
+    }
+    draw(ctx) {
+      if (!G.tck_gelikImg) return;
+      const hl = this.st === 'aim' && Math.floor(this.t * 10) % 2 === 0;
+      let img = G.tck_gelikImg(this.view, this.st === 'wreck' ? 0 : this.f, hl);
+      if (this.view === 'side' && this.flip && G.tck_flip) img = G.tck_flip(img);
+      const shake = this.st === 'aim' ? Math.round((Math.random() - 0.5) * 2) : 0;
+      if (this.st === 'wreck') { ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, (30 - this.t) / 2)); }
+      ctx.drawImage(img, Math.round(this.x - img.width / 2) + shake, Math.round(this.y + 7 - img.height));
+      if (this.st === 'wreck') ctx.restore();
+      if (this.st === 'charge' && this.sp > 150) { ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = '#ffffff'; for (let i = 0; i < 4; i++) ctx.fillRect(Math.round(this.x - Math.cos(this.ang) * (26 + i * 7)), Math.round(this.y - 12 + i * 4 - Math.sin(this.ang) * (26 + i * 7)), 6, 1); ctx.restore(); }
+      for (const q of this.smoke) { ctx.globalAlpha = 0.55 * (1 - q.t / q.life); ctx.fillStyle = q.t < 0.2 ? '#ffb040' : '#5a5a62'; ctx.fillRect(Math.round(q.x - q.s / 2), Math.round(q.y - q.s / 2), Math.round(q.s), Math.round(q.s)); }
+      ctx.globalAlpha = 1;
+    }
+  }
+  function spawnVoenkom() {
+    const p = G.player; if (!p) return;
+    S.majorThisWave = true; S.bossKind = 'voenkom'; S.bossList = []; S.bossFallback = null; S.bossT0 = S.waveT;
+    S.bossHpTotal = newBossHp('voenkom');
+    const sp = gelikSpot(p) || { x: p.x + 160, y: p.y };
+    S.gelik = bossEnt(new Gelik(sp.x, sp.y));
+    if (G.tck.forceChase) G.tck.forceChase('major');
+    if (G.tck.setWanted) G.tck.setWanted(2);
+    bossIntro('voenkom');
+  }
+  // поведінка босів щокадру
+  function bossEnt(e) { G.addEntity(e); (S.bossEnts || (S.bossEnts = [])).push(e); return e; }
+  function bossTick(dt, p) {
+    if (S.bossEnts && S.bossEnts.length) { for (const e of S.bossEnts) if (e.alive) e.update(dt); S.bossEnts = S.bossEnts.filter((e) => e.alive); }
+    if (S.stinkT > 0) S.stinkT -= dt;
+    const bt = S.bt || (S.bt = {});
+    const live = S.bossList ? S.bossList.filter((t) => t.alive && !t.ko) : [];
+    if (!live.length || !p || S.bossIntro) return;
+    const k = S.bossKind, b = live[0], d = Math.hypot(p.x - b.x, p.y - b.y);
+    if (k === 'gryaz') {
+      if (d < 46 && !p.hidden) { S.stinkT = 0.25; bt.fu = (bt.fu || 0) - dt; if (bt.fu <= 0) { bt.fu = 5; if (G.ui && G.ui.bubble) G.ui.bubble(p, G.rng.pick(['Фу-у-у!', 'Чим це смердить?!', 'Очі ріже!']), 1200, { style: 'say' }); } }
+      bt.mud = (bt.mud || 0) - dt;
+      if (bt.mud <= 0 && Math.hypot(b.vx || 0, b.vy || 0) > 10) { bt.mud = 1.6; bossEnt(new Mud(b.x, b.y + 3)); }
+      for (const e of S.bossEnts || []) if (e instanceof Mud && e.alive && Math.abs(e.x - p.x) < e.r && Math.abs(e.y - p.y) < e.r * 0.5) { S.stinkT = 0.25; break; }
+    } else if (k === 'babka') {
+      bt.callCd = (bt.callCd == null ? 7 : bt.callCd) - dt;
+      const sees = d < 200 && !p.hidden && !p.riding;
+      if (sees && bt.callCd < 2 && !bt.warned) { bt.warned = true; if (G.ui && G.ui.bubble) G.ui.bubble(b, 'Зараз-зараз подзвоню…', 1500, { style: 'say' }); }
+      if (sees && bt.callCd <= 0) {
+        bt.callCd = 9; bt.warned = false;
+        if (G.ui && G.ui.bubble) G.ui.bubble(b, G.rng.pick(['АЛЛО, ТЦК?! ВІН ТУТ!', 'Синочку, приїжджайте, він тут!', 'Записуйте адресу!']), 2000, { style: 'shout' });
+        sfx('shout'); dispatch('babka', 1);
+      }
+    } else if (k === 'ligavi') {
+      bt.whistleCd = (bt.whistleCd == null ? 9 : bt.whistleCd) - dt;
+      if (bt.whistleCd <= 0) {
+        bt.whistleCd = 11; sfx('whistle_fab');
+        big('БЕЗПРЕДЕЛ!', 900, { color: '#4a8cff', size: 18 });
+        if (G.ui && G.ui.bubble) G.ui.bubble(b, G.rng.pick(['Свисток! Всі сюди!', 'Документики!', 'Пройдемо у відділок!']), 1600, { style: 'shout' });
+        if (G.tck.forceChase) G.tck.forceChase('cops');
+        if (G.tck.setWanted) G.tck.setWanted(3);
+      }
+    } else if (k === 'general') {
+      const g = S.bossList[0];
+      if (g && g.alive && !g.ko) {
+        bt.reinfCd = (bt.reinfCd == null ? 14 : bt.reinfCd) - dt;
+        if (bt.reinfCd <= 0) { bt.reinfCd = 13; if (G.ui && G.ui.bubble) G.ui.bubble(g, 'ПІДКРІПЛЕННЯ! ВСІ СЮДИ!', 1800, { style: 'shout' }); dispatch('general', 2); }
+        const hk = g.hp / g.maxHp;
+        if (hk < 0.5 && !bt.rage) {
+          bt.rage = true; g.speed = 96; g.P = Object.assign({}, g.P, { hit: 24, grabCd: 0.8 });
+          big('ГЕНЕРАЛ РОЗЛЮТИВСЯ!', 1400, { color: '#ff4040', size: 22 }); if (G.camera && G.camera.shake) G.camera.shake(8, 500);
+          if (G.ui && G.ui.bubble) G.ui.bubble(g, 'ТИ МЕНЕ РОЗСЕРДИВ, ПРИЗОВНИКУ!', 2000, { style: 'shout' });
+        }
+        if (hk < 0.25 && !bt.rex && G.tck.spawnGroup) {
+          bt.rex = true;
+          const out = G.tck.spawnGroup(g.x + 20, g.y, 2, ['rude', 'rude'], { state: 'chase', exact: true }) || [];
+          for (const t of out) { t.isMajor = true; t.isBoss = true; t.stamina = 999; t.bossSkin = 'rex'; t.w = 14; t.maxHp = t.hp = Math.round(newBossHp('general') * 0.12); t.speed = 74; S.bossList.push(t); }
+          big('РЕКСИ, ДО МЕНЕ!', 1300, { color: '#ff8a3a', size: 22 });
+        }
+      }
+    }
   }
 
   // ═══════════════════════════ Підбирачки на шляху ═══════════════════════════
@@ -40745,7 +41182,8 @@ G.RU = {
     // модифікатори з часом
     if (S.modOn.alarm && !S.alarmDone && S.waveT >= 10) { S.alarmDone = true; if (G.missions && G.missions.forceEvent) G.missions.forceEvent('air_raid', 20); big('ТРИВОГА! ТЦК В УКРИТТІ — БІЖИ!', 1800, { color: '#ff6050', size: 18 }); }
     if (S.waveT < 1) S.alarmDone = false;
-    if ((S.wave % 5 === 0 || S.modOn.major || S.modOn.rex || S.modOn.spec) && !S.majorThisWave && S.waveT >= 6) spawnBoss();
+    if (bossMod() && !S.majorThisWave && S.waveT >= 6) spawnBoss();
+    bossTick(dt, p);
     if (S.major && S.major.alive && !S.major.ko) {
       S.megaT -= dt;
       if (S.megaT <= 0) { S.megaT = 4 + G.rng.next() * 3; if (G.ui && G.ui.bubble) G.ui.bubble(S.major, MEGA[Math.floor(G.rng.next() * MEGA.length)], 2000, { style: 'shout' }); }
@@ -40765,8 +41203,9 @@ G.RU = {
     const g = S.goal;
     const inGoal = g && !p.hidden && !p.riding && Math.hypot(p.x - g.x, p.y - g.y) < 28;
     // хвиля-бос: евакуація відкривається лише після перемоги над босом
-    const bossWave = S.mode !== 'daily' && (S.wave % 5 === 0 || S.modOn.major || S.modOn.rex || S.modOn.spec);
-    let bossPend = S.majorThisWave && !S.major && !(S.bossList && S.bossList.length); // бус з босом ще їде
+    const bossWave = S.mode !== 'daily' && !!bossMod();
+    const gelUp = !!(S.gelik && S.gelik.alive && !S.gelik.out);
+    let bossPend = S.majorThisWave && !S.major && !(S.bossList && S.bossList.length) && !gelUp; // бус з босом ще їде
     if (bossPend && S.bossFallback && S.waveT - (S.bossT0 || 0) > 4 && G.tck && G.tck.spawnGroup) {
       const a = G.rng.next() * Math.PI * 2, fb = S.bossFallback; S.bossFallback = null;
       const out = G.tck.spawnGroup(p.x + Math.cos(a) * 110, p.y + Math.sin(a) * 70, fb.n, fb.types, { state: 'chase' });
@@ -40774,7 +41213,7 @@ G.RU = {
       if (G.tck.forceChase) G.tck.forceChase('major');
     }
     if (bossPend && S.waveT - (S.bossT0 || 0) > 30) bossPend = false; // страховка
-    const bossUp = !!(bossWave && (!S.majorThisWave || bossPend || (S.major && S.major.alive && !S.major.ko) || (S.bossList && S.bossList.some((t) => t.alive && !t.ko))));
+    const bossUp = !!(bossWave && (!S.majorThisWave || bossPend || gelUp || (S.major && S.major.alive && !S.major.ko) || (S.bossList && S.bossList.some((t) => t.alive && !t.ko))));
     if (bossWave && !bossUp && !S.bossBeaten) { S.bossBeaten = true; big('БОСА ПЕРЕМОЖЕНО! БІЖИ ДО ТОЧКИ!', 1800, { color: '#93c25b', size: 18 }); S.waveDur = Math.max(S.waveDur, S.waveT + 25); }
     S.bossLock = bossUp;
     if (bossUp) {
@@ -41141,10 +41580,16 @@ G.RU = {
       if (S.cam && S.cam.fly) u.text(ctx, 'ДИВИСЬ: ЇДУТЬ ПО ТЕБЕ!', VW() / 2, 22, { size: 10, align: 'center', color: blink ? '#ff6050' : '#fde98f', outline: '#1a0e20', shadow: true });
       // Майор — смуга HP
       const mj = S.major, bl = S.bossList && S.bossList.filter((t) => t.alive && !t.ko);
-      if ((mj && mj.alive && !mj.ko) || (bl && bl.length)) { // смуга HP боса
+      const gk = S.gelik && S.gelik.alive && !S.gelik.out ? S.gelik : null;
+      if (gk) { // фаза Гелика: замість HP — скільки разів ще врізатися
         const bw = 180, bx = Math.round(VW() / 2 - bw / 2), by = VH() - 22;
-        const col = S.bossKind === 'spec' ? '#ff4040' : S.bossKind === 'rex' ? '#ff8a3a' : '#f7c948';
-        const name = S.bossKind === 'spec' ? 'БОС: СПЕЦНАЗ ТЦК · ' + bl.length : S.bossKind === 'rex' ? 'БОС: РЕКСИ · ' + bl.length : 'БОС: МАЙОР З МЕГАФОНОМ';
+        u.panel(ctx, bx - 4, by - 12, bw + 8, 22, { fill: 'rgba(42,26,46,0.92)', border: '#ff4040' });
+        u.text(ctx, 'ВОЄНКОМ НА ГЕЛИКУ · ЗАМАНИ В СТІНУ', VW() / 2, by - 10, { size: 8, align: 'center', color: '#ff4040', shadow: true });
+        for (let i = 0; i < GEL_CRASH; i++) u.rect(ctx, i < gk.crashes ? '#93c25b' : '#4a1a22', bx + i * (bw / GEL_CRASH) + 1, by, bw / GEL_CRASH - 2, 5);
+      } else if ((mj && mj.alive && !mj.ko) || (bl && bl.length)) { // смуга HP боса
+        const bw = 180, bx = Math.round(VW() / 2 - bw / 2), by = VH() - 22;
+        const bh = BOSS_HUD[S.bossKind] || BOSS_HUD.major, col = bh[1];
+        const name = bh[0] + (bh[2] && bl && bl.length > 1 ? ' · ' + bl.length : '');
         let hp = 0, max = 0; if (bl && bl.length) for (const t of S.bossList) { hp += Math.max(0, t.ko ? 0 : t.hp); max += t.maxHp; } else { hp = mj.hp; max = mj.maxHp; }
         u.panel(ctx, bx - 4, by - 12, bw + 8, 22, { fill: 'rgba(42,26,46,0.92)', border: col });
         u.text(ctx, name, VW() / 2, by - 10, { size: 8, align: 'center', color: col, shadow: true });
