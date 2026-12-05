@@ -1157,7 +1157,11 @@ window.TCK_WORLD_VER = '5e94b5005c';
     let elapsed = (ts - last) / 1000;
     last = ts;
     if (elapsed > 0.25) elapsed = 0.25; // вкладка була неактивна
-    acc += elapsed;
+    // Round 67: кадр екрана ≈ кратний кроку гри (30 Гц гра на 30/60/144 Гц, 60 на 60) — рівно k кроків, без накопичення
+    // дрібних похибок таймера. Інакше раз на кілька кадрів 0 кроків (кадр-дубль), а потім 2 (стрибок) — «ривки».
+    const kSnap = Math.round(elapsed / G.cfg.DT);
+    if (kSnap >= 1 && kSnap <= 4 && Math.abs(elapsed - kSnap * G.cfg.DT) < G.cfg.DT * 0.12 && acc < G.cfg.DT * 0.5) { acc = kSnap * G.cfg.DT + 1e-7; }
+    else acc += elapsed;
     fpsAcc += elapsed; fpsN++;
     if (fpsAcc >= 0.5) { G.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
     let n = 0;
@@ -39514,6 +39518,10 @@ G.RU = {
     { id: 'oberig', name: 'Оберіг від бабусі', rar: 'epic', max: 1, icon: 'cross', desc: 'Кожна хвиля: повне здоровʼя і 5 с недоторканності.' },
     { id: 'prayer', name: 'Бабусина молитва', rar: 'epic', max: 3, icon: 'cross', desc: 'Один раз тебе вирвуть із рук ТЦК. Бабуся молилась.' },
     { id: 'traffic', name: 'Корки на Харківському', rar: 'epic', max: 2, icon: 'bus', desc: 'Буси приїжджають на 25% рідше.' },
+    // Безкінечні бонуси: з'являються, лише коли звичайні перки вже всі зібрано (пізні хвилі), брати можна скільки завгодно
+    { id: 'aptechka', name: 'Аптечка з АТБ', rar: 'common', max: 1e9, rep: true, icon: 'heart', desc: 'Повне здоровʼя і 5 с недоторканності.' },
+    { id: 'premiya', name: 'Премія від кума', rar: 'rare', max: 1e9, rep: true, icon: 'coin', desc: 'Одразу +очки: що далі хвиля, то більше.' },
+    { id: 'yashchyk', name: 'Ящик бананів', rar: 'common', max: 1e9, rep: true, icon: 'banana', desc: 'Прямо зараз поруч 4 банани.' },
   ];
   const PERK_BY_ID = {};
   for (const p of PERKS) PERK_BY_ID[p.id] = p;
@@ -39734,7 +39742,7 @@ G.RU = {
     const r = rngFor(wave);
     const out = [];
     let guard = 0;
-    const avail = (p) => out.indexOf(p) < 0 && stacks(p.id) < p.max && !perkLocked(p.id);
+    const avail = (p) => !p.rep && out.indexOf(p) < 0 && stacks(p.id) < p.max && !perkLocked(p.id);
     while (out.length < 3 && guard++ < 200) {
       let tot = 0;
       for (const k in RAR) tot += RAR[k].w;
@@ -39745,6 +39753,7 @@ G.RU = {
       out.push(pool[Math.floor(r() * pool.length)]);
     }
     if (out.length < 3) for (const p of PERKS) if (out.length < 3 && avail(p)) out.push(p);
+    if (out.length < 3) for (const p of PERKS) if (out.length < 3 && p.rep && out.indexOf(p) < 0) out.push(p); // усі перки зібрано — безкінечні бонуси
     return out;
   }
 
@@ -40110,7 +40119,7 @@ G.RU = {
     const pk = S.offers[i];
     if (!pk) return false;
     S.perks[pk.id] = (S.perks[pk.id] || 0) + 1;
-    S.order.push(pk.id);
+    if (!pk.rep) S.order.push(pk.id);
     S.offers = null;
     applyPerkNow(pk);
     G.events.emit('mode:perk', { id: pk.id, wave: S.wave });
@@ -40128,6 +40137,9 @@ G.RU = {
     if (pk.id === 'radar') p.addBuff('radar', 25);
     if (pk.id === 'hood') p.addBuff('disguise', 15);
     if (pk.id === 'banana') spawnBananas(2);
+    if (pk.id === 'yashchyk') spawnBananas(4);
+    if (pk.id === 'aptechka') { p.heal(p.maxHp); p.invuln = Math.max(p.invuln || 0, 5); }
+    if (pk.id === 'premiya') addScore('pickup', 2000 + 100 * S.wave, p, 'ПРЕМІЯ', '#f7c948');
     if (pk.id === 'granny') G.after(2000, () => spawnGranny(), {});
     if (pk.id === 'traffic' || pk.id === 'belly') { const m = G.run && G.run.mission; if (m) { const d = difficulty(S.wave + 1); m.busRate = d.busRate; m.tckSpeed = d.tckSpeed; } }
   }
@@ -44484,6 +44496,7 @@ G.RU = {
       if (pk.id === 'salo') { p.maxHp = CFG.HP + G.progress.bonus('maxHp'); p.hp = p.maxHp; }
       if (pk.id === 'radar' && p.addBuff) p.addBuff('radar', 25);
       if (pk.id === 'hood' && p.addBuff) p.addBuff('disguise', 15);
+      if (pk.id === 'aptechka') { p.hp = p.maxHp; p.invuln = Math.max(p.invuln || 0, 5); }
       if (pk.id === 'prayer') gPerks._revive = (gPerks._revive || 0) + 1;
     } catch (e) {}
   }
