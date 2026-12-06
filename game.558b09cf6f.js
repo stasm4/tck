@@ -16893,7 +16893,17 @@ G.RU = {
     ctx.imageSmoothingEnabled = true;
     // 1) тепло і контраст (вечір — помаранчевіше)
     const lq = LQ();
-    if (lq < 0) { ctx.restore(); return; } // «мін» (слабкі планшети): без кольорової обробки кадру — ніч і вогні лишаються
+    if (lq < 0) { // «мін» (слабкі планшети): без дорогої обробки, але пора доби лишається — 1–2 дешеві заливки (Round 70:
+      // раніше тут не було нічого, і коли автоякість падала на «мін», вечірній захід миттєво ставав білим днем)
+      ctx.globalCompositeOperation = 'multiply';
+      if (eve && w > 0.02 && day > 0.02) {
+        ctx.globalAlpha = Math.min(1, (0.1 + 0.4 * w) * day); ctx.fillStyle = '#ffb06a'; ctx.fillRect(0, 0, VW, VH);
+        ctx.globalAlpha = 0.22 * w * day; ctx.fillStyle = '#c8b0e0'; ctx.fillRect(0, 0, VW, VH);
+      } else if (!custom && !eve && S.up && S.elev < 0.3) {
+        ctx.globalAlpha = 0.38 * (0.3 - S.elev) / 0.3; ctx.fillStyle = '#e8b4c4'; ctx.fillRect(0, 0, VW, VH);
+      } else if (day > 0.02) { ctx.globalAlpha = 0.08 * day; ctx.fillStyle = '#ffd8b0'; ctx.fillRect(0, 0, VW, VH); }
+      ctx.restore(); return;
+    }
     if (lq >= 2) {
       ctx.globalCompositeOperation = 'soft-light';
       ctx.globalAlpha = (0.1 + (eve ? 0.3 : 0.2) * w) * day;
