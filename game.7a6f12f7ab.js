@@ -768,8 +768,26 @@ window.TCK_WORLD_VER = '5e94b5005c';
   // ───────────────────────── Канвас і масштаб ─────────────────────────
   // G.ctx — логічний буфер VIEW_W×270 (Round 18: VIEW_W 480..640 за пропорцією екрана); наприкінці кадру він масштабується цілим множником на екран.
   G.canvas = null; G.ctx = null; G.screen = null; G.screenCtx = null; G.scale = 1;
+  // Round 71: сторінка не має прокручуватись узагалі. Але фокус у полі вводу / scrollIntoView / системна клавіатура
+  // можуть «зсунути» body чи html (overflow:hidden усе одно прокручується програмно) або visualViewport —
+  // тоді вся гра зʼїжджає вниз/вгору, поки не перемкнешся між програмами. Повертаємо все на 0.
+  function editing() { try { const a = document.activeElement; return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && !a.readOnly); } catch (e) { return false; } }
+  G.unscroll = function () {
+    if (editing()) return false;
+    let moved = false;
+    try {
+      const de = document.documentElement, b = document.body, se = document.scrollingElement;
+      if (window.scrollX || window.scrollY || window.pageYOffset) { window.scrollTo(0, 0); moved = true; }
+      for (const el of [de, b, se]) if (el && (el.scrollTop || el.scrollLeft)) { el.scrollTop = 0; el.scrollLeft = 0; moved = true; }
+      const vv = window.visualViewport;
+      if (vv && Math.abs((vv.scale || 1) - 1) < 0.01 && (Math.abs(vv.offsetTop) > 0.5 || Math.abs(vv.offsetLeft) > 0.5)) { window.scrollTo(0, 0); moved = true; }
+    } catch (e) { /* */ }
+    return moved;
+  };
+
   G.resize = function () {
     if (!G.screen) return;
+    G.unscroll();
     G._drawn = false; // після зміни розміру — обовʼязково перемалювати
     // safe-area (виріз/«чубчик», смужка home на iPhone): body має padding env(safe-area-inset-*), канвас — у середині
     const sa = G.safeArea = readSafeArea();
@@ -817,6 +835,14 @@ window.TCK_WORLD_VER = '5e94b5005c';
     const cap = Math.min((G.gfx && G.gfx.p && G.gfx.p.maxScale) || 99, G.isMobile() ? 3 : 99); // телефон: ×3 досить для піксель-арту, більше — лише зайва робота
     const s = Math.max(1, Math.min(cap, Math.ceil(fit * (window.devicePixelRatio || 1))));
     const cw = Math.round(TW * fit) + 'px', ch = Math.round(TH * fit) + 'px';
+    // Round 71: канвас ставимо явно у видиму область (fixed + left/top), а не центруванням у body —
+    // body (100dvh) на деяких Android буває вищим за видиму частину, і тоді гра «зʼїжджала» вниз
+    if (G.screen.style) {
+      const st = G.screen.style, L = Math.round((aw - Math.round(TW * fit)) / 2) + 'px', T = Math.round((ah - Math.round(TH * fit)) / 2) + 'px';
+      if (st.position !== 'fixed') st.position = 'fixed';
+      if (st.left !== L) st.left = L;
+      if (st.top !== T) st.top = T;
+    }
     if (G.scale === s && G.screen.width === TW * s && G.screen.height === TH * s && G.screen.style && G.screen.style.width === cw && G.screen.style.height === ch) return;
     G.scale = s;
     if (G.screen.width !== TW * s) G.screen.width = TW * s;
@@ -1348,9 +1374,23 @@ window.TCK_WORLD_VER = '5e94b5005c';
     document.addEventListener('focusout', () => setTimeout(G.resize, 350)); // Round 70: клавіатура сховалась — повний розмір
     // Round 69: панель браузера може зʼявитися/зникнути без події resize — раз на секунду звіряємо розмір (дешево)
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { G.resize(); setTimeout(G.resize, 300); } });
-    setInterval(() => { try { const b = document.body.getBoundingClientRect(), r = G.screen.getBoundingClientRect();
-      if (r.height > b.height + 1 || r.width > b.width + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1 || G._lastBodyH !== Math.round(b.height) || G._lastBodyW !== Math.round(b.width)) {
-        G._lastBodyH = Math.round(b.height); G._lastBodyW = Math.round(b.width); G.resize(); } } catch (e) { /* */ } }, 1000);
+    // Round 71: перевірка частіше (0.5 с) і ще й проти visualViewport та прокрутки сторінки
+    const check = () => { try {
+      if (editing()) return;
+      if (G.unscroll()) G._drawn = false;
+      const b = document.body.getBoundingClientRect(), r = G.screen.getBoundingClientRect(), vv = window.visualViewport;
+      const vh = Math.min(b.height, window.innerHeight || b.height, vv && vv.height > 0 && Math.abs((vv.scale || 1) - 1) < 0.01 ? vv.height : 1e9);
+      const vw = Math.min(b.width, window.innerWidth || b.width, vv && vv.width > 0 && Math.abs((vv.scale || 1) - 1) < 0.01 ? vv.width : 1e9);
+      const bad = r.height > vh + 1 || r.width > vw + 1 || r.top < -1 || r.bottom > vh + 1 || r.left < -1 || r.right > vw + 1;
+      if (bad || G._lastBodyH !== Math.round(vh) || G._lastBodyW !== Math.round(vw)) {
+        G._lastBodyH = Math.round(vh); G._lastBodyW = Math.round(vw); G.resize(); }
+    } catch (e) { /* */ } };
+    setInterval(check, 500);
+    window.addEventListener('scroll', () => { if (!editing()) G.unscroll(); }, { passive: true });
+    document.addEventListener('scroll', () => { if (!editing()) G.unscroll(); }, { passive: true, capture: true });
+    window.addEventListener('pageshow', () => { G.resize(); setTimeout(G.resize, 300); });
+    window.addEventListener('focus', () => setTimeout(G.resize, 100));
+    document.addEventListener('touchend', () => setTimeout(check, 60), { passive: true });
     G.input._attach(window, G.screen);
     if (G.touch && G.touch._attach) G.touch._attach(window, G.screen);
     if (G.screen.focus) G.screen.focus();
@@ -3153,7 +3193,8 @@ G.RU = {
   // ───────── розкладка (логічні px 480×270) ─────────
   const STICK_R = 31;            // радіус бази джойстика (Round 30: більший)
   const DEAD = 0.18;             // мертва зона (частка радіуса)
-  const RUN_AT = 0.85;           // далі — автобіг
+  const RUN_AT = 1.22;           // Round 71: біг — лише якщо палець витягнули ЗА коло (частка радіуса, без обмеження 1)
+  const RUN_OFF = 1.02;          // гістерезис: біг вимикається, коли палець повернувся всередину кола
   const STICK_IDLE = { x: 66, y: 206 };
   // Round 26: кнопки — піксельні таблички в стилі HUD, у куті під великим пальцем (міні-карта на сенсорі — вгорі, 70_ui)
   const BTNS = [
@@ -3253,23 +3294,23 @@ G.RU = {
   function stickUpdate(lx, ly) {
     let dx = lx - T.base.x, dy = ly - T.base.y;
     let len = Math.hypot(dx, dy);
-    const R = stR(), follow = R * 1.35;
+    const R = stR(), follow = R * 1.7;
     if (len > follow && !C().fixed) { // база «підтягується» за пальцем
       const k = (len - follow) / len;
       T.base.x += dx * k; T.base.y += dy * k;
       dx = lx - T.base.x; dy = ly - T.base.y; len = Math.hypot(dx, dy);
     }
-    const mag = Math.min(1, len / R);
+    const raw = len / R, mag = Math.min(1, raw);
     const kl = len > R ? R / len : 1;
     T.knob.x = T.base.x + dx * kl; T.knob.y = T.base.y + dy * kl;
     stick.active = true;
-    if (mag < DEAD || len < 0.001) { stick.x = stick.y = 0; stick.mag = 0; setDirs(0, 0, false); I.setVirtual('run', false, 'stick'); return; }
+    if (mag < DEAD || len < 0.001) { stick.x = stick.y = 0; stick.mag = 0; stick.run = false; setDirs(0, 0, false); I.setVirtual('run', false, 'stick'); return; }
     const ux = dx / len, uy = dy / len;
     const v = Math.min(1, (mag - DEAD) / 0.5); // повна хода вже на ~70% радіуса
     stick.x = ux * v; stick.y = uy * v; stick.mag = mag;
     setDirs(ux, uy, mag >= 0.35);
-    const wasRun = I.isDown('run');
-    I.setVirtual('run', mag >= (wasRun ? RUN_AT - 0.06 : RUN_AT), 'stick');
+    stick.run = raw >= (stick.run ? RUN_OFF : RUN_AT);
+    I.setVirtual('run', stick.run, 'stick');
   }
   function stickStart(id, lx, ly) {
     T.stickId = id;
@@ -3284,7 +3325,7 @@ G.RU = {
   }
   function stickEnd() {
     T.stickId = null;
-    stick.x = stick.y = stick.mag = 0; stick.active = false;
+    stick.x = stick.y = stick.mag = 0; stick.active = false; stick.run = false;
     setDirs(0, 0, false); I.setVirtual('run', false, 'stick');
     T.base.x = T.knob.x = STICK_IDLE.x; T.base.y = T.knob.y = STICK_IDLE.y;
   }
@@ -3654,10 +3695,12 @@ G.RU = {
   }
   function drawStick(ctx, full) {
     const U = G.ui && G.ui.gfx, STICK_R = stR();
-    const on = T.stickId != null, run = on && stick.mag >= RUN_AT;
+    const on = T.stickId != null, run = on && !!stick.run;
     const bx = Math.round(on ? T.base.x : STICK_IDLE.x), by = Math.round(on ? T.base.y : STICK_IDLE.y);
     const kx = Math.round(on ? T.knob.x : STICK_IDLE.x), ky = Math.round(on ? T.knob.y : STICK_IDLE.y);
     const f = on || full ? 1 : 0.62, accent = run ? '#f7c948' : CREAM;
+    // Round 71: зовнішнє кільце — зона бігу (видно, поки тримаєш джойстик)
+    if (on) ring(ctx, bx, by, Math.round(STICK_R * RUN_AT), 1, '#f7c948', run ? 0.75 : 0.28);
     disc(ctx, bx, by, STICK_R, 'rgba(42,26,46,1)', 0.62 * f);
     ring(ctx, bx, by, STICK_R, 2, INK, 0.95 * f);
     ring(ctx, bx, by, STICK_R - 2, 1, accent, (run ? 0.8 : 0.3) * f);
@@ -41961,9 +42004,56 @@ G.RU = {
     const lift = sel ? -4 - Math.round(Math.sin(G.realTime * 5)) : 0;
     ctx.save(); ctx.globalAlpha = pop;
     const y = r.y + lift + Math.round((1 - pop) * 20);
-    u.panel(ctx, r.x, y, r.w, r.h, { fill: sel ? 'rgba(58,40,70,0.98)' : 'rgba(36,24,44,0.96)', border: sel ? '#fde98f' : rc.c });
-    u.rect(ctx, rc.c, r.x + 2, y + 2, r.w - 4, 3);
-    if (pk.rar === 'epic') { const sh = (G.realTime * 80) % (r.w + 40) - 20; ctx.fillStyle = 'rgba(255,240,170,0.18)'; ctx.fillRect(Math.round(r.x + sh), y + 6, 6, r.h - 10); }
+    const epic = pk.rar === 'epic', T = G.realTime;
+    // Round 72: епічна картка — тепле золоте сяйво довкола, що «дихає»
+    if (epic) {
+      const pulse = 0.5 + 0.5 * Math.sin(T * 3);
+      for (let k = 1; k <= 5; k++) {
+        ctx.globalAlpha = pop * (0.34 - k * 0.055) * (0.6 + 0.4 * pulse);
+        ctx.fillStyle = k < 3 ? '#ffd860' : '#f7a830';
+        ctx.fillRect(r.x - k, y - k, r.w + k * 2, 1); ctx.fillRect(r.x - k, y + r.h + k - 1, r.w + k * 2, 1);
+        ctx.fillRect(r.x - k, y - k + 1, 1, r.h + k * 2 - 2); ctx.fillRect(r.x + r.w + k - 1, y - k + 1, 1, r.h + k * 2 - 2);
+      }
+      ctx.globalAlpha = pop;
+    }
+    u.panel(ctx, r.x, y, r.w, r.h, { fill: sel ? 'rgba(58,40,70,0.98)' : epic ? 'rgba(48,32,40,0.97)' : 'rgba(36,24,44,0.96)', border: sel ? '#fde98f' : rc.c });
+    if (epic) {
+      // верхня смужка: золотий градієнт + відблиск, що пробігає
+      const g = ctx.createLinearGradient(0, y + 2, 0, y + 5);
+      g.addColorStop(0, '#fff2b0'); g.addColorStop(0.5, '#f7c948'); g.addColorStop(1, '#c98a1c');
+      ctx.fillStyle = g; ctx.fillRect(r.x + 2, y + 2, r.w - 4, 3);
+      const bx = ((T * 70) % (r.w + 30)) - 15;
+      ctx.save(); ctx.beginPath(); ctx.rect(r.x + 2, y + 2, r.w - 4, 3); ctx.clip();
+      const gb = ctx.createLinearGradient(r.x + bx - 12, 0, r.x + bx + 12, 0);
+      gb.addColorStop(0, 'rgba(255,255,255,0)'); gb.addColorStop(0.5, 'rgba(255,255,240,0.95)'); gb.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gb; ctx.fillRect(r.x + bx - 12, y + 2, 24, 3); ctx.restore();
+      // м'яке тепле світіння всередині, зверху
+      const gi = ctx.createLinearGradient(0, y + 5, 0, y + 40);
+      gi.addColorStop(0, 'rgba(255,200,80,0.16)'); gi.addColorStop(1, 'rgba(255,200,80,0)');
+      ctx.fillStyle = gi; ctx.fillRect(r.x + 2, y + 5, r.w - 4, 35);
+      // відблиск по картці: косий мʼякий промінь раз на ~2.6 с (лише всередині картки)
+      const per = 2.6, ph = (T % per) / 1.1;
+      if (ph < 1) {
+        ctx.save(); ctx.beginPath(); ctx.rect(r.x + 2, y + 5, r.w - 4, r.h - 7); ctx.clip();
+        const cx = r.x - 40 + ph * (r.w + 80);
+        ctx.translate(cx, y + r.h / 2); ctx.transform(1, 0, -0.45, 1, 0, 0);
+        const gs = ctx.createLinearGradient(-16, 0, 16, 0);
+        gs.addColorStop(0, 'rgba(255,240,180,0)'); gs.addColorStop(0.45, 'rgba(255,240,180,0.22)'); gs.addColorStop(0.5, 'rgba(255,252,230,0.34)'); gs.addColorStop(0.55, 'rgba(255,240,180,0.22)'); gs.addColorStop(1, 'rgba(255,240,180,0)');
+        ctx.fillStyle = gs; ctx.fillRect(-16, -r.h / 2, 32, r.h);
+        ctx.restore();
+      }
+      // іскорки по кутах (піксельні хрестики, що мерехтять по черзі)
+      const sp = [[r.x + 1, y + 1], [r.x + r.w - 2, y + 1], [r.x + 1, y + r.h - 2], [r.x + r.w - 2, y + r.h - 2]];
+      for (let k = 0; k < 4; k++) {
+        const a = Math.max(0, Math.sin(T * 2.2 + k * 1.7));
+        if (a < 0.05) continue;
+        const [sx, sy] = sp[k], L = a > 0.7 ? 3 : 2;
+        ctx.globalAlpha = pop * a; ctx.fillStyle = '#fff6c8';
+        ctx.fillRect(sx - L, sy, L * 2 + 1, 1); ctx.fillRect(sx, sy - L, 1, L * 2 + 1);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(sx, sy, 1, 1);
+      }
+      ctx.globalAlpha = pop;
+    } else u.rect(ctx, rc.c, r.x + 2, y + 2, r.w - 4, 3);
     // іконка 3×
     const is = u.iconSize(pk.icon);
     u.rect(ctx, 'rgba(0,0,0,0.3)', r.x + r.w / 2 - 20, y + 12, 40, 32);
