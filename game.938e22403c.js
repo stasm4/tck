@@ -941,6 +941,7 @@ window.TCK_WORLD_VER = '5e94b5005c';
       box.appendChild(kb); box._vkFit = fit;
       draw();
       requestAnimationFrame(() => requestAnimationFrame(() => { kb.classList.add('on'); fit(); }));
+      setTimeout(() => { if (!kb.classList.contains('on')) { kb.classList.add('on'); fit(); } }, 120); // Round 75: запасний варіант, якщо rAF не спрацював
       window.addEventListener('resize', fit);
       inp.addEventListener('focus', () => inp.blur());
       const obs = new MutationObserver(() => { if (!box.isConnected) { window.removeEventListener('resize', fit); obs.disconnect(); } });
@@ -19833,10 +19834,14 @@ G.RU = {
       if (this.fly) {
         const f = this.fly;
         f.t += dt;
-        this.x += f.vx * dt; this.y += f.vy * dt;
-        this.z = Math.min(40, this.z + 45 * dt);
+        // Round 74: голуб розганяється і набирає висоту (швидше за бігуна), зникає лише за краєм екрана — не на очах
+        const acc = Math.min(1.9, 1 + f.t * 0.45);
+        this.x += f.vx * acc * dt; this.y += f.vy * acc * dt;
+        this.z = Math.min(160, this.z + (45 + f.t * 25) * dt);
         this.anim += dt * 12;
-        if (f.t > 2.2) this.alive = false;
+        const cam = G.camera, r = cam && cam.rect ? cam.rect() : null, m = 24;
+        const off = r ? (this.x < r.x - m || this.x > r.x + r.w + m || this.y - this.z < r.y - m || this.y - this.z > r.y + r.h + m) : f.t > 2.2;
+        if ((off && f.t > 0.4) || f.t > 14) this.alive = false;
         return;
       }
       this.idleT -= dt;
@@ -29627,7 +29632,7 @@ G.RU = {
   const PM = { view: 'main', focus: 0, t: 0, ask: null, drag: -1 };
   const PMW = 190, PMX = () => Math.round(VW() / 2 - PMW / 2);
   const TOUCH_CTRL = [
-    ['стік ліворуч', 'рух; до краю — біг'],
+    ['стік ліворуч', 'рух; за колом — біг'],
     ['УДАР', 'удар / штовхнути'],
     ['РИВОК', 'ривок уперед (рятує від захвату)'],
     ['ДІЯ', 'зʼявляється сама: сховатись, метро, сісти'],
@@ -38638,7 +38643,7 @@ G.RU = {
     const R = S.rfx;
     // усе в небі прив'язане до місця на мапі, а не до екрана: запамʼятовуємо камеру в момент появи
     for (const f of R.list) { if (f.cx == null && G.camera) { f.cx = G.camera.x; f.cy = G.camera.y; } f.t += dt; }
-    R.list = R.list.filter((f) => f.kind === 'shahed' ? (!f.gone && f.t < 45 && (f.t < f.life || shOnScreen(f))) : f.t < (f.kind === 'mg' ? 2.8 : 5.5));
+    R.list = R.list.filter((f) => f.kind === 'shahed' ? (!f.gone && f.t < 70 && (f.t < f.life || shNear(f))) : f.t < (f.kind === 'mg' ? 2.8 : 5.5));
     // рідко: шахед не збили — він пікірує в будинок поруч
     for (const f of R.list) if (f.kind === 'shahed' && f.dive && !f.down && !f.gone && f.t >= f.dive && !S.strikeOn) {
       const pos = shWorld(f), b = pickStrikeBuilding(110, 260) || (f.must ? (pickStrikeBuilding(40, 260, null, true) || pickStrikeBuilding(40, 300) || pickStrikeBuilding(40, 320, null, 'any')) : null);
@@ -38686,8 +38691,12 @@ G.RU = {
     return { kind: 'mg', t: t0 || 0, sx, sy, tx, ty, wob: Math.random() * 6 };
   }
   // ── позиція шахеда: на екрані (з урахуванням руху камери) і у світі ──
-  function shScreen(f) { const cam = G.camera || { x: 0, y: 0 }; return { x: G.cfg.VIEW_W * (f.x0 + f.vx * f.t) + (f.cx == null ? 0 : f.cx - cam.x), y: G.cfg.VIEW_H * f.y + (f.cy == null ? 0 : f.cy - cam.y) }; }
+  // Round 74: зсув від руху камери — з урахуванням наближення (zoom), інакше на телефоні (×1.5) небо «їхало» за героєм:
+  // шахед тепер рухається разом із землею, тобто летить рівною лінією над картою, хоч куди біжить герой
+  function shScreen(f) { const cam = G.camera || { x: 0, y: 0 }, z = cam.zoom || 1; return { x: G.cfg.VIEW_W * (f.x0 + f.vx * f.t) + (f.cx == null ? 0 : (f.cx - cam.x) * z), y: G.cfg.VIEW_H * f.y + (f.cy == null ? 0 : (f.cy - cam.y) * z) }; }
   function shOnScreen(f) { const p = shScreen(f); return p.x > -40 && p.x < G.cfg.VIEW_W + 40 && p.y > -40 && p.y < G.cfg.VIEW_H + 40; }
+  // не прибираємо, поки він хоч трохи поруч з екраном (герой біжить слідом — шахед не зникає на очах)
+  function shNear(f) { const p = shScreen(f), W = G.cfg.VIEW_W, H = G.cfg.VIEW_H; return p.x > -W * 0.6 && p.x < W * 1.6 && p.y > -H * 0.6 && p.y < H * 1.6; }
   function shWorld(f) { const p = shScreen(f), r = G.camera.rect(); return { x: r.x + p.x * r.w / G.cfg.VIEW_W, y: r.y + p.y * r.h / G.cfg.VIEW_H }; }
   // будинок для прильоту: фасад видно (обличчям до камери), перед героєм/камерою, на відстані minD..maxD
   const STRIKE_KIND = { panel: 1, khrush: 1, shop: 1, office: 1, tower: 1, np: 1, atb: 1 };
@@ -39010,7 +39019,7 @@ G.RU = {
     const cam = G.camera || { x: 0, y: 0 };
     for (const f of list) {
       if (f.t < 0) continue;
-      const ox = f.cx == null ? 0 : Math.round(f.cx - cam.x), oy = f.cy == null ? 0 : Math.round(f.cy - cam.y); // зсув від руху камери
+      const cz = cam.zoom || 1, ox = f.cx == null ? 0 : Math.round((f.cx - cam.x) * cz), oy = f.cy == null ? 0 : Math.round((f.cy - cam.y) * cz); // зсув від руху камери (Round 74: × zoom)
       if (f.kind === 'shahed') {
         if (f.down) continue;
         const sx = VW * (f.x0 + f.vx * f.t) + ox, sy = VH * f.y + oy;
@@ -39563,8 +39572,19 @@ G.RU = {
     // назва і день
     const tx = x + 104, ty = y + 14, ta = ease((t - 0.45) / 0.3);
     ctx.save(); ctx.globalAlpha = ta;
-    u.text(ctx, mi.title || '', tx, ty - (1 - ta) * 8, { size: 14, color: '#fde98f', shadow: true });
-    u.text(ctx, (mi.weekday ? mi.weekday + ', ' : '') + clock(mi.start || 0) + ' → дедлайн ' + clock(mi.deadline || 0), tx, ty + 18, { size: 7, color: '#8fc7e4' });
+    // Round 73: довга назва (нескінченний режим: «День 33: … Теща в…») не вилазить за картку —
+    // менший шрифт, далі перенос на 2 рядки, останній — з «…»
+    const tw = x + w - 10 - tx, title = mi.title || '';
+    let tl = [title], ts = 14;
+    for (const sz of [14, 12, 10]) { ts = sz; if (u.measure(title, sz) <= tw) break; }
+    if (u.measure(title, ts) > tw) {
+      ts = 10; tl = u.wrap(title, tw, ts);
+      if (tl.length > 2) { tl = tl.slice(0, 2); let l2 = tl[1]; while (l2.length > 1 && u.measure(l2 + '…', ts) > tw) l2 = l2.slice(0, -1); tl[1] = l2.replace(/[\s.,:;—-]+$/, '') + '…'; }
+    }
+    const lh = ts + 2;
+    tl.forEach((l, i) => u.text(ctx, l, tx, ty - (1 - ta) * 8 + i * lh + (tl.length > 1 ? -4 : 0), { size: ts, color: '#fde98f', shadow: true }));
+    const dy = tl.length > 1 ? ty - 4 + tl.length * lh + 2 : ty + 18;
+    u.text(ctx, (mi.weekday ? mi.weekday + ', ' : '') + clock(mi.start || 0) + ' → дедлайн ' + clock(mi.deadline || 0), tx, dy, { size: 7, color: '#8fc7e4' });
     ctx.restore();
     // опис
     let yy = y + 50;
@@ -39882,6 +39902,8 @@ G.RU = {
   const big = (t, ms, o) => { if (G.ui && G.ui.bigText) G.ui.bigText(t, ms, o); };
   const touch = () => !!(G.touch && G.touch.active);
 
+  // Round 74: нові підказки джойстика (біг — за колом); переклад тут, бо 02_ru.js входить у хеш світу
+  if (G.RU) { G.RU['Витягни стік за коло — бігти (тратить енергію)'] = 'Вытяни стик за круг — бежать (тратит энергию)'; G.RU['рух; за колом — біг'] = 'движение; за кругом — бег'; }
   // ═══════════════════════════ Перки ═══════════════════════════
   // rar: common | rare | epic; max — скільки разів можна взяти; eff — внесок у bonus() (mul: ×(1+k) за стак; add: +k)
   const PERKS = [
@@ -41600,7 +41622,7 @@ G.RU = {
   // Підказки — одна за раз, кожна один раз (G.progress.tut), Enter / тап по підказці — більше не показувати.
   const HINTS = {
     move: { key: 'WASD', text: 'WASD / стрілки — іти', touch: 'Стік зліва — іти', ttl: 8 },
-    run: { key: 'Shift', text: 'Затисни Shift — бігти (тратить енергію)', touch: 'Стік до краю — бігти (тратить енергію)', ttl: 7 },
+    run: { key: 'Shift', text: 'Затисни Shift — бігти (тратить енергію)', touch: 'Витягни стік за коло — бігти (тратить енергію)', ttl: 7 },
     dash: { key: 'C', text: 'C / Ctrl — ривок уперед, рятує від захвату', touch: 'РИВОК — різкий ривок уперед', ttl: 7 },
     hide: { key: 'E', text: 'E — сховатися тут. Сховок — найкращий друг', touch: 'СХОВАТИСЬ — сховатися тут', ttl: 7 },
     vault: { key: '↗', text: 'Лавка попереду — біжи на неї, перестрибнеш сам', touch: 'Лавка попереду — біжи на неї, перестрибнеш сам', ttl: 6 },
@@ -46573,24 +46595,90 @@ G.RU = {
       A.email = em; save(); say(reg ? 'Створюємо акаунт…' : 'Входимо…', true);
       if (reg) {
         signUp(em, p1).then((j) => {
-          if (j && j.access_token) { setSession(j); return afterLogin(); }
-          // підтвердження пошти увімкнене: пробуємо одразу увійти (якщо вимкнене — вийде)
-          return signIn(em, p1).then(afterLogin).catch(() => say('Ми надіслали лист на ' + em + '. Підтверди пошту, потім увійди', true));
+          if (j && j.access_token) { setSession(j); return afterLogin(); } // підтвердження вимкнене — одразу в акаунті
+          // Round 75: пошта вже зареєстрована (Supabase не каже прямо — повертає юзера без identities)
+          const u = (j && j.user) || j;
+          if (u && Array.isArray(u.identities) && !u.identities.length) return say('Ця пошта вже зареєстрована — увійди');
+          codeDialog(em, 'signup', afterLogin);
         }).catch((e) => say(errText(e)));
-      } else signIn(em, p1).then(afterLogin).catch((e) => say(errText(e)));
+      } else signIn(em, p1).then(afterLogin).catch((e) => {
+        // зареєструвався, але не ввів код — надсилаємо новий і просимо ввести
+        if (/not confirmed/i.test(String((e && e.message) || ''))) { resend(em, 'signup').catch(() => {}); return codeDialog(em, 'signup', afterLogin); }
+        say(errText(e));
+      });
     };
     b.querySelector('.o').onclick = go; b.querySelector('.c').onclick = close;
     b.querySelector('.tl').onclick = () => open(false); b.querySelector('.tr').onclick = () => open(true);
     const fg = b.querySelector('.fg');
     if (fg) fg.onclick = () => {
       const em = String(inp.value || '').trim().toLowerCase();
-      if (!okEmail(em)) return say('Впиши пошту, і ми надішлемо посилання');
+      if (!okEmail(em)) return say('Впиши пошту, і ми надішлемо код');
       say('Надсилаємо…', true);
-      recover(em).then(() => say('Лист для зміни пароля надіслано на ' + em, true)).catch((e) => say(errText(e)));
+      recover(em).then(() => codeDialog(em, 'recovery', newPassword)).catch((e) => say(errText(e)));
     };
     for (const el of [inp, pw, pw2]) if (el) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') close(); });
     setTimeout(() => (inp.value ? pw : inp).focus(), 50);
   }
+  // ── Round 75: підтвердження пошти 6-значним кодом (реєстрація і «забув пароль») ──
+  const resend = (email, type) => type === 'recovery' ? recover(email) : req('/auth/v1/resend', { method: 'POST', body: { type: 'signup', email } });
+  const verifyCode = (email, code, type) => req('/auth/v1/verify', { method: 'POST', body: { type, email, token: code } }).then(setSession);
+  function codeDialog(email, type, done) {
+    const rec = type === 'recovery';
+    const b = dialog(head(rec ? 'КОД ДЛЯ ЗМІНИ ПАРОЛЯ' : 'ПІДТВЕРДИ ПОШТУ', 'Ми надіслали код на ' + email + '. Впиши його тут.') +
+      '<input class="i" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="______" style="width:100%;box-sizing:border-box;font:bold 24px monospace;letter-spacing:8px;text-align:center;padding:8px;background:#120a18;color:#fde98f;border:2px solid #8fc7e4;outline:none" />' +
+      errH + '<div style="font-size:11px;color:#8c8494;margin:2px 0 6px">' + T('Немає листа? Перевір «Спам» або «Промоакції»') + '</div>' +
+      '<div class="rs" style="font-size:12px;color:#8fc7e4;text-decoration:underline;cursor:pointer;margin-bottom:8px">' + T('Надіслати код ще раз') + '</div>' +
+      '<div style="display:flex;gap:8px;margin-top:4px">' + btn('c', 'Назад', '#3a2a46', '#e8dcc8') + btn('o', 'ПІДТВЕРДИТИ', '#93c25b') + '</div>');
+    const inp = b.querySelector('.i'), err = b.querySelector('.e'), rs = b.querySelector('.rs');
+    const say = (t, ok) => { err.style.color = ok ? '#b4abb2' : '#ff6050'; err.textContent = T(t); };
+    let busy = false, wait = 0, tm = null;
+    const tick = () => { if (!b.isConnected) { clearInterval(tm); return; } rs.textContent = wait > 0 ? T('Надіслати ще раз можна через') + ' ' + wait + ' ' + T('с') : T('Надіслати код ще раз'); rs.style.opacity = wait > 0 ? 0.5 : 1; if (wait > 0) wait--; else clearInterval(tm); };
+    const cool = () => { wait = 60; clearInterval(tm); tick(); tm = setInterval(tick, 1000); };
+    cool();
+    const go = () => {
+      const code = String(inp.value || '').replace(/\D/g, '');
+      if (code.length < 6) return say('Код — 6 цифр з листа');
+      if (busy) return; busy = true; say('Перевіряємо…', true);
+      verifyCode(email, code, rec ? 'recovery' : 'signup').then(() => { busy = false; done(); })
+        .catch((e) => { busy = false; say(/expired|invalid|token/i.test(String((e && e.message) || '')) ? 'Код неправильний або застарів — надішли новий' : errText(e)); });
+    };
+    rs.onclick = () => { if (wait > 0) return; say('Надсилаємо…', true); resend(email, type).then(() => { say('Новий код надіслано', true); cool(); }).catch((e) => say(errText(e))); };
+    inp.addEventListener('input', () => { const v = String(inp.value || '').replace(/\D/g, ''); if (v !== inp.value) inp.value = v; if (v.length === 6) go(); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') close(); });
+    b.querySelector('.o').onclick = go;
+    b.querySelector('.c').onclick = () => open(!rec);
+    // телефон: своя цифрова клавіатура гри; підлаштування під системну (kbFit) тоді вимикаємо — інакше вони конфліктують
+    if (G.vkbd && G.vkbd.attach && G.isMobile && G.isMobile()) {
+      if (box._unfit) { box._unfit(); box._unfit = null; }
+      Object.assign(box.style, { top: '0px', bottom: '0px', height: '', overflow: 'hidden', alignItems: 'center' });
+    }
+    if (G.vkbd && G.vkbd.attach && G.vkbd.attach(box, inp, { layout: 'num', onEnter: go })) { /* своя клавіатура на телефоні */ } else setTimeout(() => inp.focus(), 50);
+  }
+  // після коду «забув пароль» — уже в акаунті, просимо новий пароль
+  function newPassword() {
+    const b = dialog(head('НОВИЙ ПАРОЛЬ', 'Придумай новий пароль для акаунта') + pwH('p', 'новий пароль') + pwH('p2', 'повтори пароль') + errH +
+      '<div style="display:flex;gap:8px;margin-top:6px">' + btn('o', 'ЗБЕРЕГТИ ПАРОЛЬ', '#93c25b') + '</div>');
+    const pw = b.querySelector('.p'), pw2 = b.querySelector('.p2'), err = b.querySelector('.e');
+    const go = () => {
+      const p1 = String(pw.value || '');
+      if (p1.length < 6) { err.textContent = T('Пароль — мінімум 6 символів'); return; }
+      if (p1 !== String(pw2.value || '')) { err.textContent = T('Паролі не збігаються'); return; }
+      token().then((at) => req('/auth/v1/user', { method: 'PUT', headers: { Authorization: 'Bearer ' + at }, body: { password: p1 } }))
+        .then(() => { toast(T('Пароль змінено!'), 2400); afterLogin(); })
+        .catch((e) => { err.textContent = T(/same|different/i.test(String((e && e.message) || '')) ? 'Новий пароль має відрізнятися від старого' : errText(e)); });
+    };
+    b.querySelector('.o').onclick = go;
+    for (const el of [pw, pw2]) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    setTimeout(() => pw.focus(), 50);
+  }
+  if (G.RU) Object.assign(G.RU, {
+    'КОД ДЛЯ ЗМІНИ ПАРОЛЯ': 'КОД ДЛЯ СМЕНЫ ПАРОЛЯ', 'ПІДТВЕРДИ ПОШТУ': 'ПОДТВЕРДИ ПОЧТУ', 'ПІДТВЕРДИТИ': 'ПОДТВЕРДИТЬ', 'Назад': 'Назад',
+    'Немає листа? Перевір «Спам» або «Промоакції»': 'Нет письма? Проверь «Спам» или «Промоакции»', 'Надіслати код ще раз': 'Отправить код ещё раз',
+    'Надіслати ще раз можна через': 'Отправить снова можно через', 'с': 'с', 'Код — 6 цифр з листа': 'Код — 6 цифр из письма', 'Перевіряємо…': 'Проверяем…',
+    'Код неправильний або застарів — надішли новий': 'Код неверный или устарел — отправь новый', 'Новий код надіслано': 'Новый код отправлен',
+    'Впиши пошту, і ми надішлемо код': 'Впиши почту, и мы отправим код', 'Ця пошта вже зареєстрована — увійди': 'Эта почта уже зарегистрирована — войди',
+    'Новий пароль має відрізнятися від старого': 'Новый пароль должен отличаться от старого',
+  });
   // посилання «змінити пароль» з листа: …#access_token=…&type=recovery → нове вікно для пароля
   function checkRecovery() {
     const h = location.hash || ''; if (!/type=recovery/.test(h) || !/access_token=/.test(h)) return;
@@ -46637,7 +46725,7 @@ G.RU = {
     return token().then((at) => req('/rest/v1/tck_saves?user_id=eq.' + encodeURIComponent(A.uid), { method: 'DELETE', headers: { Authorization: 'Bearer ' + at } }))
       .catch(() => {}).then(() => { A = {}; try { localStorage.removeItem(LS); } catch (e) { /* */ } });
   }
-  G.account = { get signedIn() { return !!A.rt; }, get email() { return A.email || ''; }, open, syncNow: () => upload(true), signOut, deleteCloud };
+  G.account = { get signedIn() { return !!A.rt; }, get email() { return A.email || ''; }, open, syncNow: () => upload(true), signOut, deleteCloud, _codeDialog: codeDialog, _newPassword: newPassword };
 })();
 
 
