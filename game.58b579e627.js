@@ -3351,7 +3351,7 @@ G.RU = {
     }
     I.releaseVirtual();
     stickEnd();
-    I.mouse.down = false;
+    I.mouse.down = false; T.upPending = false;
   }
   T.releaseAll = releaseAll;
 
@@ -3383,7 +3383,7 @@ G.RU = {
     if (st === 'cutscene' && !(G.cutscene && G.cutscene.locked) && inR(lx, ly, SKIP(), 4)) { rec.kind = 'skip'; pulse('confirm'); return; }
     // меню, діалог, результат, гардероб, крамниця, вибір місій, кат-сцени: тап = клік миші
     I.tap(t.clientX, t.clientY, { type: 'touchstart', code: '' });
-    I.mouse.down = true;
+    I.mouse.down = true; T.downSeen = false; T.upPending = false;
   }
   function onMove(t) {
     const rec = T.touches[t.identifier];
@@ -3407,7 +3407,12 @@ G.RU = {
     if (!rec) return;
     if (rec.kind === 'stick' && T.stickId === id) stickEnd();
     if (rec.kind === 'btn' && rec.btn) btnUp(id, rec.btn);
-    if (rec.kind === 'tap') I.mouse.down = false;
+    if (rec.kind === 'tap') {
+      // Round 77: швидкий тап на слабкому пристрої — палець могли відпустити раніше, ніж гра зробила хоч один крок;
+      // тоді списки/картки (пас, рейтинг) не бачили «натиснуто» і тап губився. Відпускаємо після наступного кроку.
+      const q = I.toLogical(t.clientX, t.clientY); I.mouse.x = q.x; I.mouse.y = q.y;
+      if (T.downSeen) I.mouse.down = false; else T.upPending = true;
+    }
     delete T.touches[id];
   }
 
@@ -3531,6 +3536,9 @@ G.RU = {
 
   // викликається з G.tick одразу після input._beginStep
   T.update = function () {
+    // Round 77: «натиснуто» має прожити хоча б один крок гри
+    if (T.upPending && T.downSeen) { I.mouse.down = false; T.upPending = false; }
+    else if (I.mouse.down) T.downSeen = true;
     for (let i = pulses.length - 1; i >= 0; i--) {
       if (G.frame > pulses[i].frame) { I.setVirtual(pulses[i].action, false, 'pulse'); pulses.splice(i, 1); }
     }
@@ -27278,6 +27286,8 @@ G.RU = {
   function drawGuide(ctx, p) {
     if (!p || p.hidden && !p.riding) return;
     const M = G.modes;
+    const cg = G.coop && G.coop.guestGoal ? G.coop.guestGoal() : null; // онлайн-гість: ціль хвилі зі знімка хоста
+    if (cg) { guideArrow(ctx, p, cg, cg.late ? '#ff6050' : '#93c25b', false, '', 2); return; }
     if (M && M.active && M.state) {
       const S = M.state;
       if (S.goalAlt && !S.cleared) guideArrow(ctx, p, S.goalAlt, '#f7c948', true, '×2 ', 2);
@@ -35142,7 +35152,7 @@ G.RU = {
         if (m.down && !S.drag && inTrack) S.drag = { x: m.x, moved: 0 };
         if (S.drag) {
           if (!m.down) {
-            if (S.drag.moved < 4) for (let L = 1; L <= MAXL; L++) { const x = cardX(L); if (m.x < x || m.x >= x + CW) continue; for (const tr of ['f', 'p']) { const y = rowY(tr); if (m.y >= y && m.y < y + RH) { S.sel = L; S.row = tr; clickCard(L, tr); } } break; }
+            if (S.drag.moved < 9) for (let L = 1; L <= MAXL; L++) { const x = cardX(L); if (m.x < x || m.x >= x + CW) continue; for (const tr of ['f', 'p']) { const y = rowY(tr); if (m.y >= y && m.y < y + RH) { S.sel = L; S.row = tr; clickCard(L, tr); } } break; }
             S.drag = null;
           } else { const dx = m.x - S.drag.x; S.drag.x = m.x; S.drag.moved += Math.abs(dx); S.scroll = Math.max(0, Math.min(maxScroll(), S.scroll - dx)); }
         } else {
@@ -40805,6 +40815,13 @@ G.RU = {
     general: ['БОС: ГЕНЕРАЛ БУСИФІКАТОР', '#f2c94c', true, 'ГЕНЕРАЛА ПЕРЕМОЖЕНО!!!'],
   };
   const INTRO_T = 4.3;
+  let GBI = null; // онлайн-гість: заставка боса за знімком хоста (свого S у гостя нема)
+  function guestBossIntro(kind, wave, hpTot) {
+    GBI = { kind, t0: G.realTime, wave: wave || 1, landed: false, parts: [], lastL: -1, hp: 0, hpTot: hpTot || 0 };
+    const info = BOSS_INFO[kind] || BOSS_INFO.major, nm = G.tr ? G.tr(info.name) : info.name;
+    sfx('boss_intro', { kind, n: nm.length });
+    if (G.audio && G.audio.duckFor) G.audio.duckFor(INTRO_T);
+  }
   function bossIntro(kind) {
     S.bossIntro = { kind, t0: G.realTime, wave: S.wave, landed: false, parts: [], lastL: -1, hp: 0 };
     if (G.slowmo) G.slowmo(0.03, INTRO_T * 1000); // світ майже завмирає
@@ -40819,9 +40836,9 @@ G.RU = {
   G.events.on('gfx:lost', () => { for (const k in silCache) delete silCache[k]; });
   function bossSil(img, key, col) { const k = key + col; if (silCache[k]) return silCache[k]; const c = G.util.makeCanvas(img.width, img.height), x = c.getContext('2d'); x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); silCache[k] = c; return c; }
   function drawBossIntro(ctx, u) {
-    const bi = S && S.bossIntro; if (!bi) return;
+    const bi = (S && S.bossIntro) || GBI; if (!bi) return;
     const e = G.realTime - bi.t0, W = VW(), H = VH(), info = BOSS_INFO[bi.kind] || BOSS_INFO.major;
-    if (e > INTRO_T) { S.bossIntro = null; return; }
+    if (e > INTRO_T) { if (S && S.bossIntro === bi) S.bossIntro = null; if (GBI === bi) GBI = null; return; }
     const REV = 0.95, out = ease((e - (INTRO_T - 0.4)) / 0.4), shake = (a) => (Math.random() - 0.5) * a;
     let sx = 0, sy = 0;
     if (e > REV && e < REV + 0.45) { const k = 1 - (e - REV) / 0.45; sx = shake(14 * k); sy = shake(10 * k); }
@@ -40904,7 +40921,7 @@ G.RU = {
     if (nch > 0) u.text(ctx, '«' + q.slice(0, nch) + (nch < q.length ? '' : '»'), tx, ty + size + 12, { size: 9, color: '#fde98f', shadow: true });
     const he = e - (LT + name.length * step + 0.6);
     if (he > 0) {
-      const mx = S.bossHpTotal || 0;
+      const mx = (S ? S.bossHpTotal : bi.hpTot) || 0;
       const k = ease(he / 0.7), bw = 150;
       ctx.globalAlpha = 1 - out; ctx.fillStyle = 'rgba(20,10,24,0.9)'; ctx.fillRect(tx, ty + size + 26, bw + 4, 9);
       ctx.fillStyle = '#d8443a'; ctx.fillRect(tx + 2, ty + size + 28, Math.round(bw * k), 5);
@@ -41964,6 +41981,8 @@ G.RU = {
     forceGoal(fn) { if (S) S.forceGoalFn = fn; },
     goalCands, pickGoal, dispatch: (why, n) => { if (S) dispatch(why, n); }, reachGoal: () => { if (S && S.goal && !S.cleared) reachGoal(); }, addScore,
     drawHUD,
+    guestBossIntro, drawBossIntroFx: (ctx) => { if (GBI && !S) drawBossIntro(ctx, U()); },
+    drawPerkCard: (ctx, pk, r, sel, t, i) => drawPerkCard(ctx, pk, r, sel, t, i), perkCardR: (i) => cardR(i),
     status: () => (S ? hudStatus() : null), // Round 16: рядок статусу панелі (тести)
     lastCopied: null,
   };
@@ -44599,6 +44618,11 @@ G.RU = {
   C.priv = false; // закрита кімната: немає в списку серверів, лише за кодом
   C.setPrivate = (v) => { C.priv = !!v; if (C.priv) adGone(); else advertise(); };
   C._signal = (room, onMsg) => signal(room, onMsg);
+  C.guestGoal = () => {
+    if (C.role !== 'guest' || !C.inGame || guestOut) return null;
+    const m = N.snap && N.snap.m; if (!m || !m.g || m.cl) return null;
+    return { x: m.g[0], y: m.g[1], short: m.g[4] || '', label: m.g[2] || '', late: !!m.late };
+  };
   C.create = () => create(); C.join = (c) => join(String(c)); C.quick = () => quick(); C.begin = () => lbAct('go');
   Object.defineProperty(C, 'picking', { get: () => !!pick });
   Object.defineProperty(C, 'rooms', { get: () => roomList() });
@@ -44882,7 +44906,8 @@ G.RU = {
     if (hostDown) out.bc.H = [r1(hostDown.t), r1(hostDown.rev)];
     if (S) {
       const g = G.modes.goal;
-      out.m = { w: S.wave, t: r1(S.waveT), d: S.waveDur, sc: Math.floor(S.score || 0), late: !!S.late, cl: !!S.cleared, g: g ? [Math.round(g.x), Math.round(g.y), g.label || '', g.kind || ''] : null };
+      out.m = { w: S.wave, t: r1(S.waveT), d: S.waveDur, sc: Math.floor(S.score || 0), late: !!S.late, cl: !!S.cleared, g: g ? [Math.round(g.x), Math.round(g.y), g.label || '', g.kind || '', g.short || ''] : null };
+      if (S.bossIntro) out.bi = [S.bossIntro.kind, S.bossIntro.wave, S.bossHpTotal || 0, Math.round(S.bossIntro.t0 * 10)];
     }
     const MS = G.missions && G.missions.state;
     if (MS && MS.ev) out.ev = Object.keys(MS.ev).filter((kk) => EV_SYNC[kk]).map((kk) => [kk, Math.max(1, Math.round((MS.ev[kk].dur || 30) - (MS.ev[kk].t || 0)))]);
@@ -44992,7 +45017,10 @@ G.RU = {
     G.Tck.prototype.update = function (dt) {
       if (this._mirror) return mirrorTck.call(this, dt);
       if (C.role !== 'host' || !C.inGame || !G.player || !buddies().length) { this._tgt = null; return orig.call(this, dt); }
-      const tg = nearest(this, targets(), 50, 400);
+      const ts = targets();
+      // «скрутили»/«сісти» кладуть ТЦК у 'idle' (в одиночній грі — це кінець); у кооп. забігу команда ще тікає — назад на пост і шукати
+      if (this.state === 'idle' && ts.length && G.run && !G.run.ended && this.origin !== 'post') { if (!this.home) this.home = { x: this.x, y: this.y }; this.setState(G.tck.chaseActive ? 'search' : 'patrol'); }
+      const tg = nearest(this, ts, 50, 400);
       if (!tg || tg.k === 'p') { this._tgt = tg ? 'p' : null; return orig.call(this, dt); }
       this._tgt = tg.k;
       const b = tg.e, real = G.player, M = G.tck, Br = G.brawl;
@@ -45028,7 +45056,11 @@ G.RU = {
       G.bus[n] = function () {
         if (!busCoop()) return f.apply(this, arguments);
         const ts = targets(); if (!ts.length) return f.apply(this, arguments);
-        const tg = ts[(turn++) % ts.length];
+        // висадка — біля того, за ким зараз менше ТЦК (раніше по черзі: усі збирались біля хоста, гостя ніхто не ганяв)
+        const near = (e) => { let n = 0; if (G.tck) for (const t of G.tck.list) if (t.alive && !t.ko && Math.hypot(t.x - e.x, t.y - e.y) < 320) n++; return n; };
+        const k0 = (turn++) % ts.length;
+        let tg = ts[k0], bn = near(tg.e);
+        for (let i = 1; i < ts.length; i++) { const o = ts[(k0 + i) % ts.length], n = near(o.e); if (n < bn) { bn = n; tg = o; } }
         return asTarget(tg.e, f, this, arguments);
       };
     }
@@ -45054,7 +45086,7 @@ G.RU = {
     try { if (p.scoot && p.dismount) p.dismount('grab'); if (p.hidden && p.unhide) p.unhide('pulled'); if (p.riding && p.endRide) p.endRide(); if (p._cancelMoves) p._cancelMoves(); } catch (e) {}
     p.hp = 0; p.caught = true; p.vx = p.vy = p.kvx = p.kvy = 0; p.visibility = 1;
     hostDown = { t: 0, rev: 0 };
-    if (G.tck && G.tck.chaseActive && G.tck.endChase) try { G.tck.endChase(false, 'caught'); } catch (e) {}
+    // погоню НЕ закінчуємо: endChase(false) кладе всіх ТЦК у 'idle' назавжди — і вони переставали бачити гостей
     if (G.ui && G.ui.bigText) G.ui.bigText('СКРУТИЛИ!', 1200);
     sfx('hit');
     msgAll(myName() + ' скрутили! Біжи відбий!');
@@ -45112,6 +45144,16 @@ G.RU = {
     const od = PP.draw;
     PP.draw = function (ctx) {
       if (!C.inGame || this !== G.player) return od.call(this, ctx);
+      try { return drawMe.call(this, ctx); } finally { myLabel(ctx, this); }
+    };
+    function myLabel(ctx, p) {
+      const U = G.ui && G.ui.gfx; if (!U || p.hidden || (C.role === 'host' ? hostOut : guestOut)) return;
+      const down = C.role === 'host' ? !!hostDown : guestCaught;
+      const nm = myName(), bx = Math.round(p.x), ty = Math.round(p.y + p.h / 2) - (down ? 22 : 34), w = U.measure(nm, 7) + 6;
+      ctx.fillStyle = 'rgba(18,10,24,0.75)'; ctx.fillRect(bx - (w >> 1), ty - 1, w, 10);
+      U.text(ctx, nm, bx, ty, { size: 7, align: 'center', color: '#fde98f' });
+    }
+    function drawMe(ctx) {
       const out = C.role === 'host' ? hostOut : guestOut;
       if (out) return;
       const down = C.role === 'host' ? !!hostDown : guestCaught;
@@ -45214,6 +45256,7 @@ G.RU = {
     if (pick && (pick.wave !== m0(s) || N.hostState !== 'perk')) choose(Math.floor(Math.random() * pick.ids.length)); // хвиля вже інша — старий вибір закриваємо
     if (s.pk && N.hostState === 'perk' && !gPicked[m0(s)]) openPick(s);
     if (G.tck) { G.tck.busList = G.bus.list; G.tck.chaseActive = !!s.ch; G.tck.pursuit = !!s.pu; }
+    if (s.bi) { const key = s.bi[0] + ':' + s.bi[1] + ':' + s.bi[3]; if (key !== N.biKey) { N.biKey = key; if (G.modes && G.modes.guestBossIntro) try { G.modes.guestBossIntro(s.bi[0], s.bi[1], s.bi[2]); } catch (e) {} } }
     // евакуація: будь-хто з команди може дійти
     const m = s.m, p = G.player;
     if (m && m.g && !m.cl && p && !guestCaught && !guestOut && goalSent !== m.w && Math.hypot(p.x - m.g[0], p.y - m.g[1]) < 26) { goalSent = m.w; sendTo(hostP(), { t: 'goal' }, false); }
@@ -45385,6 +45428,7 @@ G.RU = {
     };
   }, 0);
   function pickRects() {
+    if (pick && pick.ids.length === 3 && G.modes && G.modes.perkCardR) return [0, 1, 2].map((i) => G.modes.perkCardR(i));
     const W = G.cfg.VIEW_W, n = pick ? pick.ids.length : 3, cw = Math.min(130, Math.floor((W - 40) / n) - 8), tot = n * cw + (n - 1) * 8, x0 = Math.round(W / 2 - tot / 2);
     const out = []; for (let i = 0; i < n; i++) out.push({ x: x0 + i * (cw + 8), y: 62, w: cw, h: 140 }); return out;
   }
@@ -45413,6 +45457,7 @@ G.RU = {
     const rs = pickRects(), RC = { common: '#b4abb2', rare: '#8fc7e4', epic: '#c08af0', legend: '#f7c948' };
     for (let i = 0; i < rs.length; i++) {
       const r = rs[i], pk = perkDef(pick.ids[i]); if (!pk) continue;
+      if (G.modes && G.modes.drawPerkCard && pk.icon) { try { G.modes.drawPerkCard(ctx, pk, r, i === pick.sel, pick.t, i); continue; } catch (e) {} }
       const f = i === pick.sel;
       U.rect(ctx, f ? '#fde98f' : '#120a18', r.x - 2, r.y - 2, r.w + 4, r.h + 4);
       U.rect(ctx, f ? '#3a2a4c' : '#2a1e36', r.x, r.y, r.w, r.h);
@@ -45449,6 +45494,19 @@ G.RU = {
     const d = Math.round(Math.hypot(tx - G.player.x, ty - G.player.y) / G.cfg.TILE * 2);
     U.text(ctx, label + ' ' + d + 'м', Math.round(ax - Math.cos(an) * 14), Math.round(ay - Math.sin(an) * 14) - 4, { size: 7, align: 'center', color: col, outline: '#120a18' });
   }
+  // гість: ціль хвилі на екрані — кільце + прапорець «СЮДИ» (як у хоста); поза екраном — велика стрілка біля героя (70_ui)
+  function goalMark(ctx, m) {
+    const U = G.ui.gfx, q = G.camera.toScreen(m.g[0], m.g[1]), t = G.realTime, W = G.cfg.VIEW_W, H = G.cfg.VIEW_H;
+    if (!(q.x > 8 && q.y > 8 && q.x < W - 8 && q.y < H - 8)) return;
+    const col = m.late ? '#ff6050' : '#93c25b', r = 9 + Math.sin(t * 6) * 2;
+    ctx.save(); ctx.globalAlpha = 0.85; ctx.strokeStyle = col; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(Math.round(q.x), Math.round(q.y), r * 1.4, r * 0.7, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    const by = Math.round(q.y - 30 + Math.sin(t * 5) * 3);
+    U.tri(ctx, Math.round(q.x), by + 12, 'down', 5, col);
+    const lab = m.g[4] ? String(m.g[4]).toUpperCase() : 'СЮДИ', lw = U.measure(lab, 8) + 8;
+    U.panel(ctx, Math.round(q.x - lw / 2), by - 4, lw, 13, { fill: 'rgba(26,14,32,0.85)', border: col });
+    U.text(ctx, lab, Math.round(q.x), by - 2, { size: 8, align: 'center', color: '#fbf6ea' });
+  }
   function banner(ctx, msg, bad) {
     const U = G.ui.gfx, W = G.cfg.VIEW_W, H = G.cfg.VIEW_H;
     const w = U.measure(msg, 8) + 14, x = Math.round(W / 2 - w / 2), y = Math.round(H / 2 - 30);
@@ -45484,8 +45542,9 @@ G.RU = {
       const w = U.measure(txt, 8) + 12, x = Math.round(W / 2 - w / 2), y = 4 + ((G.safe && G.safe.t) || 0);
       U.rect(ctx, '#120a18', x - 1, y - 1, w + 2, 14); U.rect(ctx, 'rgba(36,20,42,0.92)', x, y, w, 12);
       U.text(ctx, txt, W / 2, y + 2, { size: 8, align: 'center', color: m.late ? '#ff6050' : '#fde98f' });
-      if (m.g && !m.cl) edgeArrow(ctx, m.g[0], m.g[1], '#8fc7e4', 'ЕВАКУАЦІЯ');
+      if (m.g && !m.cl) goalMark(ctx, m);
     }
+    if (G.modes && G.modes.drawBossIntroFx) G.modes.drawBossIntroFx(ctx);
     let msg = null;
     if (guestOut) msg = 'Тебе забрали в бус… Дивись, як тікає команда';
     else if (guestCaught) msg = 'СКРУТИЛИ! Чекай — команда може відбити' + (myBc ? ' (' + Math.max(0, Math.ceil(REV_MAX - myBc[0])) + 'с)' : '');
@@ -46511,11 +46570,28 @@ G.RU = {
   const lvl = () => { try { return (G.ui && G.ui.level && G.ui.level().L) || 0; } catch (e) { return 0; } };
   let lastHash = '';
   const hash = (s) => { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36) + s.length; };
-  function upload(force) {
+  // «вага» прогресу: щоб пристрій з меншим прогресом не затер акаунт
+  function score(d) {
+    if (!d) return 0;
+    let p = {}; try { p = (JSON.parse(d.tck_save_v1 || '{}') || {}).progress || {}; } catch (e) { p = {}; }
+    const n = (v) => (isFinite(+v) ? +v : 0);
+    return n(p.maxDay) * 1e6 + n(d.tck_lvl) * 1e4 + Math.min(9999, n(p.escapes));
+  }
+  const dayOf = (d) => { try { return ((JSON.parse(d.tck_save_v1 || '{}') || {}).progress || {}).maxDay || 1; } catch (e) { return 1; } };
+  let warned = false;
+  // override=true — лише коли гравець сам підтвердив «залишити цей пристрій»
+  function upload(force, override) {
     const d = snapshot(), s = JSON.stringify(d), hs = hash(s);
     if (!force && hs === lastHash) return Promise.resolve(false);
-    return token().then((at) => req('/rest/v1/tck_saves', { method: 'POST', headers: { Authorization: 'Bearer ' + at, Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: { user_id: A.uid, data: d, level: lvl(), updated_at: new Date().toISOString() } })).then(() => { lastHash = hs; A.sync = Date.now(); save(); return true; });
+    const guard = override ? Promise.resolve(true) : fetchCloud().then((row) => {
+      if (row && row.data && score(row.data) > score(d)) {
+        if (!warned) { warned = true; toast(T('В акаунті більше прогресу — відкрий Акаунт → Завантажити'), 3600); }
+        return false;
+      }
+      return true;
+    });
+    return guard.then((ok) => { if (!ok) return false; return token().then((at) => req('/rest/v1/tck_saves', { method: 'POST', headers: { Authorization: 'Bearer ' + at, Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: { user_id: A.uid, data: d, level: lvl(), updated_at: new Date().toISOString() } })).then(() => { lastHash = hs; A.sync = Date.now(); save(); return true; }); });
   }
   function fetchCloud() {
     return token().then((at) => req('/rest/v1/tck_saves?select=data,level,updated_at&user_id=eq.' + encodeURIComponent(A.uid), { headers: { Authorization: 'Bearer ' + at } }))
@@ -46544,11 +46620,30 @@ G.RU = {
     close();
     box = document.createElement('div');
     box.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.8);font-family:monospace';
-    box.innerHTML = '<div style="background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px 18px 14px;width:min(340px,88vw);color:#fbf6ea;text-align:center">' + html + '</div>';
+    acctCss();
+    box.innerHTML = '<div class="acd" style="background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px 18px 14px;width:min(340px,88vw);color:#fbf6ea;text-align:center">' + html + '</div>';
     document.body.appendChild(box);
     ['keydown', 'keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
+    eyes(box);
     if (G.kbFit) box._unfit = G.kbFit(box); // Round 70: системна клавіатура (пошта/пароль) — вікно у видимій області
     return box;
+  }
+  // Round 78: телефон лежачи (мала висота) — компактне вікно: без підзаголовка, паролі поруч, менші відступи,
+  // щоб над клавіатурою було видно поле і кнопки
+  function acctCss() {
+    if (document.getElementById('acct-css')) return;
+    const st = document.createElement('style'); st.id = 'acct-css';
+    st.textContent = '@media (max-height:500px) and (min-width:560px){' +
+      '.acd{width:min(580px,94vw)!important;padding:8px 14px 8px!important}' +
+      '.acd .sub{display:none!important}' +
+      '.acd .tabs{margin-bottom:6px!important}.acd .tabs button{padding:5px!important}' +
+      '.acd input{padding:6px 8px!important}.acd input.p,.acd input.p2{padding-right:44px!important}' +
+      '.acd .pwrow{display:flex;gap:8px}.acd .pwrow>div{flex:1}' +
+      '.acd .e{margin-top:3px!important;min-height:13px!important}' +
+      '.acd .fg{margin:-1px 0 4px!important}' +
+      '.acd .acts{margin-top:2px!important}.acd .acts button{padding:7px!important}' +
+      '.acd .pwrow>div,.acd>div>input,.acd input.i{margin-top:5px!important}}';
+    document.head.appendChild(st);
   }
   function close() { if (box) { if (box._unfit) box._unfit(); box.remove(); box = null; } }
   const T = (s) => (G.tr ? G.tr(s) : s);
@@ -46561,6 +46656,8 @@ G.RU = {
   const signUp = (email, password) => req('/auth/v1/signup', { method: 'POST', body: { email, password } });
   const signIn = (email, password) => req('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } }).then(setSession);
   const recover = (email) => req('/auth/v1/recover', { method: 'POST', body: { email, redirect_to: location.origin + location.pathname } });
+  // кома замість крапки, пробіли — типові описки на телефоні
+  const normEmail = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, '').replace(/,/g, '.').replace(/\.{2,}/g, '.');
   const okEmail = (em) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em);
   function errText(e) {
     const m = String((e && e.message) || '').toLowerCase();
@@ -46571,8 +46668,19 @@ G.RU = {
     if (e && e.status === 429) return 'Забагато спроб — зачекай кілька хвилин';
     return 'Немає зв\'язку — спробуй пізніше';
   }
-  const pwH = (cls, ph) => '<input class="' + cls + '" type="password" placeholder="' + T(ph) + '" autocomplete="' + (cls === 'p' ? 'current-password' : 'new-password') + '" style="width:100%;box-sizing:border-box;font:16px monospace;padding:8px;margin-top:8px;background:#120a18;color:#fbf6ea;border:2px solid #8fc7e4;outline:none" />';
-  const tabsH = (reg) => '<div style="display:flex;gap:6px;margin-bottom:10px">' +
+  // поле пароля + «око» праворуч: показати/сховати введене
+  const EYE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8fc7e4" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fde98f" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
+  const pwH = (cls, ph) => '<div style="position:relative;margin-top:8px"><input class="' + cls + '" type="password" placeholder="' + T(ph) + '" autocomplete="' + (cls === 'p' ? 'current-password' : 'new-password') + '" style="width:100%;box-sizing:border-box;font:16px monospace;padding:8px 44px 8px 8px;background:#120a18;color:#fbf6ea;border:2px solid #8fc7e4;outline:none" />' +
+    '<button type="button" class="eye" aria-label="' + T('Показати пароль') + '" style="position:absolute;right:2px;top:2px;bottom:2px;width:40px;background:transparent;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0">' + EYE + '</button></div>';
+  function eyes(root) {
+    root.querySelectorAll('.eye').forEach((b) => {
+      const inp = b.previousElementSibling;
+      b.addEventListener('mousedown', (e) => e.preventDefault()); // не забирати фокус з поля
+      b.onclick = () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.innerHTML = show ? EYE_OFF : EYE; b.setAttribute('aria-label', T(show ? 'Сховати пароль' : 'Показати пароль')); };
+    });
+  }
+  const tabsH = (reg) => '<div class="tabs" style="display:flex;gap:6px;margin-bottom:10px">' +
     '<button class="tl" style="flex:1;' + css + ';background:' + (reg ? '#3a2a46' : '#fde98f') + ';color:' + (reg ? '#b4abb2' : '#1a0e20') + '">' + T('ВХІД') + '</button>' +
     '<button class="tr" style="flex:1;' + css + ';background:' + (reg ? '#fde98f' : '#3a2a46') + ';color:' + (reg ? '#1a0e20' : '#b4abb2') + '">' + T('РЕЄСТРАЦІЯ') + '</button></div>';
   function open(reg) {
@@ -46580,15 +46688,15 @@ G.RU = {
     if (A.rt) return openSigned();
     reg = reg == null ? !A.email : !!reg;
     const b = dialog(tabsH(reg) +
-      '<div style="font-size:12px;color:#b4abb2;margin-bottom:8px">' + T(reg ? 'Створи акаунт — прогрес, скіни, пас і друзі збережуться, навіть якщо видалиш гру.' : 'Увійди, щоб завантажити свій прогрес.') + '</div>' +
-      inputH('пошта@gmail.com', 'email') + pwH('p', 'пароль') + (reg ? pwH('p2', 'повтори пароль') : '') + errH +
+      '<div class="sub" style="font-size:12px;color:#b4abb2;margin-bottom:8px">' + T(reg ? 'Створи акаунт — прогрес, скіни, пас і друзі збережуться, навіть якщо видалиш гру.' : 'Увійди, щоб завантажити свій прогрес.') + '</div>' +
+      inputH('пошта@gmail.com', 'email') + '<div class="pwrow">' + pwH('p', 'пароль') + (reg ? pwH('p2', 'повтори пароль') : '') + '</div>' + errH +
       (reg ? '' : '<div class="fg" style="font-size:12px;color:#8fc7e4;text-decoration:underline;cursor:pointer;margin:-2px 0 8px">' + T('Забув пароль?') + '</div>') +
-      '<div style="display:flex;gap:8px;margin-top:6px">' + btn('c', 'Скасувати', '#3a2a46', '#e8dcc8') + btn('o', reg ? 'ЗАРЕЄСТРУВАТИСЯ' : 'УВІЙТИ', '#93c25b') + '</div>');
+      '<div class="acts" style="display:flex;gap:8px;margin-top:6px">' + btn('c', 'Скасувати', '#3a2a46', '#e8dcc8') + btn('o', reg ? 'ЗАРЕЄСТРУВАТИСЯ' : 'УВІЙТИ', '#93c25b') + '</div>');
     const inp = b.querySelector('.i'), pw = b.querySelector('.p'), pw2 = b.querySelector('.p2'), err = b.querySelector('.e');
     inp.value = A.email || ''; inp.autocomplete = 'email';
     const say = (t, ok) => { err.style.color = ok ? '#b4abb2' : '#ff6050'; err.textContent = T(t); };
     const go = () => {
-      const em = String(inp.value || '').trim().toLowerCase(), p1 = String(pw.value || '');
+      const em = normEmail(inp.value), p1 = String(pw.value || ''); inp.value = em;
       if (!okEmail(em)) return say('Перевір пошту');
       if (p1.length < 6) return say('Пароль — мінімум 6 символів');
       if (reg && p1 !== String(pw2.value || '')) return say('Паролі не збігаються');
@@ -46611,7 +46719,7 @@ G.RU = {
     b.querySelector('.tl').onclick = () => open(false); b.querySelector('.tr').onclick = () => open(true);
     const fg = b.querySelector('.fg');
     if (fg) fg.onclick = () => {
-      const em = String(inp.value || '').trim().toLowerCase();
+      const em = normEmail(inp.value); inp.value = em;
       if (!okEmail(em)) return say('Впиши пошту, і ми надішлемо код');
       say('Надсилаємо…', true);
       recover(em).then(() => codeDialog(em, 'recovery', newPassword)).catch((e) => say(errText(e)));
@@ -46626,7 +46734,7 @@ G.RU = {
     const rec = type === 'recovery';
     const b = dialog(head(rec ? 'КОД ДЛЯ ЗМІНИ ПАРОЛЯ' : 'ПІДТВЕРДИ ПОШТУ', 'Ми надіслали код на ' + email + '. Впиши його тут.') +
       '<input class="i" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="______" style="width:100%;box-sizing:border-box;font:bold 24px monospace;letter-spacing:8px;text-align:center;padding:8px;background:#120a18;color:#fde98f;border:2px solid #8fc7e4;outline:none" />' +
-      errH + '<div style="font-size:11px;color:#8c8494;margin:2px 0 6px">' + T('Немає листа? Перевір «Спам» або «Промоакції»') + '</div>' +
+      errH + '<div style="font-size:13px;font-weight:bold;color:#fde98f;margin:4px 0 8px">' + T('Немає листа? Перевір папку «Спам» або «Промоакції»') + '</div>' +
       '<div class="rs" style="font-size:12px;color:#8fc7e4;text-decoration:underline;cursor:pointer;margin-bottom:8px">' + T('Надіслати код ще раз') + '</div>' +
       '<div style="display:flex;gap:8px;margin-top:4px">' + btn('c', 'Назад', '#3a2a46', '#e8dcc8') + btn('o', 'ПІДТВЕРДИТИ', '#93c25b') + '</div>');
     const inp = b.querySelector('.i'), err = b.querySelector('.e'), rs = b.querySelector('.rs');
@@ -46656,7 +46764,7 @@ G.RU = {
   }
   // після коду «забув пароль» — уже в акаунті, просимо новий пароль
   function newPassword() {
-    const b = dialog(head('НОВИЙ ПАРОЛЬ', 'Придумай новий пароль для акаунта') + pwH('p', 'новий пароль') + pwH('p2', 'повтори пароль') + errH +
+    const b = dialog(head('НОВИЙ ПАРОЛЬ', 'Придумай новий пароль для акаунта') + '<div class="pwrow">' + pwH('p', 'новий пароль') + pwH('p2', 'повтори пароль') + '</div>' + errH +
       '<div style="display:flex;gap:8px;margin-top:6px">' + btn('o', 'ЗБЕРЕГТИ ПАРОЛЬ', '#93c25b') + '</div>');
     const pw = b.querySelector('.p'), pw2 = b.querySelector('.p2'), err = b.querySelector('.e');
     const go = () => {
@@ -46673,10 +46781,13 @@ G.RU = {
   }
   if (G.RU) Object.assign(G.RU, {
     'КОД ДЛЯ ЗМІНИ ПАРОЛЯ': 'КОД ДЛЯ СМЕНЫ ПАРОЛЯ', 'ПІДТВЕРДИ ПОШТУ': 'ПОДТВЕРДИ ПОЧТУ', 'ПІДТВЕРДИТИ': 'ПОДТВЕРДИТЬ', 'Назад': 'Назад',
-    'Немає листа? Перевір «Спам» або «Промоакції»': 'Нет письма? Проверь «Спам» или «Промоакции»', 'Надіслати код ще раз': 'Отправить код ещё раз',
+    'Немає листа? Перевір папку «Спам» або «Промоакції»': 'Нет письма? Проверь папку «Спам» или «Промоакции»', 'Надіслати код ще раз': 'Отправить код ещё раз',
     'Надіслати ще раз можна через': 'Отправить снова можно через', 'с': 'с', 'Код — 6 цифр з листа': 'Код — 6 цифр из письма', 'Перевіряємо…': 'Проверяем…',
     'Код неправильний або застарів — надішли новий': 'Код неверный или устарел — отправь новый', 'Новий код надіслано': 'Новый код отправлен',
-    'Впиши пошту, і ми надішлемо код': 'Впиши почту, и мы отправим код', 'Ця пошта вже зареєстрована — увійди': 'Эта почта уже зарегистрирована — войди',
+    'Впиши пошту, і ми надішлемо код': 'Впиши почту, и мы отправим код', 'Показати пароль': 'Показать пароль', 'Сховати пароль': 'Скрыть пароль', 'В акаунті більше прогресу — відкрий Акаунт → Завантажити': 'В аккаунте больше прогресса — открой Аккаунт → Загрузить', 'В акаунті': 'В аккаунте', 'день': 'день', 'рівень': 'уровень', 'На цьому пристрої': 'На этом устройстве',
+    'В акаунті більше прогресу — краще завантажити': 'В аккаунте больше прогресса — лучше загрузить', 'На цьому пристрої більше прогресу — краще залишити': 'На этом устройстве больше прогресса — лучше оставить',
+    'Прогрес в акаунті (день': 'Прогресс в аккаунте (день', ') буде стерто прогресом цього пристрою. Точно?': ') будет стёрт прогрессом этого устройства. Точно?', 'ЗАВАНТАЖИТИ З АКАУНТА': 'ЗАГРУЗИТЬ ИЗ АККАУНТА',
+    'В акаунті ще немає збереження': 'В аккаунте ещё нет сохранения', 'На цьому пристрої більше прогресу, ніж в акаунті (день': 'На этом устройстве больше прогресса, чем в аккаунте (день', '). Все одно завантажити?': '). Всё равно загрузить?', 'Ця пошта вже зареєстрована — увійди': 'Эта почта уже зарегистрирована — войди',
     'Новий пароль має відрізнятися від старого': 'Новый пароль должен отличаться от старого',
   });
   // посилання «змінити пароль» з листа: …#access_token=…&type=recovery → нове вікно для пароля
@@ -46686,7 +46797,7 @@ G.RU = {
     A.at = q.get('access_token'); A.rt = q.get('refresh_token'); A.exp = Date.now() + (+q.get('expires_in') || 3600) * 1000; save();
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* */ }
     setTimeout(() => {
-      const b = dialog(head('НОВИЙ ПАРОЛЬ', 'Придумай новий пароль для акаунта') + pwH('p', 'новий пароль') + pwH('p2', 'повтори пароль') + errH +
+      const b = dialog(head('НОВИЙ ПАРОЛЬ', 'Придумай новий пароль для акаунта') + '<div class="pwrow">' + pwH('p', 'новий пароль') + pwH('p2', 'повтори пароль') + '</div>' + errH +
         '<div style="display:flex;gap:8px;margin-top:6px">' + btn('o', 'ЗБЕРЕГТИ ПАРОЛЬ', '#93c25b') + '</div>');
       const pw = b.querySelector('.p'), pw2 = b.querySelector('.p2'), err = b.querySelector('.e');
       b.querySelector('.o').onclick = () => {
@@ -46704,20 +46815,32 @@ G.RU = {
     fetchCloud().then((row) => {
       if (!row || !row.data || !Object.keys(row.data).length) { return upload(true).then(() => { close(); toast(T('Акаунт збережено! Тепер прогрес у безпеці'), 3000); }); }
       const when = row.updated_at ? new Date(row.updated_at).toLocaleDateString() : '';
-      const b = dialog(head('ЗНАЙДЕНО ЗБЕРЕЖЕННЯ', 'У цьому акаунті вже є гра: рівень ' + (row.level || '?') + (when ? ', ' + when : '') + '. Що зробити?') +
+      const local = snapshot(), cloudMore = score(row.data) >= score(local);
+      const b = dialog(head('ЗНАЙДЕНО ЗБЕРЕЖЕННЯ', T('В акаунті') + ': ' + T('день') + ' ' + dayOf(row.data) + ', ' + T('рівень') + ' ' + (row.level || '?') + (when ? ' (' + when + ')' : '') +
+        '. ' + T('На цьому пристрої') + ': ' + T('день') + ' ' + dayOf(local) + ', ' + T('рівень') + ' ' + lvl() + '.') +
+        '<div style="font-size:12px;color:' + (cloudMore ? '#93c25b' : '#fde98f') + ';margin-bottom:6px">' + T(cloudMore ? 'В акаунті більше прогресу — краще завантажити' : 'На цьому пристрої більше прогресу — краще залишити') + '</div>' +
         '<div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">' + btn('l', 'ЗАВАНТАЖИТИ З АКАУНТА', '#93c25b') + btn('u', 'ЗАЛИШИТИ ЦЕЙ ПРИСТРІЙ', '#3f7fae', '#fbf6ea') + '</div>' +
         '<div style="font-size:11px;color:#8c8494;margin-top:8px">' + T('«Залишити» — перезапише збереження в акаунті цим пристроєм') + '</div>');
       b.querySelector('.l').onclick = () => { close(); restore(row); };
-      b.querySelector('.u').onclick = () => { upload(true).then(() => { close(); toast(T('Акаунт збережено!'), 2600); }).catch(() => toast(T('Немає зв\'язку — спробуй пізніше'))); };
+      b.querySelector('.u').onclick = () => {
+        if (cloudMore && score(row.data) > score(local) && !confirm(T('Прогрес в акаунті (день') + ' ' + dayOf(row.data) + T(') буде стерто прогресом цього пристрою. Точно?'))) return;
+        upload(true, true).then(() => { close(); toast(T('Акаунт збережено!'), 2600); }).catch(() => toast(T('Немає зв\'язку — спробуй пізніше')));
+      };
     }).catch(() => { close(); toast(T('Увійшли, але не вдалося синхронізувати. Спробуй пізніше'), 3000); });
   }
   function openSigned() {
     const s = A.sync ? new Date(A.sync).toLocaleString() : '—';
     const b = dialog(head('АКАУНТ', A.email + ' · збережено: ' + s) +
-      '<div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">' + btn('s', 'ЗБЕРЕГТИ ЗАРАЗ', '#93c25b') + btn('o', 'ВИЙТИ З АКАУНТА', '#4a2a34', '#fbf6ea') + btn('c', 'ЗАКРИТИ', '#3a2a46', '#e8dcc8') + '</div>');
-    b.querySelector('.s').onclick = () => upload(true).then(() => { close(); toast(T('Збережено в акаунт'), 2000); }).catch(() => toast(T('Немає зв\'язку — спробуй пізніше')));
+      '<div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">' + btn('s', 'ЗБЕРЕГТИ ЗАРАЗ', '#93c25b') + btn('l', 'ЗАВАНТАЖИТИ З АКАУНТА', '#fde98f') + btn('o', 'ВИЙТИ З АКАУНТА', '#4a2a34', '#fbf6ea') + btn('c', 'ЗАКРИТИ', '#3a2a46', '#e8dcc8') + '</div>');
+    b.querySelector('.s').onclick = () => upload(true).then((ok) => { close(); if (ok) toast(T('Збережено в акаунт'), 2000); }).catch(() => toast(T('Немає зв\'язку — спробуй пізніше')));
     b.querySelector('.o').onclick = () => { upload(true).catch(() => {}).then(signOut); close(); };
     b.querySelector('.c').onclick = close;
+    b.querySelector('.l').onclick = () => fetchCloud().then((row) => {
+      if (!row || !row.data) { toast(T('В акаунті ще немає збереження')); return; }
+      const local = snapshot();
+      if (score(local) > score(row.data) && !confirm(T('На цьому пристрої більше прогресу, ніж в акаунті (день') + ' ' + dayOf(row.data) + T('). Все одно завантажити?'))) return;
+      close(); restore(row);
+    }).catch(() => toast(T('Немає зв\'язку — спробуй пізніше')));
   }
   function signOut() { A = { email: A.email }; save(); toast(T('Ти вийшов з акаунта. Прогрес на цьому пристрої лишився'), 2600); }
   function deleteCloud() {
