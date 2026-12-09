@@ -10425,6 +10425,7 @@ G.RU = {
     anchor(img) { return { x: img.width >> 1, y: img.height - 1 }; },
     font,
     skins: SKIN_IDS,
+    addSkin(id, def) { SKINS[id] = Object.assign({}, ANDRIY, def); if (SKIN_IDS.indexOf(id) < 0) SKIN_IDS.push(id); }, // @chunkver-skip-line (скіни-нагороди за босів, 91_bossloot)
     tckTypes: TCK_TYPES,
     _buf(key, opts) { return buf(key, opts).b; },
     _Buf: Buf,
@@ -27291,7 +27292,8 @@ G.RU = {
     if (M && M.active && M.state) {
       const S = M.state;
       if (S.goalAlt && !S.cleared) guideArrow(ctx, p, S.goalAlt, '#f7c948', true, '×2 ', 2);
-      if (S.goal && !S.cleared) guideArrow(ctx, p, S.goal, S.late ? '#ff6050' : '#93c25b', false, '', 2);
+      const tg = M.target ? M.target() : (S.cleared ? null : S.goal); // Round 80: тип хвилі — стрілка на посилку/кума/зону/ключі
+      if (tg) guideArrow(ctx, p, tg, S.late ? '#ff6050' : (S.obj && M.OBJ && M.OBJ[S.obj.type] ? M.OBJ[S.obj.type].col : '#93c25b'), false, '', 2);
       return;
     }
     const tg = target();
@@ -34917,7 +34919,7 @@ G.RU = {
   }
 
   G.pass = {
-    legendFx, legendDraw, isLegend: (id) => !!LEGEND[id],
+    legendFx, legendDraw, isLegend: (id) => !!LEGEND[id], addLegend: (id, rgb) => { LEGEND[id] = rgb; },
     SEASON, MAXL, LV_XP, PETS, REW,
     get level() { return level(); }, get xp() { return st.xp; }, get cur() { return lvCur(); },
     get canClaim() { return canClaim(); }, get pet() { return st.pet; }, get pets() { return st.pets.slice(); }, PET_SC: (id) => (PETS[id] && PETS[id].cardSc) || 2, PET_MENU: (id) => ({ sc: (PETS[id] && PETS[id].menuSc) || 1, still: !!(PETS[id] && PETS[id].menuStill), fly: !!(PETS[id] && PETS[id].menuFly) }), PET_LVL: { patron: 1, cat: 10, pigeon: 20, petryk: 30 }, PET_FREE: { petryk: 1 },
@@ -35317,17 +35319,39 @@ G.RU = {
     { id: 'cat_ryzhyk', name: 'Кіт Рижик', kind: 'pass', need: 1, legend: true, condText: 'Преміум-пас «Білий квиток», рівень 30',
       desc: 'ЛЕГЕНДАРНИЙ. Рудий стоячий кіт з найсумнішими очима Києва. Світиться золотом, дряпає ТЦК.',
       reaction: 'Ой, які очі… Стоп, він мені шо, лапою врізав?!' },
+    // Трофеї ВТЕЧІ: скриня після ПЕРШОЇ перемоги над кожним босом (91_bossloot). Що сильніший бос — то кращий скін.
+    { id: 'boss_major', name: 'Майорський кітель', kind: 'boss', boss: 'major', rar: 'common', need: 1, bonusText: '+5% сили удару', condText: 'ВТЕЧА: переможи Майора (хвиля 5)',
+      desc: 'Оливковий кітель із золотими погонами. Тепер майор — це ти. Ну майже.', reaction: 'Товаришу майоре?.. Ой, ні, це той самий втікач!' },
+    { id: 'boss_rex', name: 'Качок-Рекс', kind: 'boss', boss: 'rex', rar: 'common', need: 1, bonusText: '+4% швидкості', condText: 'ВТЕЧА: переможи Рексів (хвиля 10)',
+      desc: 'Майка з лапою, біцепси, золотий ланцюг і напульсники. Трофей з Рексів.', reaction: 'Рекс? Ти ж наш! А, ні… не наш.' },
+    { id: 'boss_spec', name: 'Тінь спецназу', kind: 'boss', boss: 'spec', rar: 'rare', need: 1, bonusText: '+5% удару, ривок далі на 5%', condText: 'ВТЕЧА: переможи Спецназ ТЦК (хвиля 15)',
+      desc: 'Тактичний жилет, балаклава, шеврон «НЕ ПІЙМАЄШ». Рідкісний трофей.', reaction: 'Хто це? Документи… а, балаклава. Ну все.' },
+    { id: 'boss_gryaz', name: 'Чистюля', kind: 'boss', boss: 'gryaz', rar: 'rare', need: 1, bonusText: '+8% енергії, +6% відновлення', condText: 'ВТЕЧА: переможи Грязнульку (хвиля 25)',
+      desc: 'Біла футболка з мильними бульбашками й жовті рукавички. Пахне перемогою.', reaction: 'Фу, як чисто. Аж очі ріже.' },
+    { id: 'boss_babka', name: 'Онук бабки', kind: 'boss', boss: 'babka', rar: 'epic', need: 1, bonusText: '+10 HP, +6% відновлення', condText: 'ВТЕЧА: переможи Бабку-доносницю (хвиля 35)',
+      desc: 'Бабусин светр з оленями. Епічний: бабка тепер дзвонить, щоб похвалити.', reaction: 'Ой, який гарний светрик… Стоп, ти ж у розшуку!' },
+    { id: 'boss_voenkom', name: 'Власник гелика', kind: 'boss', boss: 'voenkom', rar: 'epic', need: 1, bonusText: '+4% швидкості, +10% гривень', condText: 'ВТЕЧА: переможи Воєнкома на гелику (хвиля 50)',
+      desc: 'Чорний костюм, золотий ланцюг, окуляри. Епічний: виглядаєш так, ніби гелик твій.', reaction: 'Пане воєнкоме, перепрошую… Ой. Це не він.' },
+    { id: 'boss_ligavi', name: 'Нічний патруль', kind: 'boss', boss: 'ligavi', rar: 'epic', need: 1, bonusText: '+5% швидкості, гірше видно в натовпі', condText: 'ВТЕЧА: переможи Лігавих (хвиля 70)',
+      desc: 'Темна куртка з неоновими смугами й мигалкою на плечі. Блимає синім і червоним.', reaction: 'Колеги?.. Ні. НІ! Тримай його!' },
+    { id: 'boss_general', name: 'Генералісимус втечі', kind: 'boss', boss: 'general', rar: 'legend', legend: true, need: 1, bonusText: '+5% швидкості, +8% удару, +10 HP, +10% гривень', condText: 'ВТЕЧА: переможи Генерала Бусифікатора (хвиля 100)',
+      desc: 'ЛЕГЕНДАРНИЙ. Білий парадний мундир, золоті аксельбанти, червона стрічка. Сяє золотом. Найрідший трофей гри.', reaction: '…Генерале?! Ой. Це ж той, що всіх нас переміг…' },
   ];
   const SKIN_BY_ID = {};
   for (const s of SKINS) SKIN_BY_ID[s.id] = s;
   const SKIN_ALIASES = { didpanas: 'panas', did_panas: 'panas', andriy: 'office', default: 'office', sportik: 'sport' };
 
+  // Трофейні скіни ВТЕЧІ (boss_*) дають невеликі бонуси: що сильніший бос — то більше (див. bonusText у SKINS)
   const BONUSES = {
-    energy: { neutral: 1, by: { sport: 1.1 } },
-    speed: { neutral: 1, by: { courier: 1.1 } },
-    punch: { neutral: 1, by: { boxer: 1.2 } },
+    energy: { neutral: 1, by: { sport: 1.1, boss_gryaz: 1.08 } },
+    speed: { neutral: 1, by: { courier: 1.1, boss_rex: 1.04, boss_voenkom: 1.04, boss_ligavi: 1.05, boss_general: 1.05 } },
+    punch: { neutral: 1, by: { boxer: 1.2, boss_major: 1.05, boss_spec: 1.05, boss_general: 1.08 } },
     recognizeDelay: { neutral: 0, by: { granny: 2 } },
-    crowdHide: { neutral: 0, by: { invisible: 0.4 } },
+    crowdHide: { neutral: 0, by: { invisible: 0.4, boss_ligavi: 0.1 } },
+    regen: { neutral: 1, by: { boss_gryaz: 1.06, boss_babka: 1.06 } },
+    dash: { neutral: 1, by: { boss_spec: 1.05 } },
+    maxHp: { neutral: 0, by: { boss_babka: 10, boss_general: 10 } },
+    money: { neutral: 1, by: { boss_voenkom: 1.1, boss_general: 1.1 } },
   };
   // Round 11: типи бонусів (mul — множник, add — додаток). Невідоме імʼя → 0.
   const BONUS_KIND = {
@@ -36077,7 +36101,7 @@ G.RU = {
           for (let n = 1; n <= 30; n++) { D.done[n] = 1; D.stars[n] = Math.max(D.stars[n] || 0, 3); }
           D.maxDay = Math.max(D.maxDay || 1, 30);
           // і весь гардероб: усі скіни (крім легендарного — його забирають у пасі) та весь одяг
-          for (const sk of SKINS) if (sk.kind !== 'pass' && D.unlocked.indexOf(sk.id) < 0) D.unlocked.push(sk.id);
+          for (const sk of SKINS) if (sk.kind !== 'pass' && sk.kind !== 'boss' && D.unlocked.indexOf(sk.id) < 0) D.unlocked.push(sk.id); // трофеї босів — лише зі скрині
           D.acc = D.acc || { own: [] }; D.acc.own = D.acc.own || [];
           for (const a of ACC) if (a.price > 0 && D.acc.own.indexOf(a.id) < 0) D.acc.own.push(a.id);
           if (G.author) { // автор: ще й уся прокачка на максимум і гроші на тести крамниці
@@ -36284,7 +36308,9 @@ G.RU = {
         if (typeof pb === 'number' && isFinite(pb)) { if (mul) v *= pb; else v += pb; }
       }
       if (name === 'crowdHide') v = Math.min(0.85, v);
-      if (name === 'dashCd') v = Math.max(0.4, v);
+      if (name === 'dashCd') v = Math.max(0.62, v); // разом прокачка+перки: ривок не частіше ніж ~0.9 с
+      if (name === 'dash') v = Math.min(1.6, v);
+      if (name === 'speed') v = Math.min(1.5, v);
       return Math.round(v * 10000) / 10000;
     },
     // лише прокачка (без скіна й перків) — для екрана ПРОКАЧКА / тестів
@@ -39919,7 +39945,7 @@ G.RU = {
   const PERKS = [
     { id: 'kross', name: 'Нові кросівки', rar: 'common', max: 3, icon: 'run', eff: { speed: 0.08 }, desc: '+8% до швидкості. Ще пахнуть Китаєм.' },
     { id: 'lungs', name: 'Другий вдих', rar: 'common', max: 3, icon: 'lungs', eff: { regen: 0.25 }, desc: 'Енергія відновлюється на 25% швидше.' },
-    { id: 'dash', name: 'Ривок як на розпродажі', rar: 'common', max: 3, icon: 'dash', eff: { dash: 0.2, dashCd: -0.12 }, desc: 'Ривок далі на 20% і частіше.' },
+    { id: 'dash', name: 'Ривок як на розпродажі', rar: 'common', max: 2, icon: 'dash', eff: { dash: 0.1, dashCd: -0.07 }, desc: 'Ривок далі на 10% і частіше.' },
     { id: 'energy', name: 'Енергетик зранку', rar: 'common', max: 3, icon: 'bolt', eff: { energy: 0.2 }, desc: '+20% запасу енергії.' },
     { id: 'salo', name: 'Сало з часником', rar: 'common', max: 3, icon: 'heart', eff: { maxHp: 20 }, desc: '+20 до макс. HP і повне лікування.' },
     { id: 'fist', name: 'Кулак оператора', rar: 'common', max: 3, icon: 'fist', eff: { punch: 0.25 }, desc: '+25% сили удару. Гартувався об клавіатуру.' },
@@ -40108,7 +40134,7 @@ G.RU = {
       maxBuses: Math.min(3, 1 + Math.floor(n / 3)),
       groupSize: n <= 2 ? [2, 2] : n <= 5 ? [2, 3] : [3, 3],
       tckCap: Math.min(5, n <= 1 ? 2 : n <= 2 ? 3 : n <= 6 ? 4 : 4 + Math.floor((n - 3) / 4)), // Round 29: −1 на пізніх хвилях (раніше місце займали «завислі» ТЦК) // Round 20: не більше стількох ТЦК одночасно
-      tckSpeed: Math.round(Math.min(1.35, 1 + 0.04 * (n - 1)) * bl * 1000) / 1000,
+      tckSpeed: Math.round((Math.min(1.35, 1 + 0.04 * (n - 1)) + Math.min(0.2, Math.max(0, n - 10) * 0.01)) * bl * 1000) / 1000, // пізні хвилі: ще до +0.2
       huntChance: Math.min(0.85, 0.3 + 0.1 * (n - 1)),
       tckHp: Math.round(Math.min(1.9, 1 + 0.08 * (n - 1)) * 100) / 100,
       tckTypes: types, typeWeights: tw,
@@ -40470,7 +40496,7 @@ G.RU = {
       const rg = S.plan.route[n - 1];
       const pl = p ? pathLen(p, rg) : { len: 400, path: null };
       g = Object.assign({}, rg, { pathLen: pl.len < 1e8 ? pl.len : Math.hypot(rg.x - p.x, rg.y - p.y) * 1.3, path: pl.path });
-    } else if (p) g = pickGoal(p, S.rngGoal, S.goalPrev && S.goalPrev.kind, S.goalPrev ? [S.goalPrev] : null, Math.min(650, 440 + 40 * (n - 1)));
+    } else if (p) g = pickGoal(p, S.rngGoal, S.goalPrev && S.goalPrev.kind, S.goalPrev ? [S.goalPrev] : null, Math.min(650, 440 + 40 * (n - 1)) + Math.min(150, Math.max(0, n - 10) * 8)); // пізні хвилі — ціль далі
     if (S.forceGoalFn && p) { // тести/рендери
       const fc = goalCands().filter(S.forceGoalFn)[0];
       if (fc) { const pl = pathLen(p, fc); g = Object.assign({}, fc, { pathLen: pl.len < 1e8 ? pl.len : Math.hypot(fc.x - p.x, fc.y - p.y), path: pl.path }); }
@@ -40491,6 +40517,7 @@ G.RU = {
     S.holdT = 0; S.holdIn = false;
     S.waveDur = g ? goalTime(g.pathLen, n) + Math.ceil(S.holdNeed) : 40;
     S.mods = modsFor(n);
+    objSetup(n, g, p); // Round 80: тип хвилі (посилка / кум / зона / перечекай / ключі)
     const m = G.run && G.run.mission;
     if (m) {
       const d = difficulty(n);
@@ -40508,7 +40535,7 @@ G.RU = {
     // засідка біля точки евакуації (з 2-ї хвилі; щоденна — з 3-ї точки): бус стоїть біля бордюру, екіпаж усередині
     S.ambush = null;
     const amb = S.goalAlt || g; // Round 22: якщо є ризикована точка — засідка завжди там, а довга дорога чиста
-    if (amb && G.bus && G.bus.spawnPost && n >= (S.mode === 'daily' ? 3 : 2) && (S.goalAlt || G.rng.next() < Math.min(0.8, 0.3 + 0.1 * n))) {
+    if (amb && !(S.obj && S.obj.noGoal) && G.bus && G.bus.spawnPost && n >= (S.mode === 'daily' ? 3 : 2) && (S.goalAlt || G.rng.next() < Math.min(0.8, 0.3 + 0.1 * n))) {
       G.after(1500, () => {
         if (!S || (S.goal !== amb && S.goalAlt !== amb) || S.cleared || !G.run || G.run.ended) return;
         const r = G.bus.spawnPost(amb.x, amb.y, { crew: crewFor(), ttl: Math.max(20, S.waveDur), maxD: 200 });
@@ -40532,8 +40559,8 @@ G.RU = {
   function announce() {
     const g = S.goal;
     const head = (S.mode === 'daily' ? 'ТОЧКА ' + S.wave + '/' + DAILY_POINTS : 'ХВИЛЯ ' + S.wave) + (S.mods.length ? ' · ' + S.mods.map((id) => MODS[id].name).join(' · ') : '');
-    const sub = g ? 'ДІЙДИ ДО ' + g.label : 'ВИЖИВИ';
-    const desc = S.mods.length ? S.mods.map((id) => MODS[id].desc).join(' · ') : (S.wave === 1 ? 'Буси вже виїхали. Не стій на місці!' : '');
+    const sub = objSub(g) || (g ? 'ДІЙДИ ДО ' + g.label : 'ВИЖИВИ');
+    const desc = S.obj ? objDesc() : S.mods.length ? S.mods.map((id) => MODS[id].desc).join(' · ') : (S.wave === 1 ? 'Буси вже виїхали. Не стій на місці!' : '');
     S.ann = { head, sub, desc, t: 0, life: 2.6, color: S.mods.length ? MODS[S.mods[0]].color : '#ffd23a' };
     sfx('announce');
   }
@@ -40600,18 +40627,18 @@ G.RU = {
   const HOLD_LINES = { metro: 'Потяг за 3… 2…', stop: 'Маршрутко, ну де ти?!', friend: 'Дзинь! Куме, відчиняй!', taxi: 'Шеф, я тут!', poi: 'Пустіть перечекати!' };
   const HOLD_TEXT = { metro: 'ЧЕКАЄШ ПОТЯГ', stop: 'ЧЕКАЄШ МАРШРУТКУ', friend: 'ДЗВОНИШ У ДОМОФОН', taxi: 'ТАКСІ ПІДʼЇЖДЖАЄ', poi: 'ПРОСИШСЯ ВСЕРЕДИНУ' };
   const EVAC_LINES = { metro: 'Двері зачиняються! Встиг!', stop: 'Маршрутка 548 — моя!', friend: 'Куме, відчиняй!', taxi: 'Шеф, жени!', poi: 'Тут перечекаю!' };
-  function reachGoal() {
+  function reachGoal(objText) {
     const p = G.player, g = S.goal;
     S.cleared = true; S.clearT = 0; S.evacs++;
     const n = S.wave, left = Math.max(0, S.waveDur - S.waveT);
-    addScore('evac', 300 + 100 * n, g, 'ЕВАКУАЦІЯ +' + (300 + 100 * n), '#93c25b', 14);
+    addScore('evac', 300 + 100 * n, g, (objText ? 'ХВИЛЮ ВИКОНАНО +' : 'ЕВАКУАЦІЯ +') + (300 + 100 * n), '#93c25b', 14);
     if (S.altTaken) G.after(500, () => { if (S) addScore('risk', 300 + 100 * n, { x: g.x, y: g.y + 42 }, 'РИЗИК ×2! +' + (300 + 100 * n), '#f7c948', 13); }, { real: true });
     if (left > 0) G.after(350, () => { if (S) addScore('time', left * 15 * n, { x: g.x, y: g.y + 14 }, 'ШВИДКО! +' + Math.round(left * 15 * n), '#8fc7e4', 12); }, { real: true });
     if (S.povistka) G.after(700, () => { if (!S) return; const add = Math.round(S.waveScore); addScore('risk', add, { x: g.x, y: g.y + 28 }, 'ПОВІСТКА ×2! +' + add, '#ff6050', 12); }, { real: true });
     S.waveLog.push({ wave: n, t: Math.round(S.waveT * 10) / 10, dur: S.waveDur, late: S.late, goal: g.kind, mods: S.mods.join('+'), contactAt: S.firstChase[n], dropAt: S.firstDrop[n] });
     p.invuln = Math.max(p.invuln || 0, 2.5);
-    big(S.mode === 'daily' && n >= DAILY_POINTS ? 'ВСІ 5 ТОЧОК! ЕВАКУЙОВАНО!' : 'ЕВАКУАЦІЯ!', 1500, { color: '#93c25b', size: 26 });
-    if (G.ui && G.ui.bubble) G.ui.bubble(p, EVAC_LINES[g.kind] || 'Встиг!', 1400, { style: 'shout' });
+    big(objText || (S.mode === 'daily' && n >= DAILY_POINTS ? 'ВСІ 5 ТОЧОК! ЕВАКУЙОВАНО!' : 'ЕВАКУАЦІЯ!'), 1500, { color: '#93c25b', size: objText ? 20 : 26 });
+    if (G.ui && G.ui.bubble) G.ui.bubble(p, objText ? 'Є!' : (EVAC_LINES[g.kind] || 'Встиг!'), 1400, { style: 'shout' });
     sfx('goal');
     if (G.slowmo) G.slowmo(0.45, 600);
     if (G.camera && G.camera.shake) G.camera.shake(2, 200);
@@ -40619,6 +40646,8 @@ G.RU = {
     if (G.tck && G.tck.chaseActive && G.tck.endChase) G.tck.endChase(true, 'evac');
     S.heat = 0; S.track = null;
     G.events.emit('mode:goal', { wave: n, kind: g.kind, t: S.waveT, left });
+    // скриня-трофей: лише за ПЕРШУ перемогу над цим босом (91_bossloot)
+    if (S.bossBeaten && S.bossKind && S.mode !== 'daily' && G.bossLoot) G.after(700, () => { try { if (S) S.lootWait = G.bossLoot.give(S.bossKind); } catch (e) { /* */ } }, { real: true });
   }
   // таймер вийшов — «ЗАПІЗНИВСЯ!»: облава, ціль лишається
   function goLate() {
@@ -40626,6 +40655,241 @@ G.RU = {
     big('ЗАПІЗНИВСЯ! ОБЛАВА!', 1700, { color: '#ff6050', size: 22 });
     sfx('whistle_fab');
     if (S.dispatchAt < 1e8) dispatch('late', 2); // (диспетчер вимкнено лише в тестах)
+  }
+
+  // ═══════════════════════════ Round 80: ТИПИ ХВИЛЬ ═══════════════════════════
+  // Не лише «добіжи до точки»: посилка, кум у полоні, утримай зону, перечекай, ключі від буса.
+  // Логіку веде хост (або одиночна гра) за позиціями ВСІЄЇ команди (G.coop.team); гості бачать стан зі знімка (88_coop).
+  const OBJ = {
+    parcel: { name: 'ПОСИЛКА', col: '#ef8a3b' },
+    rescue: { name: 'ВІДБИЙ КУМА', col: '#93c25b' },
+    zone: { name: 'ПРОТРИМАЙСЯ', col: '#8fc7e4' },
+    hide: { name: 'ПЕРЕЧЕКАЙ', col: '#c08af0' },
+    keys: { name: 'КЛЮЧІ ВІД БУСА', col: '#f7c948' },
+  };
+  const OBJ_IDS = Object.keys(OBJ);
+  function team() {
+    let t = null; try { t = G.coop && G.coop.team ? G.coop.team() : null; } catch (e) { t = null; }
+    return (t && t.length ? t : [G.player]).filter((e) => e && e.alive !== false && !e.caught && !e.out);
+  }
+  const nameOf = (e) => (e === G.player ? 'ТИ' : ((e && e.info && e.info.name) || 'ДРУГ').toUpperCase());
+  function objPick(n) {
+    if (S.mode === 'daily' || bossFor(n)) return 'evac'; // хвиля-бос і щоденна — класична евакуація
+    if (S.forceObj) { const f = S.forceObj; S.forceObj = null; return f; }
+    if (n < 3 || S.forceMods) return 'evac';
+    if (n === 3) return 'parcel'; // перше знайомство
+    const prev = S.objPrev, pool = ['evac'].concat(OBJ_IDS).filter((t) => t !== prev);
+    return pool[Math.floor(G.rng.next() * pool.length)];
+  }
+  function objCand(p, lo, hi, avoid) {
+    const C = goalCands().filter((c) => { const d = Math.hypot(c.x - p.x, c.y - p.y); return d >= lo && d <= hi && !(avoid || []).some((a) => a && Math.hypot(a.x - c.x, a.y - c.y) < 140); });
+    for (let k = 0; k < 8 && C.length; k++) {
+      const c = C.splice(Math.floor(G.rng.next() * C.length), 1)[0], pl = pathLen(p, c);
+      if (pl.len < 1e8 && pl.len < hi * 2.2) return Object.assign({}, c, { pathLen: pl.len });
+    }
+    return null;
+  }
+  function spawnKeyholder(x, y) {
+    if (!G.tck || !G.tck.spawnGroup) return null;
+    const out = G.tck.spawnGroup(x, y, 2, ['rude', 'polite'], { state: 'patrol' }) || [];
+    const t = out[0]; if (!t) return null;
+    t._keys = true; t.maxHp = t.hp = Math.round(t.hp * 1.4);
+    return t;
+  }
+  function objSetup(n, g, p) {
+    if (S.objEnt) { S.objEnt.alive = false; S.objEnt = null; }
+    S.obj = null;
+    const type = objPick(n); S.objPrev = type;
+    if (type === 'evac' || !p || !g) return;
+    const o = { type, ph: 0, t: 0, prog: 0, need: 0, x: p.x, y: p.y, r: 0 };
+    if (type === 'parcel') {
+      const c = objCand(p, 200, 430, [g]); if (!c) return;
+      o.x = c.x; o.y = c.y; o.at = c.short || 'посилка'; o.carrier = null; o.cd = 0;
+      S.waveDur = goalTime(c.pathLen + pathLen(c, g).len, n) + 6;
+    } else if (type === 'rescue') {
+      const c = objCand(p, 220, 450, [g]); if (!c) return;
+      o.x = c.x; o.y = c.y; o.fol = null; o.safe = 0; o.need = 1.2;
+      G.after(400, () => { if (S && S.obj === o && G.tck && G.tck.spawnGroup) G.tck.spawnGroup(o.x + 16, o.y + 4, 2, ['rude', 'polite'], { state: 'patrol' }); }, {});
+      S.waveDur = goalTime(c.pathLen + pathLen(c, g).len, n) + 10;
+    } else if (type === 'zone') {
+      const c = objCand(p, 180, 380, null); if (!c) return;
+      o.x = c.x; o.y = c.y; o.r0 = 84; o.r1 = 34; o.r = o.r0; o.need = Math.round(Math.min(26, 15 + n * 0.4)); o.noGoal = true; o.dT = 0;
+      S.waveDur = goalTime(c.pathLen, n) + o.need + 10;
+    } else if (type === 'hide') {
+      o.need = Math.round(Math.min(14, 9 + n * 0.15)); o.noGoal = true;
+      S.waveDur = Math.max(40, o.need * 3);
+    } else if (type === 'keys') {
+      const c = objCand(p, 170, 360, null); if (!c) return;
+      o.x = c.x; o.y = c.y; o.noGoal = true;
+      o.kh = spawnKeyholder(c.x, c.y); if (!o.kh) return;
+      S.waveDur = goalTime(c.pathLen, n) + 20;
+    }
+    S.obj = o; S.goalAlt = null; S.holdNeed = 0;
+    S.objEnt = G.addEntity(new ObjEnt(() => (S && S.obj === o ? objView() : null)));
+  }
+  // що показувати (і що шле хост гостям): {type, ph, x, y, r, prog, need, carried}
+  function objView() {
+    const o = S && S.obj; if (!o) return null;
+    return { type: o.type, ph: o.ph, x: o.x, y: o.y, r: o.r || 0, prog: o.prog, need: o.need, carried: !!o.carrier, mv: !!o.mv, left: !!o.left };
+  }
+  // куди йти зараз (стрілка, кільце, рядок цілі)
+  function objTarget() {
+    const o = S && S.obj; if (!o || S.cleared) return null;
+    const mk = (x, y, short) => ({ x, y, short, label: short, kind: 'poi' });
+    if (o.type === 'parcel') return o.carrier ? S.goal : mk(o.x, o.y, 'ПОСИЛКА');
+    if (o.type === 'rescue') return o.ph === 1 ? S.goal : mk(o.x, o.y, 'КУМ');
+    if (o.type === 'zone') return mk(o.x, o.y, 'ЗОНА');
+    if (o.type === 'keys') return mk(o.x, o.y, o.ph ? 'КЛЮЧІ' : 'КЛЮЧНИК');
+    return null;
+  }
+  function objLine() {
+    const o = S && S.obj; if (!o) return '';
+    const s = (v) => Math.floor(v) + '/' + o.need + ' с';
+    if (o.type === 'parcel') return o.carrier ? 'НЕСИ ПОСИЛКУ: ' + (S.goal.short || 'точка') : 'ЗАБЕРИ ПОСИЛКУ';
+    if (o.type === 'rescue') return o.ph === 1 ? 'ВЕДИ КУМА: ' + (S.goal.short || 'точка') : 'ВІДБИЙ КУМА';
+    if (o.type === 'zone') return 'ЗОНА ' + s(o.prog);
+    if (o.type === 'hide') return (o.ph ? 'НЕ БАЧАТЬ ' : 'БАЧАТЬ! ') + s(o.prog);
+    if (o.type === 'keys') return o.ph ? 'ХАПАЙ КЛЮЧІ!' : 'ВИРУБИ КЛЮЧНИКА';
+    return '';
+  }
+  function objSub(g) {
+    const o = S && S.obj; if (!o) return null;
+    const to = g ? g.label : 'точки';
+    return { parcel: 'ЗАБЕРИ ПОСИЛКУ І ДОНЕСИ ДО ' + to, rescue: 'ВІДБИЙ КУМА І ДОВЕДИ ДО ' + to, zone: 'ПРОТРИМАЙСЯ В ЗОНІ ' + o.need + ' С',
+      hide: 'ПЕРЕЧЕКАЙ: ' + o.need + ' С ТЕБЕ НЕ БАЧАТЬ', keys: 'ВИРУБИ КЛЮЧНИКА І ЗАБЕРИ КЛЮЧІ' }[o.type];
+  }
+  function objDesc() {
+    const o = S && S.obj; if (!o) return '';
+    return { parcel: 'Вдарять — посилка випаде. Підбери знову!', rescue: 'Розкидай ТЦК біля кума, постій поруч — і веди. Не дай схопити!',
+      zone: 'Стій у колі — воно звужується. Вийдеш — час тане.', hide: 'Ховайся, щоб ніхто не гнався. Погоня — час тане.',
+      keys: 'Ключник — з ключем над головою. Нокаутуй і підбери ключі.' }[o.type] || '';
+  }
+  const objSay = (e, t) => { if (G.ui && G.ui.bubble && e) G.ui.bubble(e, t, 1500, { style: 'shout' }); };
+  function objDone(text, per) {
+    const o = S.obj, n = S.wave;
+    if (o.noGoal) S.goal = { x: o.x, y: o.y, kind: 'poi', label: text, short: OBJ[o.type].name };
+    addScore('obj', per * n, { x: o.x, y: o.y - 20 }, text + ' +' + per * n, OBJ[o.type].col, 13);
+    if (S.objEnt) { S.objEnt.alive = false; S.objEnt = null; }
+    S.obj = null; S.objDoneT = o.type;
+    reachGoal(text);
+  }
+  function objUpdate(dt, p) {
+    const o = S.obj, tm = team(), n = S.wave; o.t += dt;
+    const near = (x, y, r) => { let best = null, bd = r; for (const e of tm) { if (e.hidden) continue; const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; best = e; } } return best; };
+    const L = (G.tck && G.tck.list) || [];
+    if (o.type === 'parcel') {
+      o.cd = Math.max(0, o.cd - dt);
+      if (!o.carrier) {
+        const c = o.cd <= 0 ? near(o.x, o.y, 16) : null;
+        if (c) { o.carrier = c; o.chp = c.hp; o.ph = 1; sfx('pickup'); objSay(c, 'Посилка в мене!'); big(nameOf(c) + ' ЗАБРАВ ПОСИЛКУ!', 1200, { color: '#ef8a3b', size: 16 }); }
+      } else {
+        const c = o.carrier;
+        if (c.alive === false || c.caught || c.out || (c.hp != null && o.chp != null && c.hp < o.chp - 0.01)) {
+          o.x = c.x; o.y = c.y + 4; o.carrier = null; o.ph = 0; o.cd = 0.7; sfx('hit');
+          big('ПОСИЛКУ ВИБИЛИ! ПІДБЕРИ!', 1300, { color: '#ff6050', size: 16 });
+        } else {
+          o.chp = c.hp; o.x = c.x; o.y = c.y;
+          if (S.goal && Math.hypot(c.x - S.goal.x, c.y - S.goal.y) < 28) { objDone('ПОСИЛКУ ДОСТАВЛЕНО!', 250); return; }
+        }
+      }
+    } else if (o.type === 'rescue') {
+      o.safe = Math.max(0, o.safe - dt);
+      if (o.ph === 0) {
+        const c = near(o.x, o.y, 22);
+        const guard = L.find((t) => t.alive && !t.ko && !(t.stun > 0) && !t._mirror && Math.hypot(t.x - o.x, t.y - o.y) < 30);
+        if (c && !guard) {
+          o.prog += dt;
+          if (o.prog >= o.need) { o.ph = 1; o.fol = c; o.prog = 0; o.safe = 1.5; sfx('pickup'); if (G.ui && G.ui.bubble) G.ui.bubble({ x: o.x, y: o.y - 20 }, 'Куме! Веди мене!', 1500, { style: 'shout' }); big('КУМА ВІДБИТО! ВЕДИ ДО ' + ((S.goal && S.goal.short) || 'ТОЧКИ').toUpperCase(), 1500, { color: '#93c25b', size: 16 }); }
+        } else {
+          o.prog = Math.max(0, o.prog - dt * 0.6);
+          if (c && guard) { o.sayT = (o.sayT || 0) - dt; if (o.sayT <= 0) { o.sayT = 2.5; objSay(c, 'Спершу розкидай ТЦК!'); } }
+        }
+      } else {
+        let f = o.fol;
+        if (!f || f.alive === false || f.caught || f.out) f = o.fol = near(o.x, o.y, 60);
+        if (f) {
+          const face = f.dir === 'left' ? 1 : f.dir === 'right' ? -1 : (f.x > o.x ? -1 : 1);
+          const tx = f.x + face * 12, ty = f.y + 3, dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy);
+          if (d > 240) { o.x = tx; o.y = ty; } else if (d > 2) { const sp = Math.min(d, (d > 50 ? 210 : 150) * dt); o.x += dx / d * sp; o.y += dy / d * sp; }
+          o.mv = d > 3; o.left = dx < 0;
+        } else o.mv = false;
+        if (o.safe <= 0) {
+          const grab = L.find((t) => t.alive && !t.ko && !(t.stun > 0) && !t._mirror && Math.hypot(t.x - o.x, t.y - o.y) < 9);
+          if (grab) { o.ph = 0; o.prog = 0; o.fol = null; sfx('whistle_fab'); big('КУМА СХОПИЛИ! ВІДБИЙ!', 1400, { color: '#ff6050', size: 16 }); }
+        }
+        if (o.ph === 1 && S.goal && Math.hypot(o.x - S.goal.x, o.y - S.goal.y) < 32) { objDone('КУМА ВРЯТОВАНО!', 300); return; }
+      }
+    } else if (o.type === 'zone') {
+      const k = Math.min(1, o.prog / o.need); o.r = o.r0 + (o.r1 - o.r0) * k;
+      const inZ = tm.some((e) => !e.hidden && Math.hypot(e.x - o.x, (e.y - o.y) / 0.62) < o.r); // як намальовано: еліпс
+      if (inZ) {
+        o.prog += dt; o.dT += dt;
+        if (!o.started) { o.started = true; o.dT = 0; dispatch('zone', 1); }
+        if (o.dT > Math.max(6, 11 - n * 0.1)) { o.dT = 0; dispatch('zone', 1); }
+      } else o.prog = Math.max(0, o.prog - dt * 0.35);
+      o.ph = inZ ? 1 : 0;
+      if (o.prog >= o.need) { objDone('ЗОНУ УТРИМАНО!', 250); return; }
+    } else if (o.type === 'hide') {
+      const tk = G.tck || {}, seen = !!(tk.pursuit || (G.bus && G.bus.threat));
+      if (o.t > 2.5 && !o.kick) { o.kick = true; dispatch('hide', 2); }
+      if (o.t > 3) { if (!seen) o.prog += dt; else o.prog = Math.max(0, o.prog - dt * 1.5); }
+      o.ph = seen ? 0 : 1; o.x = p.x; o.y = p.y;
+      if (o.prog >= o.need) { objDone('ПЕРЕЧЕКАВ!', 220); return; }
+    } else if (o.type === 'keys') {
+      if (o.ph === 0) {
+        const t = o.kh;
+        if (t && t.alive && t.ko) { o.ph = 1; o.x = t.x; o.y = t.y + 2; t._keys = false; sfx('pickup'); big('КЛЮЧІ ВИПАЛИ! ХАПАЙ!', 1300, { color: '#f7c948', size: 16 }); }
+        else if (!t || !t.alive) { o.kh = spawnKeyholder(o.x, o.y); }
+        else { o.x = t.x; o.y = t.y; }
+      } else {
+        const c = near(o.x, o.y, 16);
+        if (c) {
+          if (G.bus) for (const b of G.bus.list) if (b.alive && !b._mirror && b.setMode && b.mode === 'chase') { b.setMode('leave'); }
+          objDone('КЛЮЧІ В ТЕБЕ!', 300); return;
+        }
+      }
+    }
+  }
+  // об'єкт цілі у світі: посилка, кум, ключ (src() → стан; у гостя — зі знімка хоста)
+  class ObjEnt extends G.Entity {
+    constructor(src) { super(0, 0, 6, 4, 'objective'); this.body = 'manual'; this.src = src; this.t = 0; this.sync(); }
+    sync() { const s = this.src(); if (!s) { this.alive = false; return null; } this.x = s.x; this.y = s.y + (s.carried ? 1 : 0); return s; }
+    update(dt) { this.t += dt; this.sync(); }
+    draw(ctx) {
+      const s = this.src(); if (!s) return;
+      const x = Math.round(s.x), y = Math.round(s.y), t = this.t;
+      const R = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x + a, y + b, w, h); };
+      if (s.type === 'parcel') {
+        const oy = s.carried ? -30 : -6 - Math.round(Math.abs(Math.sin(t * 4)) * 2);
+        if (!s.carried) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y + 2, 7, 2, 0, 0, Math.PI * 2); ctx.fill(); }
+        R(-7, oy - 1, 14, 11, '#120a18'); R(-6, oy, 12, 9, '#b8823e'); R(-6, oy, 12, 2, '#d8a25a'); R(-1, oy, 2, 9, '#d8302f'); R(-6, oy + 4, 12, 1, '#d8302f');
+        if (!s.carried && Math.floor(t * 3) % 2) { R(-9, oy - 3, 1, 1, '#fff6d0'); R(8, oy + 2, 1, 1, '#fff6d0'); }
+      } else if (s.type === 'rescue') {
+        let img = null; try { img = G.sprites.get('npc', { variant: 'man', skin: 2, dir: s.ph === 1 ? (s.left ? 'left' : 'right') : 'down', frame: s.ph === 1 && s.mv ? Math.floor(t * 8) % 4 : 0 }); } catch (e) { img = null; }
+        if (img) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y + 2, 6, 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.drawImage(img, x - (img.width >> 1), y + 3 - img.height); }
+        if (s.ph === 0) { // «Допоможіть!» + шкала звільнення
+          if (s.prog > 0 && s.need) { R(-11, y - 46, 22, 3, '#120a18'); R(-10, y - 45, Math.round(20 * Math.min(1, s.prog / s.need)), 1, '#93c25b'); }
+        }
+      } else if (s.type === 'keys') {
+        const oy = s.ph === 0 ? -48 + Math.round(Math.sin(t * 5) * 2) : -7 - Math.round(Math.abs(Math.sin(t * 5)) * 2);
+        if (s.ph === 1) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y + 2, 5, 2, 0, 0, Math.PI * 2); ctx.fill(); }
+        R(-6, oy - 1, 7, 7, '#120a18'); R(-5, oy, 5, 5, '#ffd23a'); R(-4, oy + 1, 3, 3, '#120a18'); R(-3, oy + 2, 1, 1, '#ffd23a');
+        R(0, oy + 1, 7, 3, '#120a18'); R(0, oy + 2, 6, 1, '#ffd23a'); R(4, oy + 3, 1, 2, '#ffd23a'); R(2, oy + 3, 1, 1, '#ffd23a');
+        if (Math.floor(t * 4) % 2) R(7, oy - 2, 1, 1, '#fff6d0');
+      }
+    }
+  }
+  // зона: велике коло на землі (малюється в екранних координатах, під HUD)
+  function drawZone(ctx, z) {
+    if (!z || z.type !== 'zone' || !G.camera) return;
+    const q = G.camera.toScreen(z.x, z.y), q2 = G.camera.toScreen(z.x + z.r, z.y), rs = Math.max(8, q2.x - q.x);
+    const col = z.ph ? '143,199,228' : '255,96,80', k = z.need ? Math.min(1, z.prog / z.need) : 0;
+    ctx.save();
+    ctx.fillStyle = 'rgba(' + col + ',0.10)'; ctx.beginPath(); ctx.ellipse(q.x, q.y, rs, rs * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.setLineDash([6, 4]); ctx.lineDashOffset = -G.realTime * 12; ctx.strokeStyle = 'rgba(' + col + ',0.85)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(q.x, q.y, rs, rs * 0.62, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    if (k > 0) { ctx.strokeStyle = '#fde98f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(q.x, q.y, rs + 3, rs * 0.62 + 3, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); ctx.stroke(); }
+    ctx.restore();
   }
 
   // ═══════════════════════════ Диспетчер: бус до гравця ═══════════════════════════
@@ -41485,7 +41749,8 @@ G.RU = {
     if (S.cleared) {
       S.clearT += dt;
       p.invuln = Math.max(p.invuln || 0, 0.5);
-      if (S.clearT > 1.3) {
+      if (S.lootWait && G.bossLoot && G.bossLoot.busy && S.clearT < 12) return; // відкривається скриня-трофей
+      if (S.clearT > 1.3 && !(S.bossBeaten && S.bossKind && S.clearT < 1.5)) {
         if (S.mode === 'daily' && S.wave >= DAILY_POINTS) { finishDaily(); return; }
         endWave();
       }
@@ -41552,6 +41817,7 @@ G.RU = {
       if (pur && nb >= 2) { S.panicT = 1.5; if (G.audio.current !== 'panic') G.audio.music('panic'); }
       else if (S.panicT > 0) { S.panicT -= pur ? dt : 1; if (S.panicT <= 0 && G.audio.current === 'panic') G.audio.music(pur ? 'chase' : 'calm'); }
     }
+    if (S.obj) { objUpdate(dt, p); if (!S.cleared && S.obj && !S.late && S.waveT >= S.waveDur) goLate(); S.overtime = S.late; return; }
     // точка евакуації
     if (S.goalAlt && !p.hidden && !p.riding && Math.hypot(p.x - S.goalAlt.x, p.y - S.goalAlt.y) < 28) { S.goal = S.goalAlt; S.goalAlt = null; S.altTaken = true; S.holdT = 0; S.holdIn = false; big('РИЗИК ×2!', 900, { color: '#f7c948', size: 18 }); }
     const g = S.goal;
@@ -41780,10 +42046,11 @@ G.RU = {
     u.text(ctx, t, x, y + (8 - size), { size, color, shadow: true, align: align || 'left' });
   }
   const PANEL = { w: 96, h: 58, x: () => VW() - 96 - 4, y: 40 };
-  function goalDist() { const p = G.player, g = S && S.goal; return p && g ? Math.hypot(g.x - p.x, g.y - p.y) : 0; }
+  function goalDist() { const p = G.player, g = S && (S.obj ? objTarget() : S.goal); return p && g ? Math.hypot(g.x - p.x, g.y - p.y) : 0; }
   // маркер цілі: на екрані — кільце + прапорець; поза — стрілка біля краю з відстанню
   function drawGoal(ctx, u, alt) {
-    const g = alt ? S.goalAlt : S.goal; if (!g || S.cleared) return;
+    if (!alt && S.obj) drawZone(ctx, objView());
+    const g = alt ? S.goalAlt : (S.obj ? objTarget() : S.goal); if (!g || S.cleared) return;
     const q = G.camera.toScreen(g.x, g.y), t = G.realTime;
     const on = q.x > 8 && q.y > 8 && q.x < VW() - 8 && q.y < VH() - 8;
     const col = alt ? '#f7c948' : S.late ? '#ff6050' : '#93c25b';
@@ -41899,7 +42166,11 @@ G.RU = {
       u.text(ctx, clock, x + w - 5, y + 3, { size: 8, align: 'right', color: ccol, shadow: true });
       u.bar(ctx, x + 5, y + 13, w - 10, 3, S.late ? 1 : Math.max(0, rem / Math.max(1, S.waveDur)), S.late ? '#ff6050' : rem < 8 ? '#ef8a3b' : '#93c25b', '#2a2030');
       // ціль
-      if (S.goal) {
+      if (S.obj && !S.cleared) {
+        const tg = objTarget(), gl = objLine() + (tg ? ' · ' + Math.round(goalDist() / 16 * 2) + ' м' : '');
+        u.tri(ctx, x + 8, y + 22, 'right', 3, OBJ[S.obj.type].col);
+        fitText(ctx, u, gl, x + 13, y + 18, w - 18, OBJ[S.obj.type].col);
+      } else if (S.goal) {
         const gl = (S.goal.short ? String(S.goal.short) : 'ціль') + ' · ' + Math.round(goalDist() / 16 * 2) + ' м';
         u.tri(ctx, x + 8, y + 22, 'right', 3, '#93c25b');
         fitText(ctx, u, gl, x + 13, y + 18, w - 18, '#e8dcc8');
@@ -41975,11 +42246,13 @@ G.RU = {
     dateHuman, fmtDur, fmtNum,
     // Round 13
     MODS, UNLOCKS, unlockInfo, perkLocked, DAILY_POINTS, DAILY_COMBO,
-    get goal() { return S && S.goal && !S.cleared ? S.goal : null; },
+    get goal() { return S && !S.cleared ? (S.obj ? objTarget() : S.goal || null) : null; },
+    target: () => (S && !S.cleared ? (S.obj ? objTarget() : S.goal || null) : null),
+    objView, objLine, objSub: () => (S && S.obj ? objSub(S.goal) : null), ObjEnt, drawZone, OBJ, forceObj(t) { if (S) S.forceObj = t; },
     get holding() { return !!(S && S.holdIn && !S.cleared && G.run && !G.run.ended); },
     forceMods(list) { if (S) S.forceMods = list; },
     forceGoal(fn) { if (S) S.forceGoalFn = fn; },
-    goalCands, pickGoal, dispatch: (why, n) => { if (S) dispatch(why, n); }, reachGoal: () => { if (S && S.goal && !S.cleared) reachGoal(); }, addScore,
+    goalCands, pickGoal, dispatch: (why, n) => { if (S) dispatch(why, n); }, reachGoal: () => { if (S && S.goal && !S.cleared && !S.obj) reachGoal(); }, addScore,
     drawHUD,
     guestBossIntro, drawBossIntroFx: (ctx) => { if (GBI && !S) drawBossIntro(ctx, U()); },
     drawPerkCard: (ctx, pk, r, sel, t, i) => drawPerkCard(ctx, pk, r, sel, t, i), perkCardR: (i) => cardR(i),
@@ -44027,6 +44300,7 @@ G.RU = {
   };
 
   const OWN_LOOK = { cat_ryzhyk: 1, cat_snizhok: 1, president: 1, kozak: 1, cyber: 1, hero: 1, molfar: 1, mykolai: 1 };
+  O.addOwnLook = (id) => { OWN_LOOK[id] = 1; }; // @chunkver-skip-line
   O.ownLook = (id) => !!OWN_LOOK[id]; // скіни пасу — одяг з гардеробу на них не одягається
   const cache = new WeakMap();
   const origGet = G.sprites.get.bind(G.sprites);
@@ -44618,6 +44892,13 @@ G.RU = {
   C.priv = false; // закрита кімната: немає в списку серверів, лише за кодом
   C.setPrivate = (v) => { C.priv = !!v; if (C.priv) adGone(); else advertise(); };
   C._signal = (room, onMsg) => signal(room, onMsg);
+  // Round 80: уся команда «на ногах» (хост рахує цілі хвилі — посилку, кума, зону — за позиціями всіх)
+  C.team = () => {
+    if (C.role !== 'host' || !C.inGame) return null;
+    const out = []; if (hostUp()) out.push(G.player);
+    for (const b of buddiesUp()) out.push(b);
+    return out;
+  };
   C.guestGoal = () => {
     if (C.role !== 'guest' || !C.inGame || guestOut) return null;
     const m = N.snap && N.snap.m; if (!m || !m.g || m.cl) return null;
@@ -44907,6 +45188,15 @@ G.RU = {
     if (S) {
       const g = G.modes.goal;
       out.m = { w: S.wave, t: r1(S.waveT), d: S.waveDur, sc: Math.floor(S.score || 0), late: !!S.late, cl: !!S.cleared, g: g ? [Math.round(g.x), Math.round(g.y), g.label || '', g.kind || '', g.short || ''] : null };
+      const ov = G.modes.objView ? G.modes.objView() : null;
+      if (ov) {
+        const o = S.obj, c = o && (o.carrier || o.fol);
+        const cid = !c ? '' : c === G.player ? 'H' : (c.peer && c.peer.id) || '';
+        out.m.o = [ov.type, ov.ph, r1(ov.x), r1(ov.y), Math.round(ov.r || 0), Math.round((ov.prog || 0) * 10) / 10, ov.need || 0, ov.carried ? 1 : 0, cid, ov.mv ? 1 : 0, ov.left ? 1 : 0];
+        out.m.ot = G.modes.objLine ? G.modes.objLine() : '';
+      }
+      if (S.ann && S.ann.t < 0.3) out.m.as = [S.wave, S.ann.sub || ''];
+      if (S.bossBeaten && S.bossKind) out.m.bk = S.bossKind;
       if (S.bossIntro) out.bi = [S.bossIntro.kind, S.bossIntro.wave, S.bossHpTotal || 0, Math.round(S.bossIntro.t0 * 10)];
     }
     const MS = G.missions && G.missions.state;
@@ -45170,7 +45460,7 @@ G.RU = {
   // ═══════════════ ГІСТЬ ═══════════════
   const mirrors = new Map(), busM = new Map(), avs = new Map(); // avs: 'H' — хост, інакше id гостя
   let guestOut = false, guestCaught = false, goalSent = -1, gSeq = 0, myBc = null;
-  function clearAvs() { for (const a of avs.values()) a.alive = false; avs.clear(); }
+  function clearAvs() { for (const a of avs.values()) a.alive = false; avs.clear(); if (typeof gObj !== 'undefined' && gObj) { gObj.alive = false; } }
   function guestSnap() {
     const p = G.player;
     if (!p || !G.run) return { t: 'ping' };
@@ -45257,11 +45547,34 @@ G.RU = {
     if (s.pk && N.hostState === 'perk' && !gPicked[m0(s)]) openPick(s);
     if (G.tck) { G.tck.busList = G.bus.list; G.tck.chaseActive = !!s.ch; G.tck.pursuit = !!s.pu; }
     if (s.bi) { const key = s.bi[0] + ':' + s.bi[1] + ':' + s.bi[3]; if (key !== N.biKey) { N.biKey = key; if (G.modes && G.modes.guestBossIntro) try { G.modes.guestBossIntro(s.bi[0], s.bi[1], s.bi[2]); } catch (e) {} } }
-    // евакуація: будь-хто з команди може дійти
     const m = s.m, p = G.player;
+    guestObj(m);
+    if (m && m.as && N.annW !== m.as[0]) { N.annW = m.as[0]; if (m.as[1] && G.ui && G.ui.bigText) G.ui.bigText(String(m.as[1]).slice(0, 48), 2200, { color: '#ffd23a', size: 12 }); }
+    if (m && m.cl && m.bk && N.lootW !== m.w) { N.lootW = m.w; const bk = m.bk; setTimeout(() => { try { if (C.inGame && G.bossLoot) G.bossLoot.give(bk); } catch (e) {} }, 700); }
+    // евакуація: будь-хто з команди може дійти
     if (m && m.g && !m.cl && p && !guestCaught && !guestOut && goalSent !== m.w && Math.hypot(p.x - m.g[0], p.y - m.g[1]) < 26) { goalSent = m.w; sendTo(hostP(), { t: 'goal' }, false); }
     // забрали — камера на когось, хто ще тікає
     if (guestOut && G.camera) { const t = G.camera.target; if (!t || t === G.player || !t.alive || t.caught || t.out) { const u = [...avs.values()].find((a) => a.alive && !a.caught && !a.out); if (u) G.camera.follow(u); } }
+  }
+  // гість: посилка / кум / ключ — дзеркало зі знімка хоста (носій — свій герой або аватар друга)
+  let gObj = null, gObjS = null;
+  function guestObj(m) {
+    const a = m && !m.cl ? m.o : null;
+    if (!a) { gObjS = null; if (gObj) { gObj.alive = false; gObj = null; } return; }
+    const me = sig && sig.id, cid = a[8];
+    const carrier = !cid ? null : cid === me ? G.player : avs.get(cid) || null;
+    const prev = gObjS;
+    gObjS = { type: a[0], ph: a[1], x: a[2], y: a[3], r: a[4], prog: a[5], need: a[6], carried: !!a[7], mv: !!a[9], left: !!a[10], carrier, tx: a[2], ty: a[3] };
+    if (prev && prev.type === gObjS.type) { gObjS.x = prev.x; gObjS.y = prev.y; }
+    if (!gObj || !gObj.alive) {
+      if (!G.modes || !G.modes.ObjEnt) return;
+      gObj = G.addEntity(new G.modes.ObjEnt(() => gObjS));
+      const u = gObj.update.bind(gObj);
+      gObj.update = function (dt) { // плавно до позиції зі знімка; несе хтось — тримається над ним
+        const q = gObjS; if (q) { if (q.carried && q.carrier) { q.x = q.carrier.x; q.y = q.carrier.y; } else { const k = Math.min(1, dt * 10); q.x += (q.tx - q.x) * k; q.y += (q.ty - q.y) * k; if (Math.hypot(q.tx - q.x, q.ty - q.y) > 120) { q.x = q.tx; q.y = q.ty; } } }
+        return u(dt);
+      };
+    }
   }
   function cleanInfo(i) { i = i || {}; return { damage: i.damage, stun: i.stun, kx: i.kx, ky: i.ky, source: i.source, slip: i.slip, power: i.power }; }
   function guestRx(d) {
@@ -45542,7 +45855,14 @@ G.RU = {
       const w = U.measure(txt, 8) + 12, x = Math.round(W / 2 - w / 2), y = 4 + ((G.safe && G.safe.t) || 0);
       U.rect(ctx, '#120a18', x - 1, y - 1, w + 2, 14); U.rect(ctx, 'rgba(36,20,42,0.92)', x, y, w, 12);
       U.text(ctx, txt, W / 2, y + 2, { size: 8, align: 'center', color: m.late ? '#ff6050' : '#fde98f' });
+      if (m.o && !m.cl && G.modes && G.modes.drawZone && m.o[0] === 'zone') G.modes.drawZone(ctx, { type: 'zone', x: m.o[2], y: m.o[3], r: m.o[4], ph: m.o[1], prog: m.o[5], need: m.o[6] });
       if (m.g && !m.cl) goalMark(ctx, m);
+      if (m.ot && !m.cl) { // що робити в цій хвилі (у хоста — у панелі ВТЕЧІ)
+        const col = (G.modes && G.modes.OBJ && m.o && G.modes.OBJ[m.o[0]]) ? G.modes.OBJ[m.o[0]].col : '#fde98f';
+        const tw2 = U.measure(m.ot, 8) + 12, x2 = Math.round(W / 2 - tw2 / 2), y2 = y + 15;
+        U.rect(ctx, 'rgba(18,10,24,0.85)', x2, y2, tw2, 12);
+        U.text(ctx, m.ot, W / 2, y2 + 2, { size: 8, align: 'center', color: col });
+      }
     }
     if (G.modes && G.modes.drawBossIntroFx) G.modes.drawBossIntroFx(ctx);
     let msg = null;
@@ -46852,6 +47172,844 @@ G.RU = {
 })();
 
 
+/* ===== 91_bossloot.js ===== */
+// ═══════════════════════════ 91_bossloot — СКРИНІ ЗА БОСІВ (режим ВТЕЧА) ═══════════════════════════
+// Кожен бос ВТЕЧІ має свій скін-трофей. Скриня — лише за ПЕРШУ перемогу над цим босом (скін уже є — скрині нема).
+// Відкривається ПІСЛЯ ГРИ (екран результату), щоб не переривати забіг.
+// Що сильніший бос — то рідкісніший скін: Майор/Рекси — звичайні, Спецназ/Грязнулька — рідкісні,
+// Бабка/Воєнком/Лігаві — епічні, Генерал — легендарний (золоте сяйво, як у пасі).
+// Спрайти скінів додаються через G.sprites.addSkin (рядки з @chunkver-skip-line — кеш міста в гравців не скидається).
+// G.bossLoot: {SKIN_OF, skinFor(kind), has(kind), give(kind) → true, якщо трофей новий (скриня — після гри); pending; busy}
+(function () {
+  'use strict';
+  const SKIN_OF = { major: 'boss_major', rex: 'boss_rex', spec: 'boss_spec', gryaz: 'boss_gryaz', babka: 'boss_babka', voenkom: 'boss_voenkom', ligavi: 'boss_ligavi', general: 'boss_general' };
+  const RAR = { common: ['ЗВИЧАЙНИЙ', '#8fc7e4', '143,199,228'], rare: ['РІДКІСНИЙ', '#c08af0', '192,138,240'], epic: ['ЕПІЧНИЙ', '#f7a830', '247,168,48'], legend: ['ЛЕГЕНДАРНИЙ', '#ffd23a', '255,210,58'] };
+  const sfx = (n, o) => { try { if (IN && !IN.mine) o = Object.assign({}, o || {}, { vol: ((o && o.vol) || 1) * 0.5 }); G.audio && G.audio.sfx && G.audio.sfx(n, o); } catch (e) { /* */ } };
+
+  // ─────────── спрайти скінів (поверх «Андрія»: голова, руки й анімація — спільні) ───────────
+  const SK = G.sprites && G.sprites.P ? G.sprites.P : {};
+  const SKIN = SK.skin || '#f3c39b', SKIN_S = SK.skinS || '#d9946f';
+  // спільні шматки одягу
+  function peakCap(b, g, C) { // кашкет-«аеродром»: C = {top, mid, dark, band, visor, badge, badgeL, trim}
+    const { hx, hy, dir } = g;
+    if (dir === 'right') {
+      b.hl(hx + 1, hy - 3, 9, C.top); b.hl(hx, hy - 2, 11, C.mid); b.hl(hx, hy - 1, 11, C.dark); b.hl(hx + 1, hy, 9, C.band);
+      if (C.trim) b.hl(hx + 1, hy - 3, 4, C.trim);
+      b.hl(hx + 6, hy + 1, 5, C.visor); b.p(hx + 10, hy + 1, C.visorL || C.visor);
+      if (C.badge) { b.p(hx + 9, hy - 1, C.badge); b.p(hx + 9, hy - 2, C.badgeL || C.badge); }
+      return;
+    }
+    b.hl(hx, hy - 3, 10, C.top); b.hl(hx - 1, hy - 2, 12, C.mid); b.hl(hx - 1, hy - 1, 12, C.dark); b.hl(hx, hy, 10, C.band);
+    if (C.trim) b.hl(hx + 1, hy - 3, 3, C.trim);
+    if (dir === 'down') {
+      b.hl(hx + 1, hy + 1, 8, C.visor); b.hl(hx + 2, hy + 1, 2, C.visorL || C.visor);
+      if (C.badge) { b.p(hx + 4, hy - 1, C.badge); b.p(hx + 5, hy - 1, C.badge); b.p(hx + 4, hy - 2, C.badgeL || C.badge); b.p(hx + 5, hy - 2, C.badge); }
+    }
+  }
+  function beanie(b, g, R, RD, W) { // в'язана шапка з помпоном і орнаментом
+    const { hx, hy, dir } = g, s = dir === 'right' ? 1 : 0;
+    b.hl(hx + 3 + s, hy - 3, 4, W); b.p(hx + 3 + s, hy - 3, '#ffffff'); b.p(hx + 6 + s, hy - 3, '#d8d4cc');
+    b.hl(hx + 2, hy - 2, 6, R); b.hl(hx + 1, hy - 1, 8, R); b.hl(hx, hy, 10, R);
+    for (let x = hx + (dir === 'right' ? 1 : 0); x < hx + 10; x += 3) { b.p(x + 1, hy - 1, W); b.p(x, hy, W); b.p(x + 2, hy, W); }
+    b.hl(hx, hy + 1, 10, W); b.hl(hx, hy + 2, 10, RD); for (let x = hx; x < hx + 10; x += 2) b.p(x, hy + 1, '#e8e2d8');
+  }
+
+  const DEFS = {
+    // Майорський кітель: олива, кашкет з червоним околишем і кокардою, золоті погони, планки нагород, лампаси
+    boss_major: {
+      hairStyle: 'buzz', hair: '#5a3a22', brows: '#3a2414', shirt: '#6b7a3a', shirtS: '#4e5a28', sleeve: '#62702f', pants: '#4a5230', pantsS: '#363c22', shoes: '#141018', belt: '#3a2614', buckle: '#ffd23a',
+      head(b, g) { peakCap(b, g, { top: '#7c8c46', mid: '#66763a', dark: '#4e5a2c', band: '#c8302f', visor: '#141018', visorL: '#3a3444', badge: '#ffd23a', badgeL: '#fff2a0', trim: '#93a458' }); },
+      torso(b, g) {
+        const { cx, ty, tx, tw, th, dir } = g, Gd = '#ffd23a', GL = '#fff2a0', GD = '#c89a1a';
+        if (dir === 'down') {
+          b.hl(tx, ty, 2, Gd); b.hl(tx + tw - 2, ty, 2, Gd); b.p(tx, ty, GL); b.p(tx + tw - 1, ty, GD); // погони
+          b.vl(cx - 1, ty + 1, th - 2, '#56642c'); for (let y = ty + 1; y < ty + th - 1; y += 2) { b.p(cx - 2, y, Gd); b.p(cx + 1, y, Gd); } // борт і ґудзики
+          b.p(tx + 1, ty + 2, '#c8302f'); b.p(tx + 2, ty + 2, '#3a6ae8'); b.p(tx + 1, ty + 3, '#ffd23a'); b.p(tx + 2, ty + 3, '#2a8a3a'); // планки
+          b.p(tx + tw - 2, ty + 2, '#3a4420'); // кишеня
+        }
+        if (dir === 'up') { b.hl(tx, ty, 2, Gd); b.hl(tx + tw - 2, ty, 2, Gd); b.vl(cx - 1, ty + 2, th - 3, '#56642c'); }
+        if (dir === 'right') { b.hl(tx, ty, tw, Gd); b.p(tx + tw - 1, ty, GL); b.p(tx + tw - 1, ty + 2, Gd); b.p(tx + tw - 1, ty + 4, Gd); b.p(tx + tw - 2, ty + 2, '#c8302f'); }
+      },
+      arms(b, g) { for (const h of [g.handL, g.handR, g.hand]) if (h && g.frame < 4) { b.p(h.x, h.y - 1, '#c8302f'); } },
+      post(b, g) { const { cx, legTop, shoeY, dir } = g; if (dir !== 'up') for (let y = legTop + 1; y < shoeY - 1; y++) { b.p(cx - 3, y, '#c8302f'); b.p(cx + 2, y, '#c8302f'); } },
+    },
+    // Качок-Рекс: майка-алкоголічка з лапою, накачані голі руки, напульсники, червона пов'язка, золотий ланцюг, спортивні штани з лампасами
+    boss_rex: {
+      torsoW: 10, torsoSideW: 7, armW: 2, armLen: 5,
+      hairStyle: 'buzz', hair: '#2a1a14', eyes: 'sun', stubble: '#2a1a14', brows: '#1a1010',
+      shirt: '#1e1a22', shirtS: '#121016', sleeve: '#f3c39b', pants: '#5a5a66', pantsS: '#3e3e48', shoes: '#f6f6f2', belt: null, hands: '#f3c39b',
+      head(b, g) {
+        const { hx, hy, dir } = g, R = '#d8302f', RL = '#ff6a5a';
+        b.hl(hx, hy + 2, 10, R); b.hl(hx + 1, hy + 2, 3, RL);
+        if (dir === 'up') { b.p(hx + 4, hy + 3, R); b.p(hx + 5, hy + 3, R); b.p(hx + 4, hy + 4, R); b.p(hx + 6, hy + 4, R); }
+        if (dir === 'right') { b.p(hx - 1, hy + 3, R); b.p(hx - 1, hy + 4, R); }
+      },
+      torso(b, g) {
+        const { ty, tx, tw, th, dir, cx } = g, Sk = '#f3c39b', SkS = '#d9946f', O = '#ff8a3a', Y = '#ffd23a', Gd = '#ffd23a';
+        if (dir === 'down') {
+          b.p(tx, ty, Sk); b.p(tx + 1, ty, Sk); b.p(tx + tw - 1, ty, Sk); b.p(tx + tw - 2, ty, Sk); b.p(tx, ty + 1, SkS); b.p(tx + tw - 1, ty + 1, SkS); // плечі
+          b.p(cx - 2, ty, Sk); b.p(cx - 1, ty, Sk); b.p(cx, ty, Sk); b.p(cx + 1, ty, Sk); b.p(cx - 1, ty + 1, Sk); b.p(cx, ty + 1, Sk); // виріз
+          b.p(cx - 2, ty + 1, Gd); b.p(cx + 1, ty + 1, Gd); b.p(cx - 1, ty + 2, Gd); b.p(cx, ty + 2, '#fff2a0'); // ланцюг
+          b.pat(cx - 2, ty + 3, ['o.o.', '.oo.', 'oyyo'].map((r) => r), { o: O, y: Y }); // лапа
+          b.hl(tx + 1, ty + th - 1, tw - 2, '#2a2430');
+        }
+        if (dir === 'up') { b.p(tx, ty, Sk); b.p(tx + 1, ty, Sk); b.p(tx + tw - 1, ty, Sk); b.p(tx + tw - 2, ty, Sk); b.pat(cx - 2, ty + 2, ['o..o', '.oo.', 'oyyo'], { o: O, y: Y }); }
+        if (dir === 'right') { b.p(tx, ty, Sk); b.p(tx + tw - 1, ty, Sk); b.p(tx + tw - 1, ty + 1, Gd); b.p(tx + tw - 2, ty + 2, O); b.p(tx + tw - 3, ty + 3, O); }
+      },
+      arms(b, g) { for (const h of [g.handL, g.handR, g.hand]) if (h && g.frame < 4) { b.p(h.x, h.y - 1, '#d8302f'); b.p(h.x + 1, h.y - 1, '#d8302f'); } }, // напульсники
+      post(b, g) { const { cx, legTop, shoeY, dir } = g; if (dir !== 'up') for (let y = legTop + 1; y < shoeY - 1; y++) { b.p(cx - 3, y, '#f6f6f2'); b.p(cx + 2, y, '#f6f6f2'); } },
+    },
+    // Тінь спецназу: шолом з ПНБ (зелене світіння), балаклава, плитоноска з підсумками, рація з антеною, наколінники
+    boss_spec: {
+      hairStyle: 'none', hair: '#141218', eyes: 'none', skin: '#24222a', skinS: '#18161c', blush: null, brows: false,
+      shirt: '#3a3e44', shirtS: '#2a2e34', sleeve: '#2c3038', pants: '#2a2c30', pantsS: '#1c1e22', shoes: '#141218', belt: '#1a1a1e', hands: '#1c1a20',
+      head(b, g) {
+        const { hx, hy, dir, frame } = g, H = '#3a4048', HL = '#56606a', HD = '#262a30', N = '#14161a', glow = (frame & 1) ? '#7aff9a' : '#3ad86a';
+        if (dir === 'right') {
+          b.hl(hx + 1, hy - 2, 8, H); b.hl(hx, hy - 1, 10, H); b.hl(hx, hy, 10, H); b.hl(hx, hy + 1, 10, HD); b.hl(hx + 2, hy - 2, 3, HL);
+          b.rect(hx + 8, hy, 3, 2, N); b.p(hx + 10, hy + 1, glow); b.p(hx + 11, hy + 1, glow, 0.5);
+          b.rect(hx + 5, hy + 4, 5, 2, '#d49a74'); b.hl(hx + 5, hy + 4, 5, '#b87a5a'); b.p(hx + 7, hy + 5, '#141018'); b.p(hx + 7, hy + 4, '#ffffff');
+          return;
+        }
+        b.hl(hx + 1, hy - 2, 8, H); b.hl(hx, hy - 1, 10, H); b.hl(hx, hy, 10, H); b.hl(hx, hy + 1, 10, HD); b.hl(hx + 2, hy - 2, 3, HL);
+        if (dir === 'down') {
+          b.rect(hx + 2, hy, 6, 2, N); b.p(hx + 3, hy + 1, glow); b.p(hx + 6, hy + 1, glow); b.p(hx + 3, hy + 2, glow, 0.35); b.p(hx + 6, hy + 2, glow, 0.35);
+          b.rect(hx + 1, hy + 4, 8, 2, '#d49a74'); b.hl(hx + 1, hy + 4, 8, '#b87a5a'); b.p(hx + 2, hy + 5, '#141018'); b.p(hx + 7, hy + 5, '#141018'); b.p(hx + 2, hy + 4, '#ffffff'); b.p(hx + 7, hy + 4, '#ffffff');
+        }
+        if (dir === 'up') { b.rect(hx + 3, hy + 1, 4, 2, N); b.p(hx + 4, hy + 2, '#ff3a3a'); } // батарейний блок зі стробом
+      },
+      torso(b, g) {
+        const { ty, tx, tw, th, dir, cx } = g, V = '#4a525c', VL = '#64707c', P = '#363c44';
+        if (dir === 'down') {
+          b.rect(tx + 1, ty + 1, tw - 2, th - 2, V); b.hl(tx + 1, ty + 1, tw - 2, VL);
+          b.rect(tx + 1, ty + th - 3, 2, 2, P); b.rect(cx - 1, ty + th - 3, 2, 2, P); b.rect(tx + tw - 3, ty + th - 3, 2, 2, P); // підсумки
+          b.p(tx + 1, ty + 2, '#3a6ae8'); b.p(tx + 2, ty + 2, '#ffd23a'); // прапорець
+          b.vl(tx + tw - 1, ty - 4, 4, '#141218'); b.rect(tx + tw - 2, ty, 2, 2, '#1c1e22'); // рація з антеною
+        }
+        if (dir === 'up') { b.rect(tx + 1, ty + 1, tw - 2, th - 2, V); b.hl(tx + 2, ty + 1, tw - 4, VL); b.rect(cx - 2, ty + 2, 4, 3, P); b.vl(tx + tw - 1, ty - 4, 4, '#141218'); }
+        if (dir === 'right') { b.rect(tx, ty + 1, tw, th - 2, V); b.hl(tx, ty + 1, tw, VL); b.rect(tx + tw - 2, ty + th - 3, 2, 2, P); b.vl(tx + 1, ty - 4, 4, '#141218'); }
+      },
+      post(b, g) { const { cx, legTop, dir } = g; if (dir !== 'up') { b.hl(cx - 3, legTop + 1, 2, '#4a525c'); b.hl(cx + 1, legTop + 1, 2, '#4a525c'); } },
+    },
+    // Чистюля: блакитна пов'язка, біла футболка, фартух з кишенею, жовті рукавички, пульверизатор, мильні бульбашки
+    boss_gryaz: {
+      hairStyle: 'messy', hair: '#f0cc6a', eyes: 'big', shirt: '#f6f6f2', shirtS: '#cfd4d8', sleeve: '#f6f6f2', pants: '#8fc7e4', pantsS: '#5f9ec4', shoes: '#ffffff', hands: '#ffd23a',
+      head(b, g) {
+        const { hx, hy, dir } = g, B = '#2a9ae8', BL = '#7fd0f0';
+        b.hl(hx, hy + 2, 10, B); b.hl(hx + 1, hy + 2, 3, BL);
+        if (dir === 'up' || dir === 'right') { b.p(hx - 1, hy + 2, B); b.p(hx - 2, hy + 3, B); b.p(hx - 1, hy + 4, BL); }
+      },
+      torso(b, g) {
+        const { ty, tx, tw, th, dir, cx } = g, A = '#4ab0e8', AL = '#8fd4f4', AD = '#2a86c0';
+        if (dir === 'down') {
+          b.rect(tx + 1, ty + 1, tw - 2, th - 1, A); b.hl(tx + 1, ty + 1, tw - 2, AL); b.vl(tx + 1, ty, 1, AD); b.vl(tx + tw - 2, ty, 1, AD); // фартух і шлейки
+          b.rect(cx - 2, ty + 3, 4, 2, AD); b.hl(cx - 2, ty + 3, 4, AL); b.p(cx - 1, ty + 2, '#ffffff'); // кишеня з ганчіркою
+        }
+        if (dir === 'up') { b.hl(tx, ty + th - 2, tw, AD); b.p(cx - 1, ty + th - 1, AD); b.p(cx, ty + th - 1, AD); b.p(cx - 2, ty + th - 1, A); b.p(cx + 1, ty + th - 1, A); }
+        if (dir === 'right') { b.rect(tx + tw - 2, ty + 1, 2, th - 1, A); b.p(tx + tw - 1, ty + 1, AL); b.hl(tx, ty + th - 2, tw, AD); }
+      },
+      front(b, g) { // пульверизатор у руці
+        if (g.frame >= 4) return; const h = g.hand; if (!h || g.dir === 'up') return;
+        b.pat(h.x - 1, h.y - 5, ['.kk', '.ww.', 'bbb', 'bBb', 'bbb'], { k: '#ff4a6a', w: '#f6f6f2', b: '#5fd0ff', B: '#d8f4ff' });
+      },
+      back(b, g) { // мильні бульбашки і блиск
+        const { ty, tx, frame } = g, k = frame % 4;
+        b.p(tx - 2, ty - 1 - k, '#bfeaff', 0.9); b.p(tx + 9, ty - 3 - ((k + 2) % 4), '#e8f8ff', 0.9); b.p(tx - 1, ty - 5 - ((k + 1) % 4), '#7fd0f0', 0.8);
+        if (k === 1) { b.p(tx + 10, ty - 8, '#ffffff'); b.p(tx + 9, ty - 8, '#ffffff', 0.5); b.p(tx + 11, ty - 8, '#ffffff', 0.5); b.p(tx + 10, ty - 9, '#ffffff', 0.5); b.p(tx + 10, ty - 7, '#ffffff', 0.5); }
+      },
+    },
+    // Онук бабки: в'язана шапка з помпоном, светр з оленем, смугастий шарф, рукавиці, зелені штани
+    boss_babka: {
+      hairStyle: 'messy', hair: '#7a4a2a', blush: '#f08a8a', eyes: 'big', shirt: '#c8302f', shirtS: '#962224', sleeve: '#c8302f', pants: '#3a6a3a', pantsS: '#2a4e2a', shoes: '#4a2a1a', hands: '#e8e2d8',
+      head(b, g) { beanie(b, g, '#d8443a', '#a02a2a', '#fbf6ea'); },
+      torso(b, g) {
+        const { ty, tx, tw, th, dir, cx } = g, W = '#fbf6ea', G2 = '#2a8a4a', GL = '#4ac06a', Br = '#8a5a2a';
+        b.hl(tx, ty, tw, G2); for (let x = tx; x < tx + tw; x += 2) b.p(x, ty, GL); // шарф
+        if (dir === 'down') {
+          b.vl(tx + tw - 2, ty + 1, 3, G2); b.p(tx + tw - 2, ty + 2, GL); b.p(tx + tw - 2, ty + 4, W); // кінчик шарфа
+          b.pat(cx - 2, ty + 1, ['b..b', '.bb.', '.WW.', '.W.W'], { b: Br, W: W });
+          b.hl(tx, ty + th - 1, tw, W); for (let x = tx; x < tx + tw; x += 2) b.p(x, ty + th - 2, W);
+        }
+        if (dir === 'up') { for (let x = tx; x < tx + tw; x += 2) { b.p(x, ty + 2, W); b.p(x + 1, ty + 3, W); } b.hl(tx, ty + th - 1, tw, W); b.vl(cx, ty + 1, 4, G2); b.p(cx, ty + 3, GL); }
+        if (dir === 'right') { b.vl(tx - 1, ty + 1, 3, G2); b.p(tx - 1, ty + 2, GL); b.hl(tx, ty + th - 1, tw, W); b.p(tx + tw - 2, ty + 2, W); b.p(tx + tw - 3, ty + 3, W); }
+      },
+      arms(b, g) { for (const h of [g.handL, g.handR, g.hand]) if (h && g.frame < 4) { b.p(h.x, h.y, '#d8443a'); b.p(h.x, h.y - 1, '#fbf6ea'); } },
+    },
+    // Власник гелика: зачіска з блиском, окуляри, чорний костюм з лацканами, червона краватка, золотий ланцюг і годинник, ключі з брелоком
+    boss_voenkom: {
+      hairStyle: 'short', hair: '#141018', eyes: 'sun', stubble: '#2a2024', shirt: '#1e1c24', shirtS: '#121016', sleeve: '#1e1c24', pants: '#1e1c24', pantsS: '#121016', shoes: '#0e0c10', belt: '#141018', buckle: '#ffd23a',
+      head(b, g) { const { hx, hy, dir } = g; if (dir !== 'up') { b.p(hx + 3, hy + 1, '#5a5468'); b.p(hx + 4, hy + 1, '#8a84a0'); b.p(hx + 5, hy + 1, '#5a5468'); } },
+      torso(b, g) {
+        const { ty, cx, dir, tx, tw, th, frame } = g, Wt = '#f2f0ea', Gd = '#ffd23a', GL = '#fff6c0', L = '#34303e', R = '#c8202a';
+        if (dir === 'down') {
+          b.vl(cx - 1, ty, 3, Wt); b.vl(cx, ty, 3, Wt); b.vl(cx - 1, ty + 1, 3, R); b.p(cx, ty + 1, R); b.p(cx - 1, ty, '#a0101a'); // сорочка і краватка
+          b.p(cx - 2, ty, L); b.p(cx - 2, ty + 1, L); b.p(cx - 3, ty + 2, L); b.p(cx + 1, ty, L); b.p(cx + 1, ty + 1, L); b.p(cx + 2, ty + 2, L); // лацкани
+          b.p(cx - 3, ty + 1, Gd); b.p(cx - 2, ty + 2, Gd); b.p(cx - 1, ty + 3, Gd); b.p(cx, ty + 3, Gd); b.p(cx + 1, ty + 2, Gd); b.p(cx + 2, ty + 1, Gd); // ланцюг
+          b.p(tx + tw - 2, ty + 2, Wt); b.p(tx + tw - 3, ty + 2, '#e8e0f0'); // хустинка в кишені
+          if ((frame & 3) === 1) { b.p(cx + 2, ty, '#ffffff'); b.p(cx + 3, ty + 1, GL, 0.7); }
+        }
+        if (dir === 'up') { b.hl(tx, ty, tw, L); b.vl(cx - 1, ty + th - 3, 2, '#141018'); }
+        if (dir === 'right') { b.vl(tx + tw - 1, ty, 3, Wt); b.vl(tx + tw - 1, ty + 1, 3, R); b.p(tx + tw - 2, ty + 2, Gd); b.p(tx + tw - 3, ty + 3, Gd); b.p(tx + tw - 2, ty, L); }
+      },
+      arms(b, g) { const h = g.dir === 'down' ? g.handR : g.hand; if (h && g.frame < 4) { b.p(h.x, h.y - 1, '#ffd23a'); } },
+      front(b, g) { // ключі з брелоком
+        if (g.frame >= 4 || g.dir === 'up') return; const h = g.dir === 'down' ? g.handL : g.hand; if (!h) return;
+        b.p(h.x, h.y + 1, '#c8c8d0'); b.p(h.x, h.y + 2, '#1a1418'); b.p(h.x - 1, h.y + 2, '#1a1418'); b.p(h.x, h.y + 3, '#c8c8d0');
+      },
+    },
+    // Нічний патруль: кашкет з мигалкою, неоновий жилет зі світловідбивними смугами, жетон, ліхтарик з променем
+    boss_ligavi: {
+      hairStyle: 'buzz', hair: '#2a1a14', brows: '#1a1010', shirt: '#1a2a5a', shirtS: '#10193c', sleeve: '#1a2a5a', pants: '#14182a', pantsS: '#0c0e1a', shoes: '#0c0a10', belt: '#e8e8f0', buckle: '#5ff0ff',
+      head(b, g) {
+        const { hx, hy, dir, frame } = g, on = (frame & 1) ? '#4a8cff' : '#ff3a3a', glow = (frame & 1) ? '#9ac0ff' : '#ff9a9a';
+        peakCap(b, g, { top: '#24346a', mid: '#1a2a5a', dark: '#10193c', band: '#e8e8f0', visor: '#0c0a10', visorL: '#2a2a3a', badge: '#5ff0ff', badgeL: '#d8ffff' });
+        const mx = hx + 3;
+        b.hl(mx, hy - 3, 4, on); b.p(mx + 1, hy - 3, '#ffffff'); b.p(mx - 1, hy - 3, glow, 0.7); b.p(mx + 4, hy - 3, glow, 0.7); b.hl(mx, hy - 2, 4, glow, 0.5);
+        if (dir !== 'up') b.hl(hx, hy, 10, '#e8e8f0'); for (let x = hx + 1; x < hx + 10; x += 2) b.p(x, hy, '#141018'); // шахова стрічка
+      },
+      torso(b, g) {
+        const { ty, tx, tw, th, dir, cx } = g, V = '#c8f03a', VD = '#9ac02a', S = '#e8f8ff';
+        if (dir === 'down') {
+          b.rect(tx, ty + 1, 3, th - 1, V); b.rect(tx + tw - 3, ty + 1, 3, th - 1, V); b.vl(tx + 2, ty + 1, th - 1, VD); b.vl(tx + tw - 3, ty + 1, th - 1, VD);
+          b.hl(tx, ty + 3, 3, S); b.hl(tx + tw - 3, ty + 3, 3, S);
+          b.p(cx - 1, ty + 2, '#ffd23a'); b.p(cx, ty + 2, '#fff2a0'); b.p(cx - 1, ty + 3, '#c89a1a'); // жетон
+        }
+        if (dir === 'up') { b.rect(tx, ty + 1, tw, th - 1, V); b.hl(tx, ty + 3, tw, S); b.hl(tx + 1, ty + 1, tw - 2, VD); }
+        if (dir === 'right') { b.rect(tx, ty + 1, tw, th - 1, V); b.hl(tx, ty + 3, tw, S); b.vl(tx + tw - 1, ty + 1, th - 1, VD); }
+      },
+      front(b, g) { // ліхтарик з конусом світла
+        if (g.frame >= 4) return; const h = g.hand; if (!h || g.dir === 'up') return;
+        const L = '#fff6c0';
+        if (g.dir === 'down') { b.rect(h.x, h.y, 1, 2, '#2a2a34'); b.p(h.x, h.y + 2, L); b.p(h.x, h.y + 3, L, 0.5); b.p(h.x - 1, h.y + 3, L, 0.3); b.p(h.x + 1, h.y + 3, L, 0.3); }
+        else { b.rect(h.x + 1, h.y - 1, 2, 1, '#2a2a34'); b.p(h.x + 3, h.y - 1, L); b.p(h.x + 4, h.y - 1, L, 0.55); b.p(h.x + 5, h.y - 2, L, 0.3); b.p(h.x + 5, h.y, L, 0.3); b.p(h.x + 5, h.y - 1, L, 0.4); }
+      },
+    },
+    // Генералісимус втечі (легендарний): білий парадний мундир, високий кашкет із золотим шитвом, погони з бахромою,
+    // червона стрічка через плече, ряд орденів, аксельбант, червоний плащ із золотою облямівкою
+    boss_general: {
+      hairStyle: 'short', hair: '#e8e4dc', mustache: '#e8e4dc', brows: '#d8d4cc', shirt: '#f4f2ec', shirtS: '#cfcac0', sleeve: '#f4f2ec', pants: '#f4f2ec', pantsS: '#cfcac0', shoes: '#141018', belt: '#ffd23a', buckle: '#fff2a0', hands: '#ffffff',
+      head(b, g) {
+        const { hx, hy, dir } = g;
+        peakCap(b, g, { top: '#ffffff', mid: '#f4f2ec', dark: '#d8d2c6', band: '#ffd23a', visor: '#141018', visorL: '#ffd23a', badge: '#d8302f', badgeL: '#ffd23a', trim: '#ffffff' });
+        if (dir === 'down') { b.p(hx + 1, hy, '#fff2a0'); b.p(hx + 8, hy, '#fff2a0'); b.p(hx + 3, hy - 1, '#ffd23a'); b.p(hx + 6, hy - 1, '#ffd23a'); b.p(hx + 4, hy - 3, '#ffd23a'); b.p(hx + 5, hy - 3, '#ffd23a'); }
+        if (dir === 'right') b.p(hx + 7, hy - 2, '#ffd23a');
+      },
+      back(b, g) { // плащ
+        const { dir, tx, ty, tw, shoeY, frame } = g, C = '#c8202a', CD = '#8a1018', Gd = '#ffd23a';
+        if (dir === 'down') { b.rect(tx - 2, ty, 2, shoeY - ty, CD); b.rect(tx + tw, ty, 2, shoeY - ty, CD); b.vl(tx - 2, ty, shoeY - ty, C); b.vl(tx + tw + 1, ty, shoeY - ty, C); b.p(tx - 2, shoeY - 1, Gd); b.p(tx + tw + 1, shoeY - 1, Gd); }
+        if (dir === 'right') { const f = frame & 1; for (let y = ty; y < shoeY; y++) { const w = 2 + Math.floor((y - ty) * 0.5) + f; b.hl(tx - w, y, w, y === shoeY - 1 ? Gd : (y & 1 ? CD : C)); b.p(tx - w, y, Gd); } }
+      },
+      front(b, g) {
+        const { dir, tx, ty, tw, shoeY } = g, C = '#c8202a', CD = '#8a1018', Gd = '#ffd23a';
+        if (dir !== 'up') return;
+        for (let y = ty; y < shoeY; y++) { const k = Math.floor((y - ty) / 5), w = tw + 2 + k * 2; b.hl(tx - 1 - k, y, w, (y - ty) % 5 === 0 ? C : CD); b.p(tx - 1 - k, y, Gd); b.p(tx - 2 - k + w, y, Gd); }
+        b.hl(tx - 1 - Math.floor((shoeY - 1 - ty) / 5), shoeY - 1, tw + 2 + Math.floor((shoeY - 1 - ty) / 5) * 2, Gd);
+        b.hl(tx, ty, 2, Gd); b.hl(tx + tw - 2, ty, 2, Gd); // погони поверх плаща
+      },
+      torso(b, g) {
+        const { ty, tx, tw, th, dir, cx, frame } = g, Gd = '#ffd23a', GL = '#fff2a0', R = '#d8302f', RL = '#ff6a5a';
+        if (dir === 'down') {
+          b.hl(tx - 1, ty, 3, Gd); b.hl(tx + tw - 2, ty, 3, Gd); b.p(tx - 1, ty + 1, Gd); b.p(tx + tw, ty + 1, Gd); b.p(tx, ty, GL); // погони з бахромою
+          for (let i = 0; i < th - 1; i++) { const x = tx + tw - 2 - Math.min(i, tw - 3); b.p(x, ty + i + 1, R); b.p(x + 1, ty + i + 1, i & 1 ? R : RL); } // стрічка
+          b.p(tx + 1, ty + 2, '#3a6ae8'); b.p(tx + 2, ty + 2, '#ffd23a'); b.p(tx + 3, ty + 2, '#c8302f'); // ордени
+          b.p(tx + 1, ty + 3, Gd); b.p(tx + 3, ty + 3, '#e8e8f0'); b.p(tx + 2, ty + 4, Gd);
+          b.p(tx, ty + 1, Gd); b.p(tx + 1, ty + 1, GL); // аксельбант
+          if ((frame & 3) === 2) { b.p(tx + 2, ty + 1, '#ffffff'); }
+        }
+        if (dir === 'up') { b.hl(tx, ty, tw, Gd); }
+        if (dir === 'right') { b.hl(tx, ty, tw, Gd); b.p(tx + tw - 1, ty + 1, Gd); b.p(tx + tw - 1, ty + 2, GL); b.p(tx + tw - 2, ty + 3, Gd); b.p(tx + 1, ty + 1, R); b.p(tx + 2, ty + 2, R); b.p(tx + 3, ty + 3, R); b.p(tx + tw - 2, ty + 1, '#3a6ae8'); }
+      },
+    },
+  };
+
+  try {
+    if (G.sprites && G.sprites.addSkin) for (const id in DEFS) G.sprites.addSkin(id, DEFS[id]);
+  } catch (e) { console.error('bossloot skins', e); }
+  setTimeout(() => {
+    try {
+      if (G.outfit && G.outfit.addOwnLook) for (const id in DEFS) G.outfit.addOwnLook(id); // одяг з гардеробу не налазить на трофей
+      if (G.pass && G.pass.addLegend) G.pass.addLegend('boss_general', '255,214,80');
+    } catch (e) { console.error('bossloot hooks', e); }
+  }, 0);
+
+  // ─────────── скриня ───────────
+  // Скін видається одразу (не загубиться, навіть якщо закрити гру), а саму скриню відкриваємо ПІСЛЯ ГРИ:
+  // на екрані результату (або в меню, якщо забіг покинули). Кілька нових босів за забіг — кілька скринь підряд.
+  const RAR_OF = { boss_major: 'common', boss_rex: 'common', boss_spec: 'rare', boss_gryaz: 'rare', boss_babka: 'epic', boss_voenkom: 'epic', boss_ligavi: 'epic', boss_general: 'legend' };
+  const STARS = { common: 1, rare: 2, epic: 3, legend: 4 };
+  const PKEY = 'tck_bossloot_pending';
+  let cur = null, pending = [];
+  try { pending = JSON.parse(localStorage.getItem(PKEY) || '[]').filter((k) => SKIN_OF[k]); } catch (e) { pending = []; }
+  const savePending = () => { try { localStorage.setItem(PKEY, JSON.stringify(pending)); } catch (e) { /* */ } };
+  const skinDef = (id) => { const L = G.progress && G.progress.skins; return L ? L.find((s) => s.id === id) : null; };
+  const has = (kind) => { const id = SKIN_OF[kind]; const v = id && skinDef(id); return !!(v && v.unlocked); };
+  // Перемога над НОВИМ босом: скін — одразу в гардероб, скриня — у чергу «після гри». Повертає true, якщо трофей новий.
+  function give(kind) {
+    const id = SKIN_OF[kind];
+    if (!id || has(kind) || pending.indexOf(kind) >= 0 || !G.progress || !G.progress.grantSkin) return false;
+    const ui = G.ui, su = ui && ui.skinUnlock;
+    if (ui) ui.skinUnlock = function () {}; // свій показ — скриня, без стандартного спалаху
+    let ok = false;
+    try { ok = G.progress.grantSkin(id); } finally { if (ui) ui.skinUnlock = su; }
+    if (!ok) return false;
+    pending.push(kind); savePending();
+    sfx('unlock');
+    if (G.ui && G.ui.toast) G.ui.toast('Новий трофей! Скриня чекає після гри', 2600);
+    G.events.emit('bossloot:new', { kind, skin: id });
+    return true;
+  }
+  function openNext() {
+    if (cur || !pending.length) return false;
+    const kind = pending.shift(); savePending();
+    const id = SKIN_OF[kind], v = skinDef(id), rar = RAR_OF[id] || 'common';
+    cur = { kind, id, rar, t0: G.realTime, lt: G.realTime, name: v ? v.realName || v.name : id, desc: v ? (v.desc || '') : '', bonus: v && v.bonusText && v.bonusText !== 'Суто косметичний' ? v.bonusText : '', parts: [], dust: [], shook: 0, phase: 0, stars: 0, left: pending.length };
+    G.events.emit('bossloot:open', { kind, skin: id });
+    return true;
+  }
+  const VW = () => G.cfg.VIEW_W, VH = () => G.cfg.VIEW_H;
+  const cl = (x) => Math.max(0, Math.min(1, x));
+  const ease = (x) => 1 - Math.pow(1 - cl(x), 3);
+  const back = (x) => { x = cl(x); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+  const LAND = 0.5, SHAKE0 = 0.85, OPEN_T = 2.5, RISE = 1.0, CAN_CLOSE = 4.3, AUTO_CLOSE = 15;
+
+  // ── піксельні скрині (малюються один раз у полотно на рідкість) ──
+  const PAL = {
+    common: { w: '#8a5a2e', wl: '#b07a42', wd: '#5e3a1a', g: '#4a2c12', m: '#8a8e98', ml: '#c8ccd4', md: '#565a64', gem: '#8fc7e4', gemL: '#e0f4ff', lock: '#6a6e78' },
+    rare: { w: '#3a4a8a', wl: '#5a6cb0', wd: '#26305e', g: '#1c2246', m: '#b8bcc8', ml: '#f0f2f8', md: '#70748a', gem: '#c08af0', gemL: '#f0dcff', lock: '#9a9eb0' },
+    epic: { w: '#6a2a2a', wl: '#9a4234', wd: '#461818', g: '#2e0e0e', m: '#e8a830', ml: '#ffe08a', md: '#a06a14', gem: '#ff7a2a', gemL: '#ffe0b0', lock: '#c88a20' },
+    legend: { w: '#e8b830', wl: '#ffe27a', wd: '#b07a14', g: '#7a4a0a', m: '#fff4c8', ml: '#ffffff', md: '#d8a83a', gem: '#ff3a5a', gemL: '#ffd0d8', lock: '#fff0a0' },
+  };
+  const ART = {};
+  function chestArt(rar) {
+    if (ART[rar]) return ART[rar];
+    const C = PAL[rar] || PAL.common, W = 36, BH = 18, LH = 13, O = '#120a18';
+    const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+    const body = mk(W, BH), lid = mk(W, LH), lidIn = mk(W, LH), inner = mk(W, 6);
+    const P = (c, x, y, col, w, h) => { const g = c.getContext('2d'); g.fillStyle = col; g.fillRect(x, y, w || 1, h || 1); };
+    // корпус: обвідка, дошки з текстурою, ковані смуги з заклепками, кутники, замок
+    P(body, 0, 0, O, W, BH);
+    P(body, 1, 0, C.w, W - 2, BH - 1);
+    for (let y = 0; y < BH - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const plank = (y % 6 === 5), grain = ((x * 7 + y * 13) % 11 === 0);
+      if (plank) P(body, x, y, C.wd); else if (y % 6 === 0) P(body, x, y, C.wl); else if (grain) P(body, x, y, C.wd);
+    }
+    P(body, 1, BH - 2, C.g, W - 2, 1);
+    for (const bx of [6, W - 9]) { P(body, bx, 0, C.m, 3, BH - 1); P(body, bx, 0, C.ml, 1, BH - 1); P(body, bx + 2, 0, C.md, 1, BH - 1); for (let y = 2; y < BH - 2; y += 4) P(body, bx + 1, y, C.ml); }
+    for (const [x, y] of [[1, 0], [W - 4, 0], [1, BH - 4], [W - 4, BH - 4]]) { P(body, x, y, C.m, 3, 3); P(body, x, y, C.ml); }
+    const lx = (W >> 1) - 3; P(body, lx - 1, 1, O, 8, 9); P(body, lx, 1, C.lock, 6, 8); P(body, lx, 1, C.ml, 6, 1); P(body, lx + 5, 2, C.md, 1, 7);
+    P(body, lx + 2, 3, O, 2, 2); P(body, lx + 2, 5, O, 2, 2); P(body, lx + 1, 4, O, 1, 1);
+    // кришка: опукла, з дошками, смугами і самоцвітом
+    P(lid, 2, 0, O, W - 4, 1); P(lid, 1, 1, O, W - 2, 1); P(lid, 0, 2, O, W, LH - 2);
+    P(lid, 3, 1, C.wl, W - 6, 1); P(lid, 2, 2, C.wl, W - 4, 1); P(lid, 1, 3, C.w, W - 2, LH - 5);
+    for (let y = 3; y < LH - 2; y++) for (let x = 1; x < W - 1; x++) { if (y === 6 || y === 9) P(lid, x, y, C.wd); else if ((x * 5 + y * 3) % 13 === 0) P(lid, x, y, C.wd); }
+    P(lid, 1, LH - 3, C.m, W - 2, 2); P(lid, 1, LH - 3, C.ml, W - 2, 1); P(lid, 0, LH - 1, O, W, 1);
+    for (const bx of [6, W - 9]) { P(lid, bx, 1, C.m, 3, LH - 3); P(lid, bx, 1, C.ml, 1, LH - 3); P(lid, bx + 2, 2, C.md, 1, LH - 4); }
+    const gx = (W >> 1) - 2; P(lid, gx - 1, 3, O, 6, 6); P(lid, gx, 4, C.gem, 4, 4); P(lid, gx, 4, C.gemL, 2, 1); P(lid, gx, 5, C.gemL, 1, 1); P(lid, gx + 3, 7, C.md, 1, 1);
+    // внутрішній бік кришки (видно, коли відкрита)
+    P(lidIn, 0, 0, O, W, LH); P(lidIn, 1, 1, C.wd, W - 2, LH - 2); P(lidIn, 1, 1, C.g, W - 2, 2);
+    for (const bx of [6, W - 9]) P(lidIn, bx, 1, C.md, 3, LH - 2);
+    // нутро (темне, з відблиском)
+    P(inner, 0, 0, O, W, 6); P(inner, 2, 1, C.g, W - 4, 5);
+    ART[rar] = { body, lid, lidIn, inner, W, BH, LH };
+    return ART[rar];
+  }
+  function btnR() { return { x: Math.round(VW() / 2 - 112), y: VH() - 30, w: 104, h: 22 }; }
+  function btn2R() { return { x: Math.round(VW() / 2 + 8), y: VH() - 30, w: 104, h: 22 }; }
+  const inR = (m, r) => m.x >= r.x && m.x < r.x + r.w && m.y >= r.y && m.y < r.y + r.h;
+  function burst(n, x, y, col, sp, up) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = sp * (0.35 + Math.random() * 0.65);
+      cur.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (up || 0), t: 0, life: 0.6 + Math.random() * 1.1, c: Math.random() < 0.55 ? col : (Math.random() < 0.5 ? '#ffffff' : '#fff2a0'), s: Math.random() < 0.3 ? 3 : 2, g: 160 });
+    }
+  }
+  function draw(ctx) {
+    if (!cur) return;
+    const U = G.ui && G.ui.gfx; if (!U) return;
+    const W = VW(), H = VH(), now = G.realTime, e = now - cur.t0, R = RAR[cur.rar] || RAR.common, col = R[1], rgbS = R[2], C = PAL[cur.rar];
+    const dt = Math.min(0.05, Math.max(0, now - cur.lt)); cur.lt = now;
+    const A = chestArt(cur.rar), S = 2.5, cx = Math.round(W / 2), by = Math.round(H * 0.64);
+    const m = G.input && G.input.mouse, I = G.input;
+    const tap = (m && m.clicked) || (I && I.pressed && (I.pressed('confirm') || I.pressed('attack')));
+    if (tap && e > 0.3 && e < OPEN_T - 0.1) { cur.t0 = now - (OPEN_T - 0.05); if (m) m.clicked = false; } // нетерплячим — одразу відкрити
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+    // фон: темрява + віньєтка кольору рідкості
+    ctx.fillStyle = 'rgba(8,4,14,' + (0.86 * ease(e / 0.35)) + ')'; ctx.fillRect(0, 0, W, H);
+    const vg = ctx.createRadialGradient(cx, by - 40, 10, cx, by - 40, W * 0.6); vg.addColorStop(0, 'rgba(' + rgbS + ',' + (0.18 * ease(e / 0.6)) + ')'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    const opened = e >= OPEN_T, oe = e - OPEN_T;
+    // ── фази: падіння → приземлення (сплющення, пил) → тремтіння зі світлом у щілині → вибух кришки → скін вилітає
+    let sy = 1, sx = 1, ox = 0, oy = 0, rot = 0;
+    if (e < LAND) { const k = ease(e / LAND); oy = -(1 - k) * H * 0.85; sy = 1.12; sx = 0.92; }
+    else if (e < LAND + 0.3) { const k = (e - LAND) / 0.3; sy = 1 - 0.22 * Math.sin(k * Math.PI) * (1 - k * 0.3); sx = 1 + 0.18 * Math.sin(k * Math.PI); }
+    if (e >= LAND && cur.phase < 1) {
+      cur.phase = 1; sfx('impact'); if (G.camera && G.camera.shake) G.camera.shake(4, 200);
+      for (let i = 0; i < 16; i++) { const s = i < 8 ? -1 : 1; cur.dust.push({ x: cx + s * (20 + Math.random() * 30), y: by - 2, vx: s * (30 + Math.random() * 70), vy: -10 - Math.random() * 25, t: 0, life: 0.5 + Math.random() * 0.4, r: 3 + Math.random() * 4 }); }
+    }
+    const shaking = e > SHAKE0 && e < OPEN_T;
+    if (shaking) {
+      const k = (e - SHAKE0) / (OPEN_T - SHAKE0), f = 7 + k * 16;
+      const w = Math.sin((e - SHAKE0) * f) * (0.04 + k * 0.1) * (0.6 + 0.4 * Math.sin(e * 3));
+      rot = w; ox = Math.sin(e * 41) * k * 2.2; sy = 1 + k * 0.06 + Math.sin(e * 9) * 0.02 * k; sx = 1 + k * 0.03;
+      const step = Math.floor((e - SHAKE0) * f / Math.PI);
+      if (step > cur.shook) { cur.shook = step; sfx('click', { vol: 0.5 + k * 0.5 }); }
+      if (Math.random() < 0.25 + k) cur.parts.push({ x: cx + (Math.random() - 0.5) * A.W * S * 0.8, y: by - A.BH * S, vx: (Math.random() - 0.5) * 20, vy: -30 - Math.random() * 50, t: 0, life: 0.5 + Math.random() * 0.6, c: Math.random() < 0.6 ? col : '#ffffff', s: 2, g: -20 });
+    }
+    if (opened && cur.phase < 2) {
+      cur.phase = 2; sfx('explosion', { vol: 0.35 }); sfx('unlock'); sfx('record');
+      if (G.camera && G.camera.shake) G.camera.shake(7, 350);
+      burst(cur.rar === 'legend' ? 140 : 90, cx, by - A.BH * S - 6, col, 300, 120);
+    }
+    // промені і світловий стовп (після відкриття)
+    if (opened) {
+      const k = ease(oe / 0.4);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(cx, by - A.BH * S - 30); ctx.rotate(oe * 0.35);
+      const n = cur.rar === 'legend' ? 18 : 12;
+      for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, w = 0.07 + 0.02 * Math.sin(oe * 2 + i); ctx.fillStyle = 'rgba(' + rgbS + ',' + (0.13 * k) + ')'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a - w) * W, Math.sin(a - w) * W); ctx.lineTo(Math.cos(a + w) * W, Math.sin(a + w) * W); ctx.fill(); }
+      ctx.restore();
+      const pw = (A.W - 8) * S * (oe < 0.25 ? oe / 0.25 : Math.max(0.35, 1 - (oe - 0.25) * 0.6)), top = by - A.BH * S;
+      const pg = ctx.createLinearGradient(0, 0, 0, top); pg.addColorStop(0, 'rgba(' + rgbS + ',0)'); pg.addColorStop(1, 'rgba(255,255,255,' + (0.55 * Math.min(1, 3 - oe)) + ')');
+      if (oe < 3) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = pg; ctx.fillRect(cx - pw / 2, 0, pw, top); ctx.restore(); }
+      const gl = ctx.createRadialGradient(cx, top - 30, 4, cx, top - 30, 120); gl.addColorStop(0, 'rgba(' + rgbS + ',0.6)'); gl.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gl; ctx.fillRect(cx - 130, top - 160, 260, 260);
+      // ударна хвиля
+      if (oe < 0.6) { ctx.strokeStyle = 'rgba(255,255,255,' + (1 - oe / 0.6) + ')'; ctx.lineWidth = 3 * (1 - oe / 0.6) + 1; ctx.beginPath(); ctx.ellipse(cx, top, 20 + oe * 380, (20 + oe * 380) * 0.45, 0, 0, Math.PI * 2); ctx.stroke(); }
+    }
+    // тінь під скринею
+    const shK = e < LAND ? ease(e / LAND) : 1;
+    ctx.fillStyle = 'rgba(0,0,0,' + (0.45 * shK) + ')'; ctx.beginPath(); ctx.ellipse(cx, by + 2, A.W * S * 0.55 * (0.5 + shK * 0.5) * sx, 6, 0, 0, Math.PI * 2); ctx.fill();
+    // ── сама скриня (центр низу = cx, by)
+    ctx.save(); ctx.translate(cx + ox, by + oy); ctx.rotate(rot); ctx.scale(sx, sy);
+    const bw = A.W * S, bh = A.BH * S, lh = A.LH * S;
+    if (opened && lidF(oe) <= 0) { const h2 = -lh * lidF(oe); ctx.drawImage(A.lidIn, -bw / 2, -bh + 4 - h2, bw, h2); } // відкинута кришка (внутрішній бік) — позаду
+    if (opened) { // нутро з сяйвом
+      ctx.drawImage(A.inner, -bw / 2, -bh - 6 * S + 3 * S, bw, 6 * S);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(' + rgbS + ',' + (0.7 * Math.max(0.4, 1 - oe * 0.3)) + ')'; ctx.fillRect(-bw / 2 + 2 * S, -bh - 2 * S, bw - 4 * S, 3 * S); ctx.restore();
+    }
+    // скін вилітає зі скрині (малюється до передньої стінки — «виходить зсередини»)
+    if (opened) {
+      const k = ease(oe / RISE), dirs = ['down', 'right', 'up', 'left'];
+      const spin = oe < RISE ? dirs[Math.floor(oe * 10) % 4] : 'down';
+      let img = null; try { img = G.sprites.get('player', { skin: cur.id, dir: spin, frame: oe < RISE ? 0 : (Math.floor(now * 4) % 2 ? 0 : 2), bare: true }); } catch (er) { img = null; }
+      if (img) {
+        const sc = 3 + 0.4 * back(oe / RISE) - 0.4, w = img.width * sc, h = img.height * sc;
+        const hover = oe > RISE ? Math.sin((oe - RISE) * 2.4) * 3 : 0;
+        const Y = -bh - 2 - k * Math.max(6, by - bh - 30 - h) - h + hover;
+        ctx.save(); ctx.rotate(-rot); ctx.scale(1 / sx, 1 / sy);
+        if (cur.rar === 'legend' && G.pass && G.pass.legendFx) G.pass.legendFx(ctx, 0, Y + h / 2, 64, now);
+        const ag = ctx.createRadialGradient(0, Y + h / 2, 2, 0, Y + h / 2, 46); ag.addColorStop(0, 'rgba(' + rgbS + ',0.55)'); ag.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = ag; ctx.fillRect(-50, Y + h / 2 - 50, 100, 100);
+        ctx.drawImage(img, Math.round(-w / 2), Math.round(Y), Math.round(w), Math.round(h));
+        if (oe < 0.35) { ctx.globalAlpha = 1 - oe / 0.35; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(img, Math.round(-w / 2), Math.round(Y), Math.round(w), Math.round(h)); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+        ctx.restore();
+        if (oe >= RISE && cur.phase < 3) { cur.phase = 3; sfx('goal'); burst(40, cx, by + Y + h / 2, col, 160, 40); }
+      }
+    }
+    ctx.drawImage(A.body, -bw / 2, -bh, bw, bh);
+    if (shaking) { // світло з-під кришки
+      const k = (e - SHAKE0) / (OPEN_T - SHAKE0);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(' + rgbS + ',' + (0.3 + 0.7 * k) + ')'; ctx.fillRect(-bw / 2 + 2 * S, -bh - 2, bw - 4 * S, 3 + k * 4);
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.5 * k) + ')'; ctx.fillRect(-bw / 2 + 4 * S, -bh - 1, bw - 8 * S, 2); ctx.restore();
+    }
+    if (!opened) ctx.drawImage(A.lid, -bw / 2, -bh - lh + 3, bw, lh);
+    else if (lidF(oe) > 0) { const f = lidF(oe); ctx.drawImage(A.lid, -bw / 2, -bh + 3 - lh * f, bw, lh * f); }
+    ctx.restore();
+    // пил
+    for (const d of cur.dust) { d.t += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vx *= 0.93; if (d.t < d.life) { const a = 1 - d.t / d.life; ctx.fillStyle = 'rgba(200,190,180,' + (0.5 * a) + ')'; const r = d.r * (1 + d.t * 2); ctx.fillRect(Math.round(d.x - r), Math.round(d.y - r), Math.round(r * 2), Math.round(r * 2)); } }
+    // іскри
+    for (const p of cur.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; p.vx *= 0.985; if (p.t < p.life) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } }
+    ctx.globalAlpha = 1;
+    if (cur.parts.length > 600) cur.parts = cur.parts.filter((p) => p.t < p.life);
+    // постійне мерехтіння після відкриття (легенда — ще й монетки)
+    if (opened && Math.random() < (cur.rar === 'legend' ? 0.9 : 0.4)) {
+      const lg = cur.rar === 'legend' && Math.random() < 0.5;
+      cur.parts.push({ x: cx + (Math.random() - 0.5) * W * 0.7, y: lg ? -6 : by - 40 - Math.random() * 120, vx: 0, vy: lg ? 60 + Math.random() * 40 : -10, t: 0, life: lg ? 3 : 0.8, c: lg ? '#ffd23a' : (Math.random() < 0.5 ? col : '#ffffff'), s: lg ? 3 : 2, g: lg ? 40 : 0 });
+    }
+    if (opened && oe < 0.25) { ctx.fillStyle = 'rgba(255,255,255,' + (0.9 * (1 - oe / 0.25)) + ')'; ctx.fillRect(0, 0, W, H); } // спалах
+    // ── тексти
+    const tA = ease(e / 0.4);
+    ctx.globalAlpha = tA;
+    U.text(ctx, 'ТРОФЕЙ ЗА БОСА!', W / 2, 8 - (1 - tA) * 20, { size: 16, align: 'center', color: '#fde98f', outline: '#120a18', shadow: true });
+    ctx.globalAlpha = 1;
+    if (!opened) U.text(ctx, e < LAND + 0.2 ? '' : (shaking && (e - SHAKE0) > 0.4 ? 'Торкнись, щоб відкрити швидше' : 'Скриня відкривається…'), W / 2, 30, { size: 8, align: 'center', color: '#e8dcc8' });
+    if (cur.left > 0) U.text(ctx, 'Ще скринь: ' + cur.left, W - 8, 8, { size: 8, align: 'right', color: '#b4abb2' });
+    if (opened && oe > RISE * 0.6) {
+      const k = ease((oe - RISE * 0.6) / 0.4), ty = by + 10;
+      // стрічка-банер, що розгортається з центру
+      const bw2 = Math.round((Math.max(U.measure(cur.name, 14), 150) + 40) * k), bx = Math.round(W / 2 - bw2 / 2);
+      ctx.fillStyle = C.wd; ctx.fillRect(bx - 8, ty + 6, 10, 18); ctx.fillRect(bx + bw2 - 2, ty + 6, 10, 18);
+      ctx.fillStyle = '#120a18'; ctx.fillRect(bx - 1, ty - 1, bw2 + 2, 28);
+      ctx.fillStyle = 'rgba(30,18,40,0.96)'; ctx.fillRect(bx, ty, bw2, 26);
+      ctx.fillStyle = col; ctx.fillRect(bx, ty, bw2, 2); ctx.fillRect(bx, ty + 24, bw2, 2);
+      if (k > 0.8) {
+        U.text(ctx, cur.name, W / 2, ty + 7, { size: 14, align: 'center', color: '#fbf6ea', outline: '#120a18', shadow: true });
+        // рідкість і зірки (з'являються по черзі з дзвоном)
+        const nS = STARS[cur.rar] || 1, sT = oe - RISE - 0.2, shown = Math.max(0, Math.min(nS, Math.floor(sT / 0.22) + 1));
+        if (sT > 0 && shown > cur.stars) { cur.stars = shown; sfx('pickup', { vol: 0.7 }); }
+        const lbl = R[0] + ' СКІН', lw = U.measure(lbl, 8), sx0 = W / 2 - (nS * 12 + 6 + lw) / 2;
+        U.text(ctx, lbl, sx0 + nS * 12 + 6, ty + 32, { size: 8, color: col, outline: '#120a18' });
+        if (cur.bonus) U.text(ctx, 'Бонус: ' + cur.bonus, W / 2, ty + 44, { size: 7, align: 'center', color: '#93c25b', outline: '#120a18' });
+        for (let i = 0; i < nS; i++) {
+          const on = i < cur.stars, x = Math.round(sx0 + i * 12 + 6), y = ty + 36, pop = on ? 1 + 0.5 * Math.max(0, 1 - (sT - i * 0.22) / 0.2) : 1;
+          star(ctx, x, y, 4 * pop, on ? col : 'rgba(255,255,255,0.15)', on);
+        }
+      }
+    }
+    if (e > CAN_CLOSE) {
+      const r1 = btnR(), r2 = btn2R(), pulse = 0.5 + 0.5 * Math.sin(now * 5);
+      U.panel(ctx, r1.x, r1.y, r1.w, r1.h, { fill: 'rgba(40,70,30,0.96)', border: pulse > 0.5 ? '#c8f08a' : '#93c25b' });
+      U.text(ctx, 'ОДЯГНУТИ', r1.x + r1.w / 2, r1.y + 7, { size: 8, align: 'center', color: '#fbf6ea' });
+      U.panel(ctx, r2.x, r2.y, r2.w, r2.h, { fill: 'rgba(36,24,44,0.96)', border: '#b4abb2' });
+      U.text(ctx, pending.length ? 'НАСТУПНА' : 'ДАЛІ', r2.x + r2.w / 2, r2.y + 7, { size: 8, align: 'center', color: '#e8dcc8' });
+      if (m && m.clicked && inR(m, r1)) { try { if (G.progress.equip) G.progress.equip(cur.id); } catch (er) { /* */ } close(true); }
+      else if ((m && m.clicked && inR(m, r2)) || (I && I.pressed && (I.pressed('confirm') || I.pressed('pause')))) close(false);
+      else if (e > AUTO_CLOSE) close(false);
+    }
+    ctx.restore();
+  }
+  function lidF(oe) { return 1 - 2 * Math.min(1, back(oe / 0.45)) * 0.78; } // висота кришки: 1 (закрита) → -0.56 (відкинута назад на петлях)
+  function star(ctx, x, y, r, c, glow) {
+    ctx.save(); ctx.translate(x, y);
+    if (glow) { ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(0, 0, r * 1.8, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = c; ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i & 1 ? r * 0.45 : r; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    ctx.fill(); ctx.restore();
+  }
+  function close(worn) {
+    if (!cur) return;
+    try { if (G.input && G.input.consume) { G.input.consume('confirm'); G.input.consume('attack'); } if (G.input && G.input.mouse) G.input.mouse.clicked = false; } catch (e) { /* */ }
+    if (G.ui && G.ui.toast) G.ui.toast(worn ? 'Одягнуто: ' + cur.name : 'Скін «' + cur.name + '» — у Гардеробі', 2200);
+    cur = null;
+    G.after ? G.after(250, () => openNext(), { real: true }) : setTimeout(openNext, 250);
+  }
+  // ── показ після гри: екран результату (і меню — якщо забіг покинули або гра закрилась посеред забігу)
+  const SCENES = ['result', 'menu'];
+  function hookScene(name) {
+    const sc = G.scenes && G.scenes[name]; if (!sc || sc._bossloot) return;
+    sc._bossloot = true;
+    const bd = sc.draw, bu = sc.update;
+    sc.draw = function (ctx) {
+      if (bd) bd.apply(this, arguments);
+      if (G.state !== name) return;
+      if (!cur && pending.length && (G.realTime - (enterT[name] || 0)) > (name === 'result' ? 1.2 : 0.6)) openNext();
+      if (cur) { try { draw(ctx); } catch (e) { console.error('bossloot', e); cur = null; } }
+    };
+    sc.update = function () { if (cur) return; if (bu) return bu.apply(this, arguments); }; // поки скриня — під нею нічого не натискається
+  }
+  const enterT = {};
+  setTimeout(() => {
+    SCENES.forEach(hookScene);
+    // фіксуємо момент входу в сцену (щоб скриня з'являлась після того, як екран результату показався)
+    const st0 = G.setState;
+    if (st0 && !G._blSet) { G._blSet = true; G.setState = function (s) { const r = st0.apply(this, arguments); enterT[s] = G.realTime; return r; }; }
+  }, 0);
+  // ─────────── анімація появи в трофейному скіні (на старті забігу) ───────────
+  // Кожен трофей — своя поява. Гравець малюється з трансформом (падіння, сплющення, проявлення), навколо — ефекти у світі.
+  const INTRO = {
+    boss_major: { dur: 1.3, txt: 'Майор на місці!' },
+    boss_rex: { dur: 1.4, txt: 'РЕКС ПРИБУВ!' },
+    boss_spec: { dur: 1.9, txt: 'Тінь спецназу' },
+    boss_gryaz: { dur: 1.9, txt: 'Скрип-скрип — чисто!' },
+    boss_babka: { dur: 1.9, txt: 'Бабуся благословила' },
+    boss_voenkom: { dur: 2.6, txt: 'Власник гелика' },
+    boss_ligavi: { dur: 2.0, txt: 'Нічний патруль' },
+    boss_general: { dur: 2.8, txt: 'ГЕНЕРАЛІСИМУС ВТЕЧІ' },
+    // скіни Білого квитка (останні рівні пасу)
+    president: { dur: 2.6, txt: 'Характерник прийшов…' },
+    cat_snizhok: { dur: 2.2, txt: 'Мяу! Сніжок тут' },
+    cat_ryzhyk: { dur: 2.2, txt: 'МЯУ! Рижик на районі' },
+    mykolai: { dur: 2.4, txt: 'Подарунки всім, крім ТЦК!' },
+  };
+  // Кілька появ одночасно: своя + напарників в онлайні (аватари 88_coop теж мають .skin через info).
+  // IN — запис, що зараз малюється (ефекти/трансформ читають його); INS — усі активні.
+  let IN = null; // {id, t0, p, fx[], ev, lt, mine}
+  const INS = new Map();
+  const skinOf = (p) => (p && (p.skin || (p.info && p.info.skin))) || null;
+  const shake = (a, ms) => { if (!IN || !IN.mine) return; try { if (G.camera && G.camera.shake) G.camera.shake(a, ms); } catch (e) { /* */ } };
+  function introStart(p, mine) {
+    const id = skinOf(p); if (!p || !INTRO[id] || INS.has(p)) return null;
+    const R = { id, t0: G.realTime, p, fx: [], ev: {}, lt: G.realTime, mine: mine !== false };
+    INS.set(p, R);
+    const base = Object.getPrototypeOf(p).draw;
+    p.draw = function (ctx) { introDrawPlayer(ctx, this, base); };
+    return R;
+  }
+  function introStopOne(p) {
+    const R = INS.get(p); if (!R) return;
+    try { if (Object.prototype.hasOwnProperty.call(p, 'draw')) delete p.draw; } catch (e) { /* */ }
+    INS.delete(p); if (IN === R) IN = null;
+  }
+  function introStop() { for (const p of Array.from(INS.keys())) introStopOne(p); IN = null; }
+  const once = (k) => { if (IN.ev[k]) return false; IN.ev[k] = 1; return true; };
+  function puff(x, y, n, col, sp, up, life, size) {
+    for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = sp * (0.3 + Math.random() * 0.7); IN.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5 - (up || 0), t: 0, life: (life || 0.6) * (0.6 + Math.random() * 0.6), c: typeof col === 'function' ? col() : col, s: size || 2, g: 0 }); }
+  }
+  // трансформ гравця: [dx, dy, sx, sy, alpha, tint]
+  function playerXf(e, d) {
+    const id = IN.id;
+    if (id === 'boss_major') { // крок уперед з віддачею честі: невелике підстрибування
+      if (e < 0.25) return [0, -Math.sin(e / 0.25 * Math.PI) * 6, 1, 1, Math.min(1, e * 6)];
+      return [0, 0, 1, 1, 1];
+    }
+    if (id === 'boss_rex') { // стрибок згори з важким приземленням
+      if (e < 0.45) { const k = e / 0.45; return [0, -(1 - k * k) * 120, 0.9, 1.15, 1]; }
+      if (e < 0.75) { const k = (e - 0.45) / 0.3; return [0, 0, 1 + 0.3 * Math.sin(k * Math.PI), 1 - 0.3 * Math.sin(k * Math.PI), 1]; }
+      return [0, 0, 1, 1, 1];
+    }
+    if (id === 'boss_spec') { // спуск по тросу
+      if (e < 0.9) { const k = ease(e / 0.9); return [0, -(1 - k) * 150, 1, 1, 1]; }
+      if (e < 1.1) { const k = (e - 0.9) / 0.2; return [0, 0, 1 + 0.12 * Math.sin(k * Math.PI), 1 - 0.12 * Math.sin(k * Math.PI), 1]; }
+      return [0, 0, 1, 1, 1];
+    }
+    if (id === 'boss_gryaz') { // всередині мильної бульбашки, що підлітає і лопається
+      if (e < 1.0) return [Math.sin(e * 5) * 3, -10 - Math.sin(e * 3) * 6, 1, 1, 0.85];
+      if (e < 1.2) { const k = (e - 1.0) / 0.2; return [0, -10 * (1 - k), 1, 1, 1]; }
+      return [0, 0, 1, 1, 1];
+    }
+    if (id === 'boss_babka') { // клубок пряжі розмотується — і з'являється онук
+      if (e < 0.8) return [0, 0, 0, 0, 0];
+      if (e < 1.1) { const k = back((e - 0.8) / 0.3); return [0, 0, k, k, 1]; }
+      return [0, 0, 1, 1, 1];
+    }
+    if (id === 'boss_voenkom') { // виходить з гелика
+      if (e < 1.05) return [0, 0, 1, 1, 0];
+      if (e < 1.35) { const k = (e - 1.05) / 0.3; return [-14 * (1 - k), 0, 1, 1, k]; }
+      return [0, 0, 1, 1, 1];
+    }
+    if (id === 'boss_ligavi') { // проявляється в спалахах мигалки
+      if (e < 0.4) return [0, 0, 1, 1, 0];
+      if (e < 1.3) return [0, 0, 1, 1, Math.floor(e * 12) % 2 ? 1 : 0.15];
+      return [0, 0, 1, 1, 1];
+    }
+    if (id === 'boss_general') { // повільно спускається в стовпі золотого світла
+      if (e < 0.5) return [0, -90, 1, 1, 0];
+      if (e < 1.7) { const k = ease((e - 0.5) / 1.2); return [0, -90 * (1 - k), 1, 1, Math.min(1, (e - 0.5) * 3)]; }
+      if (e < 1.9) { const k = (e - 1.7) / 0.2; return [0, 0, 1 + 0.15 * Math.sin(k * Math.PI), 1 - 0.15 * Math.sin(k * Math.PI), 1]; }
+      return [0, 0, 1, 1, 1];
+    }
+    if (id === 'president') { // проявляється в колі-оберегу з диму
+      if (e < 0.9) return [0, 0, 1, 1, 0];
+      if (e < 1.5) { const k = (e - 0.9) / 0.6; return [0, 0, 0.6 + 0.4 * back(k), 0.6 + 0.4 * back(k), Math.min(1, k * 1.5)]; }
+      return [0, 0, 1, 1, 1];
+    }
+    if (id === 'cat_snizhok') { // падає з хмаринки снігу і м'яко приземляється на лапи, крутнувшись
+      if (e < 0.7) { const k = e / 0.7; return [Math.sin(e * 9) * 6 * (1 - k), -(1 - k * k) * 110, 1, 1, 1]; }
+      if (e < 0.95) { const k = (e - 0.7) / 0.25; return [0, -Math.sin(k * Math.PI) * 10, 1 + 0.15 * Math.sin(k * Math.PI), 1 - 0.15 * Math.sin(k * Math.PI), 1]; }
+      return [0, 0, 1, 1, 1];
+    }
+    if (id === 'cat_ryzhyk') { // вистрибує з подряпини в повітрі
+      if (e < 0.75) return [0, 0, 1, 1, 0];
+      if (e < 1.15) { const k = (e - 0.75) / 0.4; return [(1 - k) * -26, -Math.sin(k * Math.PI) * 26, 1, 1, 1]; }
+      if (e < 1.35) { const k = (e - 1.15) / 0.2; return [0, 0, 1 + 0.2 * Math.sin(k * Math.PI), 1 - 0.2 * Math.sin(k * Math.PI), 1]; }
+      return [0, 0, 1, 1, 1];
+    }
+    if (id === 'mykolai') { // з'являється з зоряного вихору після дощу подарунків
+      if (e < 1.0) return [0, 0, 1, 1, 0];
+      if (e < 1.4) { const k = (e - 1.0) / 0.4; return [0, (1 - k) * -14, 1, 1, k]; }
+      return [0, 0, 1, 1, 1];
+    }
+    return [0, 0, 1, 1, 1];
+  }
+  function introDrawPlayer(ctx, p, base) {
+    const R = INS.get(p); if (!R) { base.call(p, ctx); return; }
+    const keep = IN; IN = R; let X;
+    try { X = playerXf(Math.max(0, G.realTime - R.t0), INTRO[R.id].dur); } finally { IN = keep; }
+    if (X[4] <= 0 || X[2] <= 0) return;
+    const fx = p.x, fy = p.y + (p.h || 10) / 2;
+    ctx.save(); ctx.globalAlpha *= X[4]; ctx.translate(Math.round(fx + X[0]), Math.round(fy + X[1])); ctx.scale(X[2], X[3]); ctx.translate(-fx, -fy);
+    base.call(p, ctx); ctx.restore();
+  }
+  // ефекти у світі (під/над гравцем) — через 'draw:above'
+  function introFx(ctx) {
+    if (!IN) return;
+    const p = IN.p; if (!p || !p.alive || (IN.mine && G.player !== p)) { introStopOne(p); return; }
+    const now = G.realTime, e = now - IN.t0, D = INTRO[IN.id], dt = Math.min(0.05, Math.max(0, now - IN.lt)); IN.lt = now;
+    const x = p.x, y = p.y + (p.h || 10) / 2, id = IN.id;
+    if (e < 0) return;
+    ctx.save();
+    if (id === 'boss_major') { // свисток, приземлення з пилом і три золоті зірки над кашкетом, що кружляють і розлітаються
+      if (once('s')) { sfx('whistle_fab', { vol: 0.5 }); puff(x, y, 18, '#c8beb4', 60, 5, 0.5, 3); }
+      if (e > 0.2 && e < 1.2) { const k = Math.min(1, (e - 0.2) / 0.25), r = 12 * k + Math.max(0, e - 0.9) * 60; for (let i = 0; i < 3; i++) { const a = e * 5 + i * 2.09; ctx.globalAlpha = Math.min(1, (1.2 - e) * 4); star(ctx, x + Math.cos(a) * r, y - 30 + Math.sin(a) * r * 0.4, 3.5, '#ffd23a', true); } ctx.globalAlpha = 1; }
+      if (e > 0.9 && once('a')) { sfx('pickup'); puff(x, y - 30, 16, () => (Math.random() < 0.5 ? '#ffd23a' : '#fff2a0'), 80, 20, 0.6, 2); }
+      if (e < 0.5) { const k = e / 0.5; ctx.strokeStyle = 'rgba(255,214,80,' + (1 - k) + ')'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y, 6 + k * 26, (6 + k * 26) * 0.45, 0, 0, Math.PI * 2); ctx.stroke(); }
+    }
+    if (id === 'boss_rex') {
+      if (e < 0.45) { const k = e / 0.45; ctx.fillStyle = 'rgba(0,0,0,' + (0.35 * k) + ')'; ctx.beginPath(); ctx.ellipse(x, y, 4 + 8 * k, 2 + 3 * k, 0, 0, Math.PI * 2); ctx.fill(); }
+      if (e >= 0.45 && once('l')) { sfx('impact'); sfx('punch'); shake(8, 320); puff(x, y, 26, '#bdb2a6', 110, 10, 0.6, 3); puff(x, y, 10, '#ff8a3a', 90, 40, 0.5, 2); }
+      if (e >= 0.45 && e < 1.1) { // ударна хвиля і тріщини
+        const k = (e - 0.45) / 0.65; ctx.strokeStyle = 'rgba(255,240,220,' + (1 - k) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y, 6 + k * 46, (6 + k * 46) * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(40,30,30,' + (0.8 * (1 - k * 0.6)) + ')'; ctx.lineWidth = 1;
+        for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.3, r = 10 + 8 * (i % 2); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.3 + 1); ctx.lineTo(x + Math.cos(a + 0.2) * r, y + Math.sin(a + 0.2) * r * 0.45); ctx.stroke(); }
+      }
+    }
+    if (id === 'boss_spec') {
+      if (once('s')) sfx('slide_door', { vol: 0.5 });
+      if (e < 1.4) { const k = ease(e / 0.9), top = y - 220, bot = y - 22 - (1 - k) * 150; ctx.strokeStyle = 'rgba(30,30,34,' + Math.min(1, (1.4 - e) * 3) + ')'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + Math.sin(e * 9) * 1.5, top); ctx.lineTo(x, bot); ctx.stroke(); }
+      if (e >= 0.9 && once('l')) { sfx('impact', { vol: 0.6 }); sfx('hiss'); shake(3, 150); puff(x, y - 4, 30, () => ['#8a8e94', '#a8acb2', '#6a6e74'][Math.random() * 3 | 0], 45, 12, 1.4, 5); }
+      if (e > 0.9 && e < 1.6) { const on = Math.floor(e * 10) % 2; ctx.fillStyle = on ? 'rgba(90,255,120,0.35)' : 'rgba(90,255,120,0.12)'; ctx.beginPath(); ctx.ellipse(x, y - 20, 14, 8, 0, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (id === 'boss_gryaz') {
+      if (once('s')) sfx('hiss', { vol: 0.4 });
+      if (e < 1.0) { // бульбашка
+        const r = 17 + Math.sin(e * 7) * 1.2, cy = y - 22 - Math.sin(e * 3) * 6;
+        const gr = ctx.createRadialGradient(x - 5, cy - 6, 2, x, cy, r); gr.addColorStop(0, 'rgba(255,255,255,0.35)'); gr.addColorStop(0.7, 'rgba(160,220,255,0.12)'); gr.addColorStop(1, 'rgba(200,140,255,0.45)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x + Math.sin(e * 5) * 3, cy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(220,240,255,0.7)'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(Math.round(x - 8), Math.round(cy - 10), 3, 2);
+        if (Math.random() < 0.3) puff(x + (Math.random() - 0.5) * 30, cy + r * 0.6, 1, '#bfeaff', 10, 20, 0.6, 2);
+      }
+      if (e >= 1.0 && once('pop')) { sfx('pickup'); sfx('hiss', { vol: 0.3 }); puff(x, y - 22, 30, () => ['#bfeaff', '#ffffff', '#7fd0f0', '#e0c8ff'][Math.random() * 4 | 0], 120, 10, 0.6, 2); }
+      if (e > 1.1 && e < D.dur) for (let i = 0; i < 3; i++) { const a = e * 4 + i * 2.1, sx = x + Math.cos(a) * 14, sy = y - 16 + Math.sin(a) * 9; ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(sx), Math.round(sy) - 2, 1, 5); ctx.fillRect(Math.round(sx) - 2, Math.round(sy), 5, 1); }
+    }
+    if (id === 'boss_babka') {
+      if (e < 0.8) { // клубок котиться і розмотується
+        const k = e / 0.8, bx = x - 50 * (1 - k), r = 6 * (1 - k * 0.5);
+        ctx.fillStyle = '#d8443a'; ctx.beginPath(); ctx.arc(bx, y - r, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#a02a2a'; ctx.lineWidth = 1; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(bx, y - r, r * (0.4 + i * 0.25), e * 8 + i, e * 8 + i + 2); ctx.stroke(); }
+        ctx.strokeStyle = '#d8443a'; ctx.beginPath(); ctx.moveTo(x - 50, y); ctx.quadraticCurveTo((x - 50 + bx) / 2, y + 3, bx, y); ctx.stroke();
+        if (once('s')) sfx('click', { vol: 0.5 });
+      }
+      if (e >= 0.8 && e < 1.4) { const k = (e - 0.8) / 0.6; ctx.strokeStyle = 'rgba(216,68,58,' + (1 - k) + ')'; ctx.lineWidth = 1.5; ctx.beginPath(); for (let a = 0; a < Math.PI * 6; a += 0.3) { const r = a * 2.2 * (0.4 + k); ctx.lineTo(x + Math.cos(a + e * 6) * r, y - 14 + Math.sin(a + e * 6) * r * 0.7); } ctx.stroke(); }
+      if (e >= 0.8 && once('pop')) { sfx('goal'); puff(x, y - 18, 12, '#ff6a8a', 60, 30, 1.0, 3); puff(x, y - 18, 14, '#fbf6ea', 80, 20, 0.6, 2); }
+      if (e > 0.8 && e < D.dur) for (let i = 0; i < 3; i++) { const k = ((e - 0.8) * 0.8 + i * 0.33) % 1, hx = x - 12 + i * 12 + Math.sin(e * 4 + i) * 3, hy = y - 30 - k * 26; ctx.globalAlpha = 1 - k; heart(ctx, hx, hy, '#ff5a7a'); ctx.globalAlpha = 1; }
+    }
+    if (id === 'boss_voenkom') {
+      const carIn = 0.75, carStop = 0.85, carOut = 1.7;
+      let cx2 = null;
+      if (e < carStop) cx2 = x - 10 - (1 - ease(e / carIn)) * 180;
+      else if (e < carOut) cx2 = x - 10;
+      else if (e < carOut + 0.7) cx2 = x - 10 + Math.pow((e - carOut) / 0.7, 2) * 220;
+      if (once('s')) { sfx('brakes'); }
+      if (e > carStop && once('door')) { sfx('door'); shake(2, 120); }
+      if (e > carOut && once('go')) sfx('horn', { vol: 0.6 });
+      if (cx2 != null) gelik(ctx, cx2, y - 6, e);
+      if (e > 1.1 && e < 2.2 && Math.random() < 0.6) IN.fx.push({ x: x + (Math.random() - 0.5) * 50, y: y - 70, vx: 0, vy: 40 + Math.random() * 30, t: 0, life: 1.2, c: Math.random() < 0.5 ? '#ffd23a' : '#93c25b', s: 2, g: 30 });
+    }
+    if (id === 'boss_ligavi') {
+      if (once('s')) sfx('police_siren', { vol: 0.5 });
+      if (e < 1.6) { const on = Math.floor(e * 6) % 2, a = 0.55 * Math.min(1, (1.6 - e) * 2);
+        const g1 = ctx.createRadialGradient(x - 16, y - 8, 2, x - 16, y - 8, 48); g1.addColorStop(0, on ? 'rgba(255,58,58,' + a + ')' : 'rgba(74,140,255,' + a + ')'); g1.addColorStop(1, 'rgba(0,0,0,0)');
+        const g2 = ctx.createRadialGradient(x + 16, y - 8, 2, x + 16, y - 8, 48); g2.addColorStop(0, on ? 'rgba(74,140,255,' + a + ')' : 'rgba(255,58,58,' + a + ')'); g2.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g1; ctx.fillRect(x - 70, y - 60, 140, 110); ctx.fillStyle = g2; ctx.fillRect(x - 70, y - 60, 140, 110); ctx.globalCompositeOperation = 'source-over'; }
+      if (e > 1.2 && e < 2.0) { const k = (e - 1.2) / 0.8, a = -0.9 + k * 1.8; ctx.fillStyle = 'rgba(255,246,192,' + (0.3 * Math.sin(k * Math.PI)) + ')'; ctx.beginPath(); ctx.moveTo(x + 4, y - 14); ctx.lineTo(x + 4 + Math.cos(a) * 90 - 14, y - 14 + Math.sin(a) * 45); ctx.lineTo(x + 4 + Math.cos(a) * 90 + 14, y - 14 + Math.sin(a) * 45 + 12); ctx.fill(); }
+      if (e > 1.3 && once('on')) puff(x, y - 18, 18, () => (Math.random() < 0.5 ? '#5ff0ff' : '#c8f03a'), 70, 20, 0.6, 2);
+    }
+    if (id === 'boss_general') {
+      if (once('s')) { sfx('boss_intro', { kind: 'major', n: 6 }); }
+      if (e < 2.2) { // золотий стовп
+        const k = e < 0.3 ? e / 0.3 : Math.max(0, 1 - (e - 1.7) / 0.5), w = 14 * k;
+        for (let i = 0; i < 4; i++) { // м'який стовп: кілька шарів, ширші — прозоріші
+          const ww = w * (1 - i * 0.22), pg = ctx.createLinearGradient(0, y - 220, 0, y);
+          pg.addColorStop(0, 'rgba(255,214,80,0)'); pg.addColorStop(1, 'rgba(255,' + (214 + i * 10) + ',' + (80 + i * 40) + ',' + (0.1 * k) + ')');
+          ctx.fillStyle = pg; ctx.fillRect(Math.round(x - ww), y - 220, Math.round(ww * 2), 220);
+        }
+        if (Math.random() < 0.8 * k) IN.fx.push({ x: x + (Math.random() - 0.5) * w * 2, y: y - Math.random() * 120, vx: 0, vy: -20 - Math.random() * 30, t: 0, life: 0.8, c: Math.random() < 0.6 ? '#ffd23a' : '#ffffff', s: 2, g: 0 });
+      }
+      if (e >= 1.7 && once('l')) { sfx('record'); sfx('impact', { vol: 0.6 }); shake(6, 400); puff(x, y - 4, 40, () => (Math.random() < 0.6 ? '#ffd23a' : '#fff6c0'), 160, 40, 0.9, 3); }
+      if (e >= 1.7 && e < 2.5) { const k = (e - 1.7) / 0.8; ctx.strokeStyle = 'rgba(255,214,80,' + (1 - k) + ')'; ctx.lineWidth = 3 * (1 - k) + 1; ctx.beginPath(); ctx.ellipse(x, y, 8 + k * 70, (8 + k * 70) * 0.45, 0, 0, Math.PI * 2); ctx.stroke(); }
+      if (e >= 1.8 && e < D.dur) { // червона доріжка розкочується
+        const k = ease((e - 1.8) / 0.5), L = 60 * k; ctx.fillStyle = 'rgba(200,32,42,' + Math.min(1, (D.dur - e) * 2) * 0.85 + ')'; ctx.fillRect(Math.round(x - 7), Math.round(y - 1), 14, Math.round(L)); ctx.fillStyle = 'rgba(255,214,80,0.9)'; ctx.fillRect(Math.round(x - 7), Math.round(y - 1), 1, Math.round(L)); ctx.fillRect(Math.round(x + 6), Math.round(y - 1), 1, Math.round(L));
+      }
+    }
+    if (id === 'president') { // коло-оберіг з орнаментом, стовп диму, бурштинові іскри
+      if (once('s')) { sfx('hiss', { vol: 0.5 }); sfx('boss_intro', { kind: 'major', n: 4 }); }
+      const k = Math.min(1, e / 0.5), fade = Math.min(1, Math.max(0, (D.dur + 0.4 - e) * 2)), R2 = 30 * k;
+      ctx.save(); ctx.globalAlpha = fade;
+      ctx.strokeStyle = 'rgba(255,190,60,0.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y, R2, R2 * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(200,40,40,0.7)'; ctx.beginPath(); ctx.ellipse(x, y, R2 * 0.75, R2 * 0.34, 0, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 8; i++) { const a = e * 1.6 + i * Math.PI / 4, rx = x + Math.cos(a) * R2 * 0.88, ry = y + Math.sin(a) * R2 * 0.4; ctx.fillStyle = i & 1 ? '#c8202a' : '#ffc83c'; ctx.fillRect(Math.round(rx) - 1, Math.round(ry) - 1, 3, 3); ctx.fillStyle = '#1a1010'; ctx.fillRect(Math.round(rx), Math.round(ry), 1, 1); }
+      ctx.restore();
+      if (e > 0.3 && e < 1.6) { const kk = Math.sin((e - 0.3) / 1.3 * Math.PI); for (let i = 0; i < 5; i++) { const yy = y - 6 - i * 9 - ((e * 30) % 9); ctx.fillStyle = 'rgba(120,110,130,' + (0.32 * kk * (1 - i / 6)) + ')'; ctx.beginPath(); ctx.ellipse(x + Math.sin(e * 4 + i) * 4, yy, 11 + i * 2, 6, 0, 0, Math.PI * 2); ctx.fill(); } }
+      if (e > 0.3 && e < 2.0 && Math.random() < 0.7) IN.fx.push({ x: x + (Math.random() - 0.5) * 50, y: y - Math.random() * 10, vx: 0, vy: -25 - Math.random() * 30, t: 0, life: 1, c: Math.random() < 0.7 ? '#ffc83c' : '#ff6a3a', s: 2, g: 0 });
+      if (e >= 0.9 && once('m')) { sfx('unlock'); sfx('explosion', { vol: 0.25 }); shake(4, 250); puff(x, y - 16, 34, () => (Math.random() < 0.6 ? '#ffc83c' : '#ffffff'), 130, 30, 0.8, 2); }
+      if (e > 1.0 && e < 1.8) { const kk = 1 - (e - 1.0) / 0.8; ctx.fillStyle = 'rgba(255,200,60,' + (0.9 * kk) + ')'; ctx.fillRect(Math.round(x - 3), Math.round(y - 21), 2, 1); ctx.fillRect(Math.round(x + 1), Math.round(y - 21), 2, 1); }
+    }
+    if (id === 'cat_snizhok') { // снігова хмаринка, сніжинки-вихор, сліди лап
+      if (e < 0.9) { const a = Math.min(1, (0.9 - e) * 3); ctx.fillStyle = 'rgba(240,244,255,' + (0.85 * a) + ')'; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(x - 16 + i * 8, y - 118 + (i % 2) * 3, 9, 6, 0, 0, Math.PI * 2); ctx.fill(); } if (Math.random() < 0.8) IN.fx.push({ x: x + (Math.random() - 0.5) * 36, y: y - 112, vx: (Math.random() - 0.5) * 10, vy: 50 + Math.random() * 40, t: 0, life: 1.4, c: '#ffffff', s: 2, g: 0 }); }
+      if (once('s')) sfx('hiss', { vol: 0.3 });
+      if (e >= 0.7 && once('l')) { sfx('pickup'); sfx('impact', { vol: 0.3 }); puff(x, y, 26, () => (Math.random() < 0.7 ? '#ffffff' : '#cfe4ff'), 90, 14, 0.7, 2); }
+      if (e > 0.7 && e < 1.8) for (let i = 0; i < 10; i++) { const a = e * 3 + i * 0.63, r = 10 + (e - 0.7) * 26 + (i % 3) * 3; const sx = x + Math.cos(a) * r, sy = y - 14 + Math.sin(a) * r * 0.5; ctx.fillStyle = 'rgba(255,255,255,' + Math.max(0, 1.8 - e) + ')'; ctx.fillRect(Math.round(sx), Math.round(sy) - 1, 1, 3); ctx.fillRect(Math.round(sx) - 1, Math.round(sy), 3, 1); }
+      if (e > 0.95) pawPrints(ctx, x, y, e - 0.95, 'rgba(150,170,210,', D.dur + 0.6 - e);
+    }
+    if (id === 'cat_ryzhyk') { // три подряпини розривають повітря — кіт вистрибує, золоті іскри, сліди лап
+      if (once('s')) sfx('slip', { vol: 0.6 });
+      const sx0 = x - 30, sy0 = y - 40;
+      if (e < 1.3) {
+        const k = Math.min(1, e / 0.35), a = Math.min(1, (1.3 - e) * 2.5);
+        for (let i = 0; i < 3; i++) { const ox = i * 7; ctx.strokeStyle = 'rgba(255,150,40,' + a + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx0 + ox, sy0); ctx.lineTo(sx0 + ox + 16 * k, sy0 + 34 * k); ctx.stroke(); ctx.strokeStyle = 'rgba(255,240,200,' + a + ')'; ctx.lineWidth = 1; ctx.stroke(); }
+        if (e > 0.35 && e < 0.8) { ctx.fillStyle = 'rgba(20,8,4,' + (0.6 * Math.sin((e - 0.35) / 0.45 * Math.PI)) + ')'; ctx.beginPath(); ctx.ellipse(sx0 + 15, sy0 + 17, 10, 18, 0.45, 0, Math.PI * 2); ctx.fill(); }
+      }
+      if (e >= 0.35 && once('r')) { sfx('punch'); shake(3, 150); puff(sx0 + 15, sy0 + 17, 18, () => (Math.random() < 0.6 ? '#ffb030' : '#ffffff'), 90, 10, 0.6, 2); }
+      if (e >= 1.15 && once('l')) { sfx('pickup'); puff(x, y, 24, () => (Math.random() < 0.6 ? '#ffc428' : '#fff2b0'), 110, 30, 0.7, 2); }
+      if (e > 1.2) pawPrints(ctx, x, y, e - 1.2, 'rgba(200,110,30,', D.dur + 0.6 - e);
+    }
+    if (id === 'mykolai') { // дощ подарунків, які лопаються конфеті, зоряний вихор
+      if (!IN.gifts) { IN.gifts = []; const C = [['#d8302f', '#ffd23a'], ['#2a8a4a', '#fbf6ea'], ['#3a6ae8', '#ffd23a'], ['#c08af0', '#ffffff']]; for (let i = 0; i < 5; i++) IN.gifts.push({ x: x + (i - 2) * 16 + (Math.random() - 0.5) * 6, y0: -90 - Math.random() * 60, t0: 0.1 + i * 0.12, c: C[i % 4], done: false }); sfx('whistle_fab', { vol: 0.4 }); }
+      for (const g of IN.gifts) {
+        const tt = e - g.t0; if (tt < 0 || g.done) continue;
+        const gy = y - 8 + Math.min(0, g.y0 + tt * tt * 260);
+        if (gy >= y - 8 && tt > 0.2) { g.done = true; sfx('click', { vol: 0.6 }); puff(g.x, y - 10, 14, () => ['#d8302f', '#ffd23a', '#2a8a4a', '#3a6ae8', '#ffffff'][Math.random() * 5 | 0], 90, 50, 0.9, 2); continue; }
+        ctx.fillStyle = g.c[0]; ctx.fillRect(Math.round(g.x - 4), Math.round(gy - 8), 8, 8); ctx.fillStyle = g.c[1]; ctx.fillRect(Math.round(g.x - 1), Math.round(gy - 8), 2, 8); ctx.fillRect(Math.round(g.x - 4), Math.round(gy - 5), 8, 2); ctx.fillRect(Math.round(g.x - 3), Math.round(gy - 10), 2, 2); ctx.fillRect(Math.round(g.x + 1), Math.round(gy - 10), 2, 2);
+      }
+      if (e > 0.7 && e < 1.7) { const k = (e - 0.7) / 1.0; for (let i = 0; i < 12; i++) { const a = e * 6 + i * 0.52, r = 26 * (1 - k) + 4; star(ctx, x + Math.cos(a) * r, y - 16 + Math.sin(a) * r * 0.5, 2.2, i & 1 ? '#ffd23a' : '#ffffff', false); } }
+      if (e >= 1.0 && once('m')) { sfx('goal'); sfx('record'); puff(x, y - 16, 30, () => (Math.random() < 0.5 ? '#ffd23a' : '#ffffff'), 120, 30, 0.8, 2); }
+    }
+    // частинки
+    for (const f of IN.fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.g * dt; f.vx *= 0.94; if (f.t < f.life) { ctx.globalAlpha = 1 - f.t / f.life; ctx.fillStyle = f.c; ctx.fillRect(Math.round(f.x), Math.round(f.y), f.s, f.s); } }
+    ctx.globalAlpha = 1;
+    if (IN.fx.length > 400) IN.fx = IN.fx.filter((f) => f.t < f.life);
+    ctx.restore();
+    // напис над головою
+    if (e > D.dur * 0.55 && once('txt')) { try { if (G.ui && G.ui.bubble) G.ui.bubble(p, D.txt, 1600); } catch (er) { /* */ } }
+    if (e > D.dur + 0.8) introStopOne(p);
+  }
+  function pawPrints(ctx, x, y, t, rgbaHead, left) { // сліди лапок, що з'являються по колу і тануть
+    const n = Math.min(6, Math.floor(t / 0.12) + 1), a0 = Math.max(0, Math.min(1, left * 1.5));
+    for (let i = 0; i < n; i++) { const a = i / 6 * Math.PI * 2 + 0.4, px = Math.round(x + Math.cos(a) * 22), py = Math.round(y + Math.sin(a) * 9);
+      ctx.fillStyle = rgbaHead + (0.75 * a0) + ')'; ctx.fillRect(px - 1, py, 3, 2); ctx.fillRect(px - 2, py - 2, 1, 1); ctx.fillRect(px, py - 3, 1, 1); ctx.fillRect(px + 2, py - 2, 1, 1); }
+  }
+  function heart(ctx, x, y, c) { ctx.fillStyle = c; x = Math.round(x); y = Math.round(y); ctx.fillRect(x - 2, y, 2, 2); ctx.fillRect(x + 1, y, 2, 2); ctx.fillRect(x - 2, y + 1, 5, 2); ctx.fillRect(x - 1, y + 3, 3, 1); ctx.fillRect(x, y + 4, 1, 1); }
+  function gelik(ctx, x, y, e) { // чорний позашляховик (піксельний), центр низу (x, y)
+    const R = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x + a), Math.round(y + b), w, h); };
+    R(-24, -24, 48, 22, '#0e0c12'); R(-23, -23, 46, 20, '#1e1c26'); R(-23, -23, 46, 2, '#3a3846');
+    R(-18, -21, 14, 7, '#5a7890'); R(-2, -21, 14, 7, '#5a7890'); R(-17, -21, 4, 2, '#a8c8e0'); R(-1, -21, 4, 2, '#a8c8e0');
+    R(-23, -12, 46, 1, '#3a3846'); R(18, -12, 5, 3, '#fff6c0'); R(-23, -12, 3, 3, '#c8202a'); R(-25, -20, 2, 6, '#141018');
+    R(-18, -4, 9, 6, '#0a080c'); R(-15, -2, 3, 2, '#8a8a94'); R(10, -4, 9, 6, '#0a080c'); R(13, -2, 3, 2, '#8a8a94');
+    ctx.fillStyle = 'rgba(255,246,192,0.25)'; ctx.beginPath(); ctx.moveTo(x + 23, y - 11); ctx.lineTo(x + 60, y - 20); ctx.lineTo(x + 60, y); ctx.fill();
+  }
+  // Старт одразу на 'run:start' (гравець уже створений — наш модуль останній), щоб він не мелькнув до появи;
+  // сама анімація йде з затримкою 0.6 с і лише в стані play (поки брифінг/діалог — годинник стоїть).
+  let IN_PEND = false, runT0 = 0;
+  const startMine = () => { const R = introStart(G.player, true); if (R) R.t0 = G.realTime + 0.6; };
+  G.events.on('run:start', () => { introStop(); runT0 = G.realTime; IN_PEND = true; if (G.player) { IN_PEND = false; startMine(); } });
+  G.events.on('run:end', () => { introStop(); IN_PEND = false; });
+  // напарники в онлайні: аватар з'явився на початку забігу (до 6 с) — грає його поява (у нього на екрані вона теж іде)
+  function scanMates() {
+    if (!G.coop || !G.coop.inGame || !G.entities || G.realTime - runT0 > 6) return;
+    for (const e of G.entities) {
+      if (!e.alive || (e.kind !== 'buddy' && e.kind !== 'mate') || e._blSeen) continue;
+      e._blSeen = 1;
+      const R = introStart(e, false); if (R) R.t0 = Math.max(G.realTime, runT0 + 0.6);
+    }
+  }
+  G.events.on('draw:above', (ctx) => {
+    if (IN_PEND && G.player) { IN_PEND = false; startMine(); }
+    try { scanMates(); } catch (e) { /* */ }
+    if (!INS.size) return;
+    const paused = G.state !== 'play';
+    for (const R of Array.from(INS.values())) {
+      if (paused) { R.t0 += Math.max(0, G.realTime - R.lt); R.lt = G.realTime; continue; }
+      IN = R;
+      try { introFx(ctx); } catch (e) { console.error('bossloot intro', e); introStopOne(R.p); }
+    }
+    IN = null;
+  });
+  G.bossLoot = {
+    SKIN_OF, DEFS, skinFor: (k) => SKIN_OF[k] || null, has, give, openNext,
+    get pending() { return pending.slice(); },
+    get busy() { return !!cur; }, get cur() { return cur; }, draw, close: () => { if (cur) close(false); }, intro: (p) => { introStop(); introStart(p || G.player, !p || p === G.player); }, get introActive() { return INS.size; }, INTRO,
+  };
+})();
+
+
 /* ===== 99_main.js ===== */
 // 99_main.js — game-architect
 // Зшивання модулів: сцени intro/play/paused/dialog/cutscene, порядок кадру, старт гри.
@@ -47057,7 +48215,8 @@ G.RU = {
     if (G.ui && G.ui.center480) G.ui.center480(['wardrobe', 'missions', 'shop', 'daily', 'upgrades', 'achievements', 'result']);
     G.setState('menu');
     G.startLoop();
-    try { const b = document.getElementById && document.getElementById('boot'); if (b && b.parentNode) b.parentNode.removeChild(b); } catch (e) { /* */ }
+    // заставка: смуга добігає до 100%, плавно зникає (shell.html); без неї — просто прибрати
+    try { if (window.__bootDone) window.__bootDone(); else { const b = document.getElementById && document.getElementById('boot'); if (b && b.parentNode) b.parentNode.removeChild(b); } } catch (e) { /* */ }
   };
 
   G.boot();

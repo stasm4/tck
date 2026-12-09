@@ -30,9 +30,18 @@
     touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
   }
-  #boot { position: fixed; inset: 0; z-index: 20; background: #2a1a3e; }
+  #boot { position: fixed; inset: 0; z-index: 20; background: #2a1a3e; transition: opacity .45s ease; }
+  #boot.out { opacity: 0; pointer-events: none; }
+  /* м'яке затемнення знизу, щоб лінія і підказка читались поверх дороги */
+  #boot::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; pointer-events: none; background: linear-gradient(180deg, rgba(14,9,26,0), rgba(14,9,26,.82) 70%); }
+  #bootbar { z-index: 2; }
   #bootc { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
-  #bootmsg { position: absolute; left: 0; right: 0; bottom: max(5vh, 14px); text-align: center; color: #fde98f; font: bold clamp(14px, 3.4vmin, 20px)/1.3 monospace; text-shadow: 2px 2px 0 #1a0e20; padding: 0 16px; transition: opacity .25s; }
+  #bootbar { position: absolute; left: max(4vw, 16px); right: max(4vw, 16px); bottom: max(4vh, 12px); }
+  #bootmsg { text-align: center; color: #fde98f; font: bold clamp(14px, 3.4vmin, 20px)/1.3 monospace; text-shadow: 2px 2px 0 #1a0e20; margin-bottom: calc(clamp(20px, 5.6vmin, 36px) + 8px); transition: opacity .25s; }
+  /* біла лінія завантаження на всю ширину, по ній їде міні-бусик */
+  #boottrack { position: relative; height: 4px; border-radius: 2px; background: rgba(255,255,255,.16); }
+  #bootfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; border-radius: 2px; background: #fbf6ea; box-shadow: 0 0 6px rgba(255,255,255,.55); }
+  #bootbus { position: absolute; bottom: 3px; left: 0; height: clamp(20px, 5.6vmin, 36px); width: auto; transform: translateX(-88%); image-rendering: pixelated; image-rendering: crisp-edges; pointer-events: none; }
   canvas#game { display: block; image-rendering: pixelated; image-rendering: crisp-edges; outline: none; cursor: default; touch-action: none; }
   /* зонд для safe-area (00_core читає його padding) */
   #sa { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
@@ -60,11 +69,37 @@
 </style>
 </head>
 <body>
-<div id="boot"><canvas id="bootc" width="240" height="135"></canvas><div id="bootmsg">Прогріваємо бусик…</div></div>
+<div id="boot"><canvas id="bootc" width="240" height="135"></canvas><div id="bootbar"><div id="bootmsg">Прогріваємо бусик…</div><div id="boottrack"><div id="bootfill"></div><canvas id="bootbus" width="50" height="28"></canvas></div></div></div>
 <script>
 (function () { // заставка завантаження: зимовий вечірній Київ пропливає, сніг, герой тікає, за ним їде бус
   var c = document.getElementById('bootc'), g = c.getContext('2d'), H = 135, W = 240, t0 = performance.now();
   var msg = document.getElementById('bootmsg');
+  // смуга завантаження: target задає завантажувач (release: реальні байти game.js), shown плавно доганяє;
+  // поки чекаємо — target сам повільно повзе до 88%, щоб смуга ніколи не «стояла»
+  var fill = document.getElementById('bootfill'), boot = document.getElementById('boot');
+  var target = 0, shown = 0, real = 0, doneAt = 0;
+  window.__bootProg = function (p, label) { real = Math.max(real, Math.min(100, p)); if (label) { msg.textContent = label; msg.style.opacity = 1; } };
+  window.__bootDone = function () {
+    real = 100; doneAt = performance.now(); clearInterval(tipT); msg.textContent = 'Поїхали!'; msg.style.opacity = 1;
+    var wait = function () { if ((shown < 99.5 && performance.now() - doneAt < 900) || performance.now() - t0 < 2200) { requestAnimationFrame(wait); return; } setBar(100); boot.className = 'out'; setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 480); };
+    requestAnimationFrame(wait);
+  };
+  var busC = document.getElementById('bootbus'), busG = busC.getContext('2d');
+  function setBar(v) { fill.style.width = v.toFixed(1) + '%'; busC.style.left = v.toFixed(2) + '%'; }
+  // той самий бус, що в сцені, тільки маленький — їде по лінії
+  function busDraw(t) { var gg = g; g = busG; busG.clearRect(0, 0, 50, 28); try { van(5, 26, t); } finally { g = gg; } }
+  function barTick(now) {
+    if (!document.getElementById('boot')) return;
+    if (window.__bootFail) { fill.style.background = '#c8302f'; return; }
+    var t = (now - t0) / 1000, creep = 88 * (1 - Math.exp(-t / 5));
+    // вже завантажено (кеш) — смуга все одно плавно доходить до кінця за ~2 с, а не стрибає
+    target = real >= 100 ? Math.max(creep, Math.min(100, 100 * t / 2)) : Math.max(real, creep);
+    shown += (target - shown) * (real >= 100 ? 0.2 : 0.08);
+    setBar(Math.max(6, shown));
+    busDraw(t);
+    requestAnimationFrame(barTick);
+  }
+  requestAnimationFrame(barTick);
   var tips = ['Прогріваємо бусик…', 'Ліпимо сніговика…', 'Вдягаємо на ТЦК новорічні шапки…', 'Розчищаємо двір від снігу…', 'Шукаємо твої документи…', 'Катя малює серденько на каві…', 'Рахуємо бабусь у черзі…', 'Заряджаємо самокати…', 'Майор налаштовує мегафон…', 'Мама питає, чи ти поїв…', 'Вася вперше за два роки вдягає штани…'];
   var tip = 0, tipT = setInterval(function () {
     if (window.__bootFail) { clearInterval(tipT); return; }
@@ -136,6 +171,6 @@
 <div id="sa"></div>
 <div id="rotate"><div class="ph"></div>Поверни екран<small>гра — лише в альбомній орієнтації</small></div>
 <div id="fshint" role="note"><b>Для повного екрана:</b> ⋯ → Відкрити в Safari, або Поділитися → На початковий екран<span class="x" aria-label="Закрити">✕</span></div>
-<script>(function(){try{var me='game.58b579e627.js';fetch(location.pathname+'?c='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){var m=t.match(/game\.[0-9a-f]{10}\.js/);if(m&&m[0]!==me&&!sessionStorage.getItem('u'+m[0])){sessionStorage.setItem('u'+m[0],1);var q=location.search.replace(/^\?/,'').split('&').filter(function(x){return x&&x.indexOf('v=')!==0}).join('&');location.replace(location.pathname+'?v='+m[0].slice(5,15)+(q?'&'+q:''));}}).catch(function(){});}catch(e){}})();</script><script src="game.58b579e627.js" onerror="window.__bootFail=1;var m=document.getElementById('bootmsg');if(m)m.textContent='Не вдалося завантажити. Перевір інтернет і онови сторінку.'"></script><script>(function(){try{var me='game.58b579e627.js',el=null,nw=null;function go(){location.replace(location.pathname+'?v='+nw.slice(5,15));}function show(){if(el)return;el=document.createElement('div');el.id='updbar';el.textContent='Вийшло оновлення гри — торкнись, щоб оновити';el.style.cssText='position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);z-index:99999;background:#ffd23a;color:#1a1020;font:bold 15px/1.2 system-ui,sans-serif;padding:10px 16px;border-radius:10px;box-shadow:0 3px 12px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap;touch-action:manipulation';var h=function(e){e.preventDefault();e.stopPropagation();go();};el.addEventListener('pointerdown',h,true);el.addEventListener('touchstart',h,{capture:true,passive:false});el.addEventListener('click',h,true);document.body.appendChild(el);vis();}function vis(){if(!el)return;var st=window.G&&G.state;el.style.display=(st==='play'||st==='dialog'||st==='cutscene'||st==='intro')?'none':'block';}function chk(){fetch(location.pathname+'?c='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){var m=t.match(/game\.[0-9a-f]{10}\.js/);if(m&&m[0]!==me){nw=m[0];show();}}).catch(function(){});}document.addEventListener('visibilitychange',function(){if(!document.hidden)chk();});setInterval(chk,300000);setInterval(vis,700);}catch(e){}})();</script>
+<script>(function(){try{var me='game.62bfad977c.js';fetch(location.pathname+'?c='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){var m=t.match(/game\.[0-9a-f]{10}\.js/);if(m&&m[0]!==me&&!sessionStorage.getItem('u'+m[0])){sessionStorage.setItem('u'+m[0],1);var q=location.search.replace(/^\?/,'').split('&').filter(function(x){return x&&x.indexOf('v=')!==0}).join('&');location.replace(location.pathname+'?v='+m[0].slice(5,15)+(q?'&'+q:''));}}).catch(function(){});}catch(e){}})();</script><script>(function(){var src='game.62bfad977c.js',size=3309994;function plain(){var s=document.createElement('script');s.src=src;s.onerror=function(){window.__bootFail=1;var m=document.getElementById('bootmsg');if(m)m.textContent='Не вдалося завантажити. Перевір інтернет і онови сторінку.';};document.body.appendChild(s);}function P(p,l){if(window.__bootProg)window.__bootProg(p,l);}try{if(!window.fetch||!window.ReadableStream||!window.TextDecoder){plain();return;}fetch(src).then(function(r){if(!r.ok||!r.body)throw 0;var rd=r.body.getReader(),parts=[],got=0;function pump(){return rd.read().then(function(x){if(x.done)return;parts.push(x.value);got+=x.value.length;P(4+80*Math.min(1,got/size));return pump();});}return pump().then(function(){P(86,'Будуємо Київ…');var b=new Blob(parts,{type:'text/javascript'}),u=URL.createObjectURL(b);setTimeout(function(){var s=document.createElement('script');s.src=u;s.onerror=function(){plain();};document.body.appendChild(s);},60);});}).catch(function(){plain();});}catch(e){plain();}})();</script><script>(function(){try{var me='game.62bfad977c.js',el=null,nw=null;function go(){location.replace(location.pathname+'?v='+nw.slice(5,15));}function show(){if(el)return;el=document.createElement('div');el.id='updbar';el.textContent='Вийшло оновлення гри — торкнись, щоб оновити';el.style.cssText='position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);z-index:99999;background:#ffd23a;color:#1a1020;font:bold 15px/1.2 system-ui,sans-serif;padding:10px 16px;border-radius:10px;box-shadow:0 3px 12px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap;touch-action:manipulation';var h=function(e){e.preventDefault();e.stopPropagation();go();};el.addEventListener('pointerdown',h,true);el.addEventListener('touchstart',h,{capture:true,passive:false});el.addEventListener('click',h,true);document.body.appendChild(el);vis();}function vis(){if(!el)return;var st=window.G&&G.state;el.style.display=(st==='play'||st==='dialog'||st==='cutscene'||st==='intro')?'none':'block';}function chk(){fetch(location.pathname+'?c='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){var m=t.match(/game\.[0-9a-f]{10}\.js/);if(m&&m[0]!==me){nw=m[0];show();}}).catch(function(){});}document.addEventListener('visibilitychange',function(){if(!document.hidden)chk();});setInterval(chk,300000);setInterval(vis,700);}catch(e){}})();</script>
 </body>
 </html>
