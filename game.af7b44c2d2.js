@@ -28381,7 +28381,7 @@ G.RU = {
     if (!M.pop) return;
     ctx.save(); ctx.globalAlpha = 0.6; U.rect(ctx, '#0c0612', 0, 0, VW(), VH()); ctx.restore();
     const w = Math.min(300, VW() - 40), x = Math.round(VW() / 2 - w / 2);
-    if (M.pop === 'login') { U.text(ctx, 'НАГОРОДА ЗА ВХІД', VW() / 2, 62, { size: 14, align: 'center', color: '#fde98f', outline: '#120a18' }); drawLoginPanel(ctx, x, 84, w); U.text(ctx, 'Заходь щодня — 7-й день найбільший', VW() / 2, 136, { size: 8, align: 'center', color: '#b4abb2' }); }
+    if (M.pop === 'login') { U.text(ctx, 'НАГОРОДА ЗА ВХІД', VW() / 2, 62, { size: 14, align: 'center', color: '#fde98f', outline: '#120a18' }); drawLoginPanel(ctx, x, 84, w); const LG = G.progress && G.progress.login; if (LG && LG.claimedToday) { const tx = 'Сьогодні вже зараховано: +' + LG.money + ' грн', tw = U.measure(tx, 9); U.icon(ctx, 'check', Math.round(VW() / 2 - tw / 2 - 12), 136); U.text(ctx, tx, VW() / 2, 134, { size: 9, align: 'center', color: '#93c25b' }); } U.text(ctx, 'Гроші падають у гаманець самі, щойно зайдеш. Завтра — наступний день', VW() / 2, 150, { size: 8, align: 'center', color: '#b4abb2' }); }
     else { U.text(ctx, 'ЗАВДАННЯ ДНЯ', VW() / 2, 52, { size: 14, align: 'center', color: '#fde98f', outline: '#120a18' }); if (G.modes && G.modes.drawChallenges) G.modes.drawChallenges(ctx, x, 76, w, 70); }
     U.text(ctx, isTouch() ? 'Торкнись, щоб закрити' : 'Клік або Esc — закрити', VW() / 2, VH() - 26, { size: 8, align: 'center', color: 'rgba(255,255,255,0.6)' });
   }
@@ -28538,7 +28538,7 @@ G.RU = {
       U.rect(ctx, c.today ? (pulse ? '#6aa84f' : '#5a9a40') : c.got ? 'rgba(70,96,60,0.95)' : 'rgba(58,46,68,0.95)', cx, cy, cw, 22);
       U.rect(ctx, 'rgba(255,255,255,0.12)', cx, cy, cw, 1);
       U.text(ctx, i === 6 ? '7★' : String(i + 1), cx + cw / 2, cy + 1, { size: 7, align: 'center', color: c.got || c.today ? '#fde98f' : '#8a8090' });
-      if (c.got && !c.today) U.icon(ctx, 'check', cx + Math.round(cw / 2) - 3, cy + 13);
+      if (c.got) U.icon(ctx, 'check', cx + Math.round(cw / 2) - 3, cy + 13);
       else U.text(ctx, String(c.money), cx + cw / 2, cy + 11, { size: 7, align: 'center', color: '#93c25b' });
     }
     return y + 46;
@@ -36727,7 +36727,7 @@ G.RU = {
   const STAR3 = {
     noPunch: 'Нікого не вдарити',
     noHit: 'Без жодної подряпини',
-    side: 'Виконати побічне завдання',
+    side: 'Допомогти перехожому зі знаком «!»',
     tips: 'Усі доставки вчасно (усі чайові)',
     stealth: 'Жодного разу не попастися на очі',
     fast: 'Фініш щонайменше за 10 хв до дедлайну',
@@ -37615,9 +37615,15 @@ G.RU = {
     for (let i = 0; i < k && pool.length && legs.length; i++) {
       const sd = pool.splice(Math.floor(rnd() * pool.length), 1)[0];
       const leg = legs[Math.min(legs.length - 1, Math.floor(rnd() * legs.length))];
-      const rp = routePoint(leg[0], leg[1], 0.3 + rnd() * 0.4);
-      const g = npcSpot(rp.x, rp.y, 18, 90);
-      if (Math.hypot(g.x - p.x, g.y - p.y) < 120) continue;
+      // раніше невдале місце (ближче 120 px) просто пропускалось — і побічного в місії не було зовсім, хоча за нього дають зірку
+      let g = null, far = -1;
+      for (let tr = 0; tr < 14; tr++) {
+        const lg = tr ? legs[Math.floor(rnd() * legs.length)] : leg, rp = routePoint(lg[0], lg[1], 0.3 + rnd() * 0.4), c = npcSpot(rp.x, rp.y, 18, 90);
+        const dd = c ? Math.hypot(c.x - p.x, c.y - p.y) : -1;
+        if (dd > far) { far = dd; g = c; }
+        if (dd >= 120) break;
+      }
+      if (!g || (far < 120 && d.star3 !== 'side')) continue;
       const giver = new QuestNpc(g.x, g.y, sd.variant, { mark: '!', skin: Math.floor(rnd() * 3) });
       giver.home = { x: g.x, y: g.y };
       G.addEntity(giver); S.ents.push(giver);
@@ -38566,9 +38572,31 @@ G.RU = {
     }
     if (on) { ctx.fillStyle = '#fff6c8'; ctx.fillRect(x + 3 * s, y + 2 * s, s, s); }
   }
+  // побічне, за яке дають зірку: куди зараз іти (до людини зі «!», до цілі або назад); null — уже виконано
+  function sideGuide() {
+    if (!S || !S.def || S.def.star3 !== 'side' || S.sides.some((q) => q.state === 'done')) return null;
+    const p = G.player, act = S.sides.find((q) => q.state === 'active' || q.state === 'return');
+    if (act) return { sq: act, q: act.state === 'active' && act.dest ? act.dest : act.giver };
+    let b = null, bd = 1e18;
+    for (const sq of S.sides) if (sq.state === 'offer' && !sq.def.hot) { const dd = Math.hypot(sq.giver.x - p.x, sq.giver.y - p.y); if (dd < bd) { bd = dd; b = sq; } }
+    if (!b) b = S.sides.find((q) => q.state === 'offer');
+    return b ? { sq: b, q: b.giver } : null;
+  }
+  function drawSideGuide(ctx) {
+    const sg = sideGuide(), p = G.player; if (!sg || p.hidden || p.riding) return;
+    const dx = sg.q.x - p.x, dy = sg.q.y - p.y, d = Math.hypot(dx, dy);
+    if (sg.sq.state === 'offer') G.text(ctx, 'ПОБІЧНЕ', Math.round(sg.q.x), Math.round(sg.q.y - 50), { size: 7, align: 'center', color: '#ef8a3b', shadow: true });
+    if (d < 70) return;
+    const rr = Math.min(72, d - 12), x = p.x + dx / d * rr, y = p.y - 10 + dy / d * rr; // далі від героя, ніж зелена стрілка (вона ~на 30–60 px)
+    ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(Math.atan2(dy, dx));
+    ctx.fillStyle = '#1a0e20'; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-8, -9); ctx.lineTo(-4, 0); ctx.lineTo(-8, 9); ctx.fill();
+    ctx.fillStyle = '#ef8a3b'; ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, -6); ctx.lineTo(-2, 0); ctx.lineTo(-6, 6); ctx.fill(); ctx.restore();
+    G.text(ctx, Math.round(d / 16) + ' м', Math.round(x), Math.round(y + 10), { size: 8, align: 'center', color: '#ffb060', outline: '#1a0e20' });
+  }
   function drawWorld(ctx) {
     if (!S || !S.inited || !G.player) return;
     const t = G.realTime;
+    drawSideGuide(ctx);
     // блокпости
     for (const cp of S.checkpoints) {
       const x = Math.round(cp.x), y = Math.round(cp.y);
@@ -39305,6 +39333,11 @@ G.RU = {
     }
     if (last < steps.length - 1) rows.push({ kind: 'more', text: '… попереду: ' + (steps.length - 1 - last) });
     for (const sq of S.sides) if (sq.state === 'active' || sq.state === 'return') rows.push({ kind: 'side', text: sq.state === 'return' ? 'Повернись: ' + sq.def.name : sq.def.label });
+    if (S.def && S.def.star3 === 'side') { // за побічне дають зірку — кажемо, до кого йти
+      const so = sideGuide();
+      if (so && so.sq.state === 'offer') rows.push({ kind: 'side', text: 'За зірку: ' + so.sq.def.name + ' просить допомоги, підійди' });
+      else if (S.sides.some((q) => q.state === 'done')) rows.push({ kind: 'done', text: 'Побічне виконано: зірка є' });
+    }
     const evRows = [];
     // тривога і відключення — окремими сповіщеннями внизу екрана (drawScreenFx); тут лише наслідок для гри
     if (S.ev.air_raid) evRows.push({ c: '#ff6050', text: 'ТЦК в укритті — біжи!' });
