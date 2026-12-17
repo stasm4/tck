@@ -30929,7 +30929,7 @@ G.RU = {
   G.events.on('state:change', (d) => { if (d.to === 'play' || d.to === 'intro') G._modesBack = false; });
   const MD = { focus: 0, t: 0 };
   const MODE_CARDS = [
-    { id: 'story', title: 'СЮЖЕТ', icon: 'clip', col: '#e5483c', d: ['30 місій історії Андрія:', 'робота, Катя, ТЦК і Перемога'] },
+    { id: 'story', title: 'СЮЖЕТ', icon: 'clip', col: '#e5483c', d: ['61 місія, дві карти:', 'спершу Київ, потім Львів'] },
     { id: 'escape', title: 'ВТЕЧА', icon: 'run', col: '#f7c948', d: ['Хвилі ТЦК, перки, рекорд.', 'Скільки протримаєшся?'] },
     { id: 'coop', title: 'ОНЛАЙН', icon: 'person', col: '#8fc7e4', d: ['До 5 гравців разом.', 'Більше вас — більше ТЦК'] },
   ];
@@ -31746,7 +31746,7 @@ G.RU = {
   ];
   const TIPS = [
     'Сховки: підʼїзди, кіоски, смітники, біотуалети, натовп на зупинці.',
-    'Телефон з чатом «Де ТЦК Київ» показує буси на міні-карті.',
+    'Телефон з чатом «Де ТЦК» показує буси на міні-карті.',
     'Банан на асфальті — найкращий друг утікача.',
     'На телефоні: стік зліва, кнопки УДАР / РИВОК / E / КИНУТИ / ВМІННЯ справа.',
     'Самокати й велики біля зупинок: E — поїхати, C — стрибок. Не врізайся!',
@@ -39467,8 +39467,8 @@ G.RU = {
     { id: 'shelter', name: 'В укритті', desc: 'Пройти місію з повітряною тривогою', money: 30 },
     { id: 'helper', name: 'Онук року', desc: '5 побічних завдань', money: 50 },
     { id: 'major', name: 'Майоре, вибачте', desc: 'Нокаутувати Майора', money: 80 },
-    { id: 'campaign', name: 'Кампанію закрито', desc: 'Пройти всі 15 місій', money: 100 },
-    { id: 'legend', name: 'Легенда Києва', desc: 'Усі 45 ★', money: 200 },
+    { id: 'campaign', name: 'Кампанію закрито', desc: 'Пройти всі 30 місій Києва', money: 100 },
+    { id: 'legend', name: 'Легенда Києва', desc: 'Усі 90 ★ у Києві', money: 200 },
     { id: 'rich', name: 'Олігарх з Троєщини', desc: 'Заробити 1000 грн загалом', money: 0 },
     { id: 'endless', name: 'Нескінченний понеділок', desc: 'Дожити до 20-го дня нескінченного режиму', money: 100 },
     // Round 11: ВТЕЧА, щоденна, прокачка, рух
@@ -39821,9 +39821,10 @@ G.RU = {
     for (const k in D.stars) if (D.stars[k] >= 3) giveAch('three');
     if ([1, 2, 3, 4].every((n) => D.done[n])) giveAch('ch1');
     if ([1, 2, 3, 4].every((n) => (D.stars[n] || 0) >= 3)) giveAch('ch1_all');
-    let all = true; for (let n = 1; n <= C; n++) if (!D.done[n]) all = false;
+    const KY = 30; // досягнення за Київ (частина 1)
+    let all = true, kyS = 0; for (let n = 1; n <= KY; n++) { if (!D.done[n]) all = false; kyS += D.stars[n] || 0; }
     if (all) giveAch('campaign');
-    if (totalStars() >= C * 3) giveAch('legend');
+    if (kyS >= KY * 3) giveAch('legend');
     if (D.counters.sidesDone >= 5) giveAch('helper');
     if (D.endlessBest >= 20) giveAch('endless');
     if (sum && sum.finished) {
@@ -40791,7 +40792,7 @@ G.RU = {
     { n: 7, title: 'Катя', from: 23, to: 26, gate: 44 },
     { n: 8, title: 'Гірко!', from: 27, to: 30, gate: 50 },
     // ── Частина 2: Львів ──
-    { n: 9, title: 'Львів', from: 31, to: 34, gate: 54, part: 2 },
+    { n: 9, title: 'Львів', from: 31, to: 34, gate: 0, part: 2 },
     { n: 10, title: 'Кельнер', from: 35, to: 38, gate: 58, part: 2 },
     { n: 11, title: 'Підземна Полтва', from: 39, to: 42, gate: 64, part: 2 },
     { n: 12, title: 'Хто такі Чорні', from: 43, to: 46, gate: 70, part: 2 },
@@ -40936,7 +40937,7 @@ G.RU = {
       brief: 'Понеділок, вечір, сквер. Майор з мегафоном і двома бусами чекає особисто на тебе. Фінал. Метро зачиняють опівночі.',
       steps: [
         { type: 'go', at: 'square', label: 'Дійди до скверу (там щось кричать)' },
-        { type: 'boss', dur: 40, label: 'Майор! Нокаутуй його або протримайся', next: 'metroB' },
+        { type: 'boss', dur: 75, label: 'Майор! Нокаутуй його або протримайся', next: 'metroB' },
         { type: 'go', at: 'metroB', label: 'Тікай у метро «Хрещатик»' }],
       events: [{ type: 'checkpoint', at: [40, 60], chance: 0.5 }],
       star3: 'major', place: 'metro',
@@ -43039,8 +43040,12 @@ G.RU = {
         break;
       }
       case 'boss': {
-        s.left -= dt;
+        // Майор зник без нокауту (сів у бус, забрали з карти) — приїде ще раз, інакше зірку не забрати
+        if (S.major && !S.major.alive && !S.majorKo) { S.major = null; s.retry = 2; }
         const mj = S.major;
+        if (mj) s.left -= dt; // час іде, лише коли Майор уже вийшов з буса
+        else s.noMj = (s.noMj || 0) + dt;
+        if (s.noMj > 60) s.left = 0; // бус так і не зміг під'їхати — не тримаємо гравця
         // Round 22: бус Майора не зміг стати в кадрі (нема місця) — через 12 с приїжджає інший
         if (!mj && !S.majorKo) { s.retry = (s.retry == null ? 12 : s.retry) - dt; if (s.retry <= 0) { s.retry = 12; spawnMajorBus(); } }
         if (s.bus2 != null) { s.bus2 -= dt; if (s.bus2 <= 0) { s.bus2 = null; if (G.bus && G.bus.spawnNear) { try { G.bus.spawnNear(240, 460); toast('Майор викликав ще один бус!', 2000); } catch (e) { /* */ } } } }
@@ -43048,6 +43053,7 @@ G.RU = {
           s.megaT -= dt;
           if (s.megaT <= 0) { s.megaT = 3 + rnd(); say(mj, G.rng.pick(MEGAPHONE.concat(G.story && G.story.lines ? G.story.lines('megaphone') : [])), 2600, 'shout'); sfx('shout', { deep: true, x: mj.x, y: mj.y }); }
           if (mj.state !== 'chase' && mj.state !== 'search' && G.tck.chaseActive) mj.setState('chase');
+          if (mj.state === 'give_up' && G.tck.forceChase) { G.tck.forceChase('mission'); mj.setState('chase'); } // Майор не здається, поки йде бій
           if (!G.tck.chaseActive && Math.hypot(mj.x - p.x, mj.y - p.y) < 260 && G.tck.spot) G.tck.spot(mj, 'mission', true);
         }
         if (S.majorKo || s.left <= 0) completeStep();
@@ -47867,7 +47873,7 @@ G.RU = {
       if (inStub()) { if (cb) cb({ hits: 0, clean: true }); return; }
       const psy = game === 'vlk_psy' || game === 'vlk_full', full = game === 'vlk_full';
       if (psy) game = 'vlk';
-      Object.assign(MG, { game, cb, t: 0, hits: 0, round: 0, phase: 'play', phT: 0, sel: -1, stamp: 0, x: 0, msg: '', checked: [], psy, full, opts: null, cue: {} });
+      Object.assign(MG, { game, cb, t: 0, hits: 0, round: 0, phase: 'play', phT: 0, sel: -1, stamp: 0, x: 0, msg: '', checked: [], psy, full, opts: null, cue: {}, spare: false, again: false, inT: null });
       if (game === 'date') dateRound();
       if (game === 'vlk') { MG.phase = 'rules'; MG.phT = 0; }
       G.setState('mini');
@@ -47888,14 +47894,17 @@ G.RU = {
     if (MG.game === 'vlk') {
       if (MG.phase === 'rules') { if (MG.phT > 0.6 && (T.any || MG.phT > (MG.full ? 9 : 6))) { MG.phase = 'play'; MG.phT = 0; } return; }
       if (MG.phase === 'play') {
-        const v = MG.full ? 1 + MG.round * 0.2 : 1 + MG.round * 0.35;
-        MG.x = 0.5 + 0.5 * Math.sin(MG.phT * 3.4 * v);
-        if (T.any) {
-          const zone = vZone(MG.round), ok = Math.abs(MG.x - 0.5) < zone;
+        const v = 1 + MG.round * 0.05;
+        MG.x = 0.5 - 0.5 * Math.cos(MG.phT * 2.6 * v);
+        if (Math.abs(MG.x - 0.5) < vZone(MG.round)) MG.inT = MG.t; // коли стрілка востаннє була в зеленому
+        if (T.any && MG.phT > 0.2) {
+          const ok = MG.t - (MG.inT == null ? -9 : MG.inT) < 0.1; // тап на мить пізніше — теж рахується (затримка екрана)
           if (ok) { MG.msg = 'Прослизнув, поки лікар дивився в папірці!'; sfx('pickup'); }
+          else if (!MG.spare) { MG.spare = true; MG.again = true; MG.msg = 'Лікар глянув на тебе… і відволікся. Спробуй ще раз!'; sfx('click'); } // перша помилка — без штампа
           else { MG.hits++; MG.stamp = 0.9; MG.msg = vl()[MG.round].a; sfx('door_slam'); shake(0, 0); }
           MG.phase = 'res'; MG.phT = 0;
         }
+      } else if (MG.phase === 'res' && MG.phT > 1.5 && MG.again) { MG.again = false; MG.phase = 'play'; MG.phT = 0; MG.msg = '';
       } else if (MG.phase === 'res' && MG.phT > 1.5) {
         MG.round++;
         if (MG.round >= vl().length) {
@@ -48168,7 +48177,7 @@ G.RU = {
     }
     if (I.stamp > 0) R('rgba(216,48,42,' + (0.2 * I.stamp).toFixed(3) + ')', 0, 0, W, H);
   }
-  function vZone(r) { return MG.full ? Math.max(0.1, 0.2 - r * 0.02) : 0.2 - r * 0.03; }
+  function vZone(r) { return MG.full ? 0.24 - r * 0.01 : 0.23 - r * 0.015; } // зона майже не звужується: раніше в останньому кабінеті на тап було ~0,06 с
   S.draw = function (ctx) {
     const u = G.ui.gfx;
     if (MG.game === 'vlk') drawVlk(ctx, u);
