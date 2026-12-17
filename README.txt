@@ -34,9 +34,9 @@
 Гра «Бусифікація»: код, піксельна графіка, музика і звуки (синтез у браузері) — автори гри.
 
 Запис сирени повітряної тривоги:
-  «Sound Sirena of Ukraine» (Одеса, 2022), автор: BogdanKravhenko143452435, Wikimedia Commons.
-  Джерело: https://commons.wikimedia.org/wiki/File:Sound_Sirena_of_Ukraine.ogg
+  «Air Raid Alert - Ukraine during russian invasion 2022», автор: Lystopad, Wikimedia Commons.
+  Джерело: https://commons.wikimedia.org/wiki/File:Air_Raid_Alert_-_Ukraine_during_russian_invasion_2022.ogg
   Ліцензія: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
             https://creativecommons.org/licenses/by-sa/4.0/
-  Зміни: перекодовано в стерео AAC 160 кбіт/с, обрізано до перших 42 с, плавне затухання в кінці.
+  Зміни: перекодовано в AAC 128 кбіт/с, обрізано до перших 71 с, затухання в кінці.
   Змінений запис поширюється на тих самих умовах CC BY-SA 4.0.
