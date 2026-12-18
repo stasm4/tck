@@ -42127,15 +42127,26 @@ G.RU = {
       if (this.look) G.text(ctx, '?', Math.round(this.x), Math.round(this.y - 40), { size: 10, align: 'center', color: '#f7c948', shadow: true });
     }
   }
+  // рудий кіт Барсик: сидить, хвіст ворушиться, кліпає (піксель-карта 14×14)
+  const CAT_MAP = [
+    '..O......O....', '.OpO....OpO...', '.OoooOOOoooO..', 'OoodoooodooO..', 'OoGkoooGkooO..',
+    'OooowpwooooO..', '.OoowwwoooO...', '..OowwwdooO...', '.OoowwwodooO.O', '.OodwwwooodOoO',
+    '.OoowwwoodooOO', '.OoooooooooooO', '.OwwOooooOwwO.', '..OOOOOOOOOOO.'];
+  const CAT_COL = { O: '#1a0e20', o: '#e8923a', d: '#b85a18', w: '#f6f2e6', p: '#f08aa0', G: '#9ad85b', k: '#1a0e20' };
   function drawCat(ctx, x, y) {
-    x = Math.round(x); y = Math.round(y);
-    const blink = Math.floor(G.realTime * 2) % 5 === 0;
-    ctx.fillStyle = '#1a0e20'; ctx.fillRect(x - 6, y - 7, 12, 7);
-    ctx.fillStyle = '#e8923a'; ctx.fillRect(x - 5, y - 6, 8, 5); ctx.fillRect(x + 2, y - 9, 4, 4);
-    ctx.fillStyle = '#1a0e20'; ctx.fillRect(x + 2, y - 10, 1, 1); ctx.fillRect(x + 5, y - 10, 1, 1);
-    ctx.fillStyle = '#c86a20'; ctx.fillRect(x - 3, y - 6, 1, 4); ctx.fillRect(x - 1, y - 6, 1, 4);
-    ctx.fillStyle = '#e8923a'; ctx.fillRect(x - 7, y - 8 + (Math.floor(G.realTime * 3) % 2), 2, 3);
-    if (!blink) { ctx.fillStyle = '#93c25b'; ctx.fillRect(x + 3, y - 8, 1, 1); ctx.fillRect(x + 5, y - 8, 1, 1); }
+    x = Math.round(x) - 7; y = Math.round(y) - 14;
+    const t = G.realTime || 0, blink = Math.floor(t * 2) % 7 === 0, wag = Math.floor(t * 3) % 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(x + 7, y + 14, 7, 2, 0, 0, Math.PI * 2); ctx.fill();
+    for (let r = 0; r < 14; r++) {
+      const row = CAT_MAP[r];
+      for (let c = 0; c < 14; c++) {
+        let ch = row[c]; if (ch === '.') continue;
+        if (blink && (ch === 'G' || ch === 'k')) ch = r === 4 ? 'O' : 'o';
+        if (wag && c >= 12 && r >= 8 && r <= 10) continue; // хвіст хитається
+        ctx.fillStyle = CAT_COL[ch]; ctx.fillRect(x + c, y + r, 1, 1);
+      }
+    }
+    if (wag) { ctx.fillStyle = '#1a0e20'; ctx.fillRect(x + 12, y + 7, 2, 1); ctx.fillRect(x + 13, y + 8, 1, 3); ctx.fillStyle = '#e8923a'; ctx.fillRect(x + 12, y + 8, 1, 3); }
   }
 
   // ═══════════════════════════ Ініціалізація забігу ═══════════════════════════
