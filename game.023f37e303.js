@@ -33985,7 +33985,11 @@ G.RU = {
     park: { open: true }, square: { open: true }, embankment: { open: true }, motherland: { open: true },
     lv_cemetery: { open: true, cemetery: true },
     lv_garages: { open: true, garages: true },
+    kiosk_coffee: { open: true, kiosk: 'coffee' }, kiosk_ice: { open: true, kiosk: 'icecream' },
   };
+  const KIOSK_Z = { kiosk_coffee: 1, kiosk_ice: 1 };
+  // Київ: остання ціль місії → фон фіналу (null — лишити зону місії) і підпис
+  const KY_FIN = { coffee_sq: ['kiosk_coffee', 'Кава у сквері'], coffee_prosp: ['kiosk_coffee', 'Кіоск «Кава»'], icecream: ['kiosk_ice', 'Морозиво в парку'], t_m1: [null, '16-поверхівка діда'] };
   function streetLayer(zone, place, tod) {
     const village = zone === 'mother_in_law' || zone === 'lv_house';
     const T = EXT_TARGET[zone] || EXT_TARGET.generic;
@@ -34016,7 +34020,15 @@ G.RU = {
       if (T.open) { // сквер/парк/набережна: ряд каштанів і лип на тлі, клумби
         for (let i = 0; i < 7; i++) { const tr = spr('prop', { variant: 'tree', type: i % 3 === 1 ? 'linden' : 'chestnut', frame: i & 3 }); if (tr) x.drawImage(tr, -10 + i * 38, EX.base + 2 - tr.height - (i & 1) * 4); }
         if (ground) x.drawImage(ground, 0, 0);
-        const fb = spr('prop', { variant: 'flowerbed', frame: 1 }); if (fb) { x.drawImage(fb, 70, EX.base - 2); x.drawImage(fb, 150, EX.base - 2); }
+        const fb = spr('prop', { variant: 'flowerbed', frame: 1 });
+        if (T.kiosk) { // кіоск, до якого прибіг герой: збільшений ×2, між ліхтарями (40 і 196), герой і співрозмовник стоять перед ним
+          if (fb) x.drawImage(fb, 6, EX.base - 2);
+          const bn = spr('prop', { variant: 'bench' }); if (bn) x.drawImage(bn, 58, EX.base - 4);
+          const k = (G.kyivArt && G.kyivArt.prop && G.kyivArt.prop('kiosk', { type: T.kiosk })) || spr('prop', { variant: 'kiosk', type: T.kiosk }); // той самий кіоск, що на мапі
+          if (k) { x.imageSmoothingEnabled = false; x.drawImage(k, 102, EX.base + 8 - k.height * 2, k.width * 2, k.height * 2); }
+          return;
+        }
+        if (fb) { x.drawImage(fb, 70, EX.base - 2); x.drawImage(fb, 150, EX.base - 2); }
         const bn = spr('prop', { variant: 'bench' }); if (bn) x.drawImage(bn, 104, EX.base - 4);
         return;
       }
@@ -35249,10 +35261,15 @@ G.RU = {
         let zone = (custom && (custom.zone || custom.placeId)) || m.place || m.targetZone || 'office';
         zone = ZONE_ALIAS[zone] || zone;
         if (G.city === 'lviv') zone = lvZone(m, custom, zone);
+        let kyPlace = null; // Київ: фінал там, куди гравець реально прибіг (остання ціль місії), а не загальне «місце» місії
+        if (G.city !== 'lviv' && !(custom && (custom.zone || custom.placeId))) {
+          const MS = G.missions && G.missions.state, Ls = MS && MS.steps && MS.steps[MS.steps.length - 1], ke = Ls && KY_FIN[Ls.at];
+          if (ke) { if (ke[0]) zone = ke[0]; kyPlace = ke[1]; }
+        }
         const late = (custom && custom.result ? custom.result : result) !== 'win';
         c.late = late; c.zone = zone;
         c.ending = endingData(late ? 'late_win' : 'win', custom);
-        c.place = (custom && custom.place) || c.ending.placeLabel || m.placeLabel || m.targetLabel || 'Колл-центр';
+        c.place = (custom && custom.place) || kyPlace || c.ending.placeLabel || m.placeLabel || m.targetLabel || 'Колл-центр';
         c.arrive = typeof G.time === 'number' ? G.time : null;
         const bo = custom && custom.blackout != null ? custom.blackout : (G.lighting && G.lighting.blackout > 0.5);
         c.tod = endTod(c.arrive, bo);
@@ -35262,6 +35279,14 @@ G.RU = {
         if (G.ui && G.ui.reset) G.ui.reset(); // банер місії / бульбашки світу не лізуть у фінал
         c.D = INT[zone] || null;
         c.lv = c.D ? null : lvEnd(late, custom); // Львів: свої герої фіналу
+        if (!c.D && !c.lv && KIOSK_Z[zone]) { // Київ, кіоск: у кадрі ті, хто говорить у фіналі (Катя / Вася), а не випадкова тітка
+          const txt = (c.ending.lines || []).join('\n'), cast = [];
+          if (/(^|\n)Катя:/.test(txt)) cast.push(KATYA);
+          if (/(^|\n)Вася:/.test(txt)) cast.push(VASYA);
+          if (!cast.length) cast.push(['seller', 'Продавчиня', 'npc:woman:1']);
+          const nm = {}; for (const p of cast) for (const n of p[1].split('|')) nm[n] = p[0];
+          c.lv = { cast, names: nm, ky: true };
+        }
         const names = c.D ? c.D.names : c.lv ? c.lv.names : null;
         const beats = parseBeats(c.ending.lines, names);
         // вулиця
@@ -41176,7 +41201,7 @@ G.RU = {
         { type: 'stealth', at: 'rynok', label: 'Прослизни через облаву на Ринку' },
         { type: 'distract', at: 'ratusha', guard: 'tck', label: 'Біля Ратуші чатує ТЦКшник — відволічи його і передай конверт', hold: 1.4, doing: 'Пан Ромко з-за колони: «Молодець. А тепер тікай. За тобою хвіст»' }],
       events: [{ type: 'raid', at: [8, 18], chance: 1 }, { type: 'checkpoint', at: [25, 40], chance: 0.7 }],
-      star3: 'noHit', place: 'square', placeLabel: 'Площа Ринок',
+      star3: 'noHit', place: 'square', placeLabel: 'Ратуша',
       win: ['У конверті — твоє фото й нове прізвище.', 'Андрій Сорока тепер — Андрій Левицький.', 'Пан Ромко: «Ласкаво просимо до Львова. Справжнього»'],
       late: ['Пан Ромко чекав. Ледь.', '«Документи будуть. Але ти мені винен ще одну послугу»'] },
     // ── Глава 10: Кельнер ── (таця, трамвай, «чи ти львівʼянин», тривога)
@@ -41232,7 +41257,7 @@ G.RU = {
         { type: 'hold', at: 'rynok', label: 'Віддай шахи дідові Гнату', hold: 1.4, doing: 'Дід Гнат: «Ось ключ. Люк біля Ратуші, з орлом на кришці»' },
         { type: 'hold', at: 'ratusha', label: 'Перевір ключем люк біля Ратуші', hold: 2, doing: 'Ключ підходить. Знизу тягне холодом і водою' }],
       events: [{ type: 'blackout', at: [3, 6], chance: 1, dur: 80 }],
-      star3: 'noHit', place: 'square', placeLabel: 'Ринок',
+      star3: 'noHit', place: 'square', placeLabel: 'Ратуша',
       win: ['Ключ важкий, іржавий, як з музею.', 'Дід Гнат: «Під Ринком тримайся правої стіни»', 'Завтра — під землю.'],
       late: ['Світло дали, поки ти бігав.', 'Дід Гнат: «Ключ — то ключ. А голову бери свою»'] },
     { weather: 'deep', tier: 4, city: 'lviv', title: 'Паспорт', goal: 'Дійди до вокзалу і забери паспорт у пана Ромка', short: 'Паспорт', weekday: 'Середа', start: 16 * 60 + 40, slack: 26,
@@ -41380,7 +41405,7 @@ G.RU = {
           end: 'У конверті: «Площа Ринок. Пʼятниця. Пів на одинадцяту вечора. Приходь із ключем». Чоловік розчинився в натовпі біля Опери.' },
         { type: 'go', at: 'lv_cafe_win', label: 'Повернись до пана Богдана й покажи конверт' }],
       events: [{ type: 'checkpoint', at: [1, 3], chance: 1 }],
-      star3: 'noHit', place: 'square', placeLabel: 'Площа Ринок',
+      star3: 'noHit', place: 'square', placeLabel: 'Копальня кави',
       win: ['Зміну відпрацьовано: шість кав, жодного ТЦК і плюс тисяча на обручку.', 'Пан Богдан прочитав конверт і перехрестився: «Ринок… поночі… Нікуди ти сам не підеш»', 'Завтра — в ломбард по обручку.'],
       late: ['Пан Богдан заплатив тільки половину: «Запізнився — то й маєш».', 'Але конверт у тебе: «Ринок. Пʼятниця. Пів на одинадцяту»'] },
     { weather: 'slush', tier: 6, city: 'lviv', title: 'Обручка', goal: 'Викупи обручку в ломбарді й повернись додому', short: 'Обручка', weekday: 'Вівторок', start: 10 * 60 + 30, slack: 30,
