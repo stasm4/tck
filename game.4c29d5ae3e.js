@@ -45524,6 +45524,16 @@ G.RU = {
     if (o.type === 'rescue') return o.ph === 1 ? S.goal : mk(o.x, o.y, 'КУМ');
     if (o.type === 'zone') return mk(o.x, o.y, 'ЗОНА');
     if (o.type === 'keys') return mk(o.x, o.y, o.ph ? 'КЛЮЧІ' : 'КЛЮЧНИК');
+    if (o.type === 'hide') { // «ПЕРЕЧЕКАЙ»: поки бачать — стрілка на найближчий сховок (раніше стрілки не було взагалі)
+      const p = G.player; if (!p || o.ph || p.hidden) { o.hs = null; return null; }
+      const now = G.realTime || 0;
+      if (!o.hs || now - (o.hsT || 0) > 1 || Math.hypot(o.hs.x - p.x, o.hs.y - p.y) < 10) {
+        o.hsT = now; o.hs = null;
+        const h = G.world && G.world.nearestHide ? G.world.nearestHide(p.x, p.y, 600) : null;
+        if (h) o.hs = mk(h.x, h.y, 'СХОВОК');
+      }
+      return o.hs;
+    }
     return null;
   }
   function objLine() {
@@ -45532,7 +45542,7 @@ G.RU = {
     if (o.type === 'parcel') return o.carrier ? 'НЕСИ ПОСИЛКУ: ' + (S.goal.short || 'точка') : 'ЗАБЕРИ ПОСИЛКУ';
     if (o.type === 'rescue') return o.ph === 1 ? 'ВЕДИ КУМА: ' + (S.goal.short || 'точка') : 'ВІДБИЙ КУМА';
     if (o.type === 'zone') return 'ЗОНА ' + s(o.prog);
-    if (o.type === 'hide') return (o.ph ? 'НЕ БАЧАТЬ ' : 'БАЧАТЬ! ') + s(o.prog);
+    if (o.type === 'hide') return (o.ph ? 'НЕ БАЧАТЬ ' : 'СХОВАЙСЯ! ') + s(o.prog);
     if (o.type === 'keys') return o.ph ? 'ХАПАЙ КЛЮЧІ!' : 'ВИРУБИ КЛЮЧНИКА';
     return '';
   }
