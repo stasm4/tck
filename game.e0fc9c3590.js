@@ -30300,6 +30300,7 @@ G.RU = {
           if (G.missions && G.missions.drawHUD) G.missions.drawHUD(ctx);
           if (G.modes && G.modes.drawHUD) G.modes.drawHUD(ctx);
           extraHud(p);
+          if (G.missions && G.missions.drawFade) G.missions.drawFade(ctx);
         } catch (e) { console.error('HUD error', e); }
       } else drawClock(ctx);
       hudLast = hudNow; hudLastT = G.realTime; hudNow = null;
@@ -42331,6 +42332,43 @@ G.RU = {
   // → кат-сцена bus_vlk (салон буса) → ВЛК (vlk_full) → герой «вибрався через вікно» біля POI office.
   // після ВЛК: військкомату на мапі нема — герой вибрався через вікно і дворами прибіг на край району
   // (тротуар біля вʼїзду в район, далеко від метро «Хрещатик», ближче до дому)
+  // вихід з ВЛК: звичайний будинок (не дім, не робота, не магазин з місії) з дверима на тротуар, далеко від метро —
+  // над дверима з'являється вивіска «ВІЙСЬККОМАТ», герой стоїть біля дверей
+  function vkSpot() {
+    const Wd = G.world, goal = poi('metroB'), home = poi('home');
+    if (!Wd || !Wd.buildings || !goal) return null;
+    const OK = { panel: 1, khrush: 1, tower: 1, shop: 1 }, list = [];
+    for (const b of Wd.buildings) {
+      if (!OK[b.kind] || b.face !== 's' || !b.doors || !b.doors.length) continue;
+      const d = b.doors[0], q = { x: (d.x + 0.5) * T, y: (d.y + 1.5) * T }, dg = Math.hypot(q.x - goal.x, q.y - goal.y);
+      if (dg < 700 || dg > 1900) continue;
+      if (home && Math.hypot(q.x - home.x, q.y - home.y) < 300) continue;
+      list.push({ b, d, q, dg });
+    }
+    list.sort((a, c) => Math.abs(a.dg - 1100) - Math.abs(c.dg - 1100));
+    for (const e of list) {
+      const tx = e.d.x, ty = e.d.y + 1, tl = Wd.tileAt(tx, ty);
+      if (!tl || !Wd.isWalkable(tx, ty)) continue;
+      let tree = false; // крона дерева перед дверима закрила б і героя, і вивіску
+      for (let yy = ty; yy <= ty + 4 && !tree; yy++) for (let xx = tx - 2; xx <= tx + 2; xx++) { const t2 = Wd.tileAt(xx, yy); if (t2 && t2.type === 'tree') { tree = true; break; } }
+      if (tree) continue;
+      if (Wd.isWalkable(tx, ty + 1)) e.q = { x: e.q.x, y: (ty + 1.6) * T }; // на крок від дверей: стрілка над головою не закриває вивіску
+      if (Wd.path(e.q, goal).length) return e;
+    }
+    return null;
+  }
+  class VkSign extends G.Entity { // вивіска військкомату над дверима (малюється поверх фасаду, у чанки не входить)
+    constructor(dx, dy) { super((dx + 0.5) * T, (dy + 1) * T, 2, 2, 'decor'); this.body = 'manual'; this.dx = dx; this.dy = dy; }
+    get shadow() { return false; }
+    update() {}
+    draw(ctx) {
+      const cx = Math.round((this.dx + 0.5) * T), top = this.dy * T - 22;
+      const R = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+      R('#1a1420', cx - 31, top - 1, 62, 12); R('#2f4a2a', cx - 30, top, 60, 10); R('#3f6a36', cx - 30, top, 60, 2);
+      if (G.text) G.text(ctx, 'ВІЙСЬККОМАТ', cx, top + 2, { size: 7, align: 'center', color: '#fde98f' });
+      R('#3a3440', cx + 34, top - 10, 1, 22); R('#2f6fd0', cx + 35, top - 10, 9, 3); R('#f7d038', cx + 35, top - 7, 9, 3); // прапор
+    }
+  }
   function escapeSpot() {
     const Wd = G.world, sp = Wd && Wd.spawnPoints && Wd.spawnPoints.bus, goal = poi('metroB'), home = poi('home');
     if (!sp || !sp.length || !goal) return null;
@@ -42360,12 +42398,16 @@ G.RU = {
       for (const t of A.crew) t.alive = false;
       if (A.bus) A.bus.alive = false;
       const done = (r) => {
-        const q = escapeSpot() || poi('home');
+        const vk = vkSpot(), q = vk ? vk.q : escapeSpot() || poi('home');
         S.arresting = false;
         p.caught = false; p.hidden = false; p.invuln = Math.max(p.invuln || 0, 3);
-        if (q) { p.x = q.x; p.y = q.y; p.vx = p.vy = 0; if (G.camera && G.camera.follow) G.camera.follow(p, true); }
+        if (vk) { try { G.addEntity(new VkSign(vk.d.x, vk.d.y)); } catch (e) { console.warn('vk sign', e); } }
+        if (q) { p.x = q.x; p.y = q.y; p.vx = p.vy = 0; p.dir = 'down'; if (G.camera && G.camera.follow) G.camera.follow(p, true); }
+        // улюбленець не лишається там, де героя спакували (поза кадром він не рухається) — поруч із героєм
+        for (const e of G.entities) if (e.kind === 'pet' && e.alive && q) { e.x = q.x - 14; e.y = q.y + 5; e.st = 'follow'; e.tg = null; }
+        S.exitFade = G.realTime || 0; // темний екран → світло: вийшов з військкомату
         if (!r.clean) S.miniDirty = true;
-        toast(r.clean ? 'Чисто! І через вікно туалету — на волю.' : 'Вікно в туалеті військкомату. Дворами — на край району.', 2600);
+        toast(r.clean ? 'Чисто! Вийшов з військкомату, ніхто й не помітив.' : 'Поки несли повістку — ти вже за дверима військкомату.', 2600);
         completeStep();
       };
       const mini = () => { if (G.minigames) G.minigames.start('vlk_full', done); else done({ clean: true }); };
@@ -43983,6 +44025,12 @@ G.RU = {
     drawPhone(ctx);
   }
   function fmtSec(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60); }
+  function drawFade(ctx) { // вихід з військкомату: 0.45 с чорного, потім за 0.7 с світлішає — поверх усього HUD
+    if (!S || S.exitFade == null) return;
+    const k = (G.realTime || 0) - S.exitFade, a = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.7;
+    if (a <= 0) { S.exitFade = null; return; }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Math.min(1, a); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore();
+  }
   function drawHUD(ctx) {
     if (!S || !G.player || S.mode) return;
     if (G.story && G.story.drawHUD) G.story.drawHUD(ctx); // round 14: віконце рації ліворуч під панеллю HP (4..176 × 66..116)
@@ -44226,7 +44274,7 @@ G.RU = {
     def, build, poi, routeSec, deadlineFor, startOf, dayPart, clock,
     get active() { return !!(S && S.inited && !S.done && G.run && !G.run.ended); },
     get state() { return S; },
-    target, summary, update, drawWorld, drawHUD, drawScreenFx, minimapMarks, shelters,
+    target, summary, update, drawWorld, drawHUD, drawFade, drawScreenFx, minimapMarks, shelters,
     forceEvent(type, dur) { if (S && S.inited) startEvent(type, dur); },
     completeStep() { if (S && S.inited) completeStep(); },
     lvsBuilding() { return lvsBuilding(); }, // сценарний прильот у Львові (тести/відео)
@@ -47931,14 +47979,14 @@ G.RU = {
     if (MG.game === 'vlk') {
       if (MG.phase === 'rules') { if (MG.phT > 0.6 && (T.any || MG.phT > (MG.full ? 9 : 6))) { MG.phase = 'play'; MG.phT = 0; } return; }
       if (MG.phase === 'play') {
-        const v = 1 + MG.round * 0.05;
+        const v = 1 + MG.round * (MG.full ? 0.08 : 0.05); // «Військкомат»: кожен кабінет трохи швидший
         MG.x = 0.5 - 0.5 * Math.cos(MG.phT * 2.6 * v);
         if (Math.abs(MG.x - 0.5) < vZone(MG.round)) MG.inT = MG.t; // коли стрілка востаннє була в зеленому
         if (T.any && MG.phT > 0.2) {
           const ok = MG.t - (MG.inT == null ? -9 : MG.inT) < 0.1; // тап на мить пізніше — теж рахується (затримка екрана)
-          if (ok) { MG.msg = 'Прослизнув, поки лікар дивився в папірці!'; sfx('pickup'); }
+          if (ok) { MG.msg = 'Прослизнув, поки лікар дивився в папірці!'; sfx('pickup'); MG.checked[MG.round] = 1; }
           else if (!MG.spare) { MG.spare = true; MG.again = true; MG.msg = 'Лікар глянув на тебе… і відволікся. Спробуй ще раз!'; sfx('click'); } // перша помилка — без штампа
-          else { MG.hits++; MG.stamp = 0.9; MG.msg = vl()[MG.round].a; sfx('door_slam'); shake(0, 0); }
+          else { MG.hits++; MG.stamp = 0.9; MG.msg = vl()[MG.round].a; sfx('door_slam'); shake(0, 0); MG.checked[MG.round] = 2; }
           MG.phase = 'res'; MG.phT = 0;
         }
       } else if (MG.phase === 'res' && MG.phT > 1.5 && MG.again) { MG.again = false; MG.phase = 'play'; MG.phT = 0; MG.msg = '';
@@ -48042,7 +48090,13 @@ G.RU = {
     u.panel(ctx, W / 2 - 108, 8, 216, 20, { fill: '#2a2030' });
     u.text(ctx, 'ВЛК · кабінет: ' + D.who + ' (' + (r + 1) + '/' + N + ')', W / 2, 12, { size: 8, align: 'center', color: '#fde98f' });
     const sx0 = ox + 470 - N * 17;
-    for (let k = 0; k < N; k++) { const on = k < I.hits; RC(ctx, on ? '#d8302a' : 'rgba(26,14,32,0.5)', sx0 + k * 17, 11, 14, 14); if (on) u.text(ctx, 'П', sx0 + 7 + k * 17, 13, { size: 8, align: 'center', color: '#fff' }); }
+    for (let k = 0; k < N; k++) { // кабінети: зелена галочка — прослизнув, червоний хрестик — штамп, рамка — поточний
+      const v = I.checked[k], x0 = sx0 + k * 17, y0 = 11;
+      RC(ctx, v === 1 ? '#3f8a3a' : v === 2 ? '#d8302a' : 'rgba(26,14,32,0.5)', x0, y0, 14, 14);
+      if (v === 1) { for (const [a, b2] of [[3, 7], [4, 8], [5, 9], [6, 8], [7, 7], [8, 6], [9, 5], [10, 4]]) RC(ctx, '#ffffff', x0 + a, y0 + b2, 2, 2); }
+      else if (v === 2) { for (let q = 0; q < 8; q++) { RC(ctx, '#ffffff', x0 + 3 + q, y0 + 3 + q, 2, 2); RC(ctx, '#ffffff', x0 + 10 - q, y0 + 3 + q, 2, 2); } }
+      else if (k === r && I.phase !== 'end') { RC(ctx, '#fde98f', x0, y0, 14, 1); RC(ctx, '#fde98f', x0, y0 + 13, 14, 1); RC(ctx, '#fde98f', x0, y0, 1, 14); RC(ctx, '#fde98f', x0 + 13, y0, 1, 14); }
+    }
     u.panel(ctx, ox + 240, 36, 180, 38, { fill: '#fbf6ea', border: '#2a1a2e' });
     RC(ctx, '#fbf6ea', ox + 342, 73, 10, 3); RC(ctx, '#2a1a2e', ox + 344, 76, 6, 2);
     u.text(ctx, D.q, ox + 330, 42, { size: 8, align: 'center', color: '#2a1a2e' });
@@ -48214,7 +48268,7 @@ G.RU = {
     }
     if (I.stamp > 0) R('rgba(216,48,42,' + (0.2 * I.stamp).toFixed(3) + ')', 0, 0, W, H);
   }
-  function vZone(r) { return MG.full ? 0.24 - r * 0.01 : 0.23 - r * 0.015; } // зона майже не звужується: раніше в останньому кабінеті на тап було ~0,06 с
+  function vZone(r) { return MG.full ? 0.2 - r * 0.012 : 0.23 - r * 0.015; } // зона майже не звужується: раніше в останньому кабінеті на тап було ~0,06 с
   S.draw = function (ctx) {
     const u = G.ui.gfx;
     if (MG.game === 'vlk') drawVlk(ctx, u);
