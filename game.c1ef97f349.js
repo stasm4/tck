@@ -27,6 +27,7 @@ window.TCK_LVIV_VER = 'c1febaea9a';
   };
   try { if (/[?&#]winter=0\b/.test(String(window.location && window.location.search || '') + String(window.location && window.location.hash || ''))) G.cfg.WINTER = false; } catch (e) { /* */ }
 
+  try { G._q0 = window.location.search; } catch (e) { G._q0 = ''; } // @chunkver-skip-line @lvver-skip-line
   // ── посилання автора (для тестів, лише на цьому пристрої) ──
   // ?author=КЛЮЧ — режим автора: усі місії пройдені, усе куплено, пас «Білий квиток» повний (преміум + 30 рівнів)
   // ?fresh=КЛЮЧ  — стерти все збереження гри на цьому пристрої (як новий гравець; режим автора теж вимикається)
@@ -31352,7 +31353,7 @@ G.RU = {
         if (P.heroSel && P.heroSel !== 'andriy' && P.selectHero && P.selectHero('andriy')) wdMsg('Скін — для Андрія. Тепер граєш Андрієм');
         return;
       }
-      if (!it.price) { click('click'); wdMsg('Цей скін лише за умову'); return; }
+      if (!it.price) { click('click'); wdMsg(it.kind === 'case' ? 'Випадає з кейса «Білий квиток» (пас або КУПИТИ кейс)' : 'Цей скін лише за умову'); return; }
       const r = P.buySkin ? P.buySkin(it.id) : 'Нема';
       if (r === true) { click('unlock'); WD.flash = 0.6; wdMsg('Куплено: ' + (it.realName || it.name) + '!'); if (P.equip) P.equip(it.id); }
       else { click('click'); wdMsg(r); }
@@ -31543,8 +31544,8 @@ G.RU = {
         U.drawScaled(ctx, pic, r.x + r.w / 2 - img.width / 2, r.y + r.h - 16 - img.height + 2, 1, isSkins && it.id === 'invisible' && have ? 0.5 : 1);
       }
       if (!have) {
-        if (it.price && r.w < 34) U.text(ctx, String(it.price), r.x + r.w / 2, r.y + r.h - 11, { size: 7, align: 'center', color: money >= it.price ? '#f7c948' : '#8c8494' });
-        else if (it.price) { U.icon(ctx, 'coin', r.x + 3, r.y + r.h - 11); U.text(ctx, String(it.price), r.x + r.w / 2 + 3, r.y + r.h - 12, { size: 8, align: 'center', color: money >= it.price ? '#f7c948' : '#8c8494' }); }
+        if (it.price && r.w < 34) U.text(ctx, it.price >= 10000 ? Math.round(it.price / 1000) + 'К' : String(it.price), r.x + r.w / 2, r.y + r.h - 11, { size: 7, align: 'center', color: money >= it.price ? '#f7c948' : '#8c8494' });
+        else if (it.price) { U.icon(ctx, 'coin', r.x + 3, r.y + r.h - 11); U.text(ctx, it.price >= 10000 ? Math.round(it.price / 1000) + 'К' : String(it.price), r.x + r.w / 2 + 3, r.y + r.h - 12, { size: 8, align: 'center', color: money >= it.price ? '#f7c948' : '#8c8494' }); }
         else { U.icon(ctx, 'unlock', r.x + r.w - 9, r.y + 3); U.text(ctx, '?', r.x + r.w / 2, r.y + r.h - 12, { size: 8, align: 'center', color: '#7a7280' }); }
       } else if (worn) U.icon(ctx, 'check', r.x + r.w / 2 - 3, r.y + r.h - 10);
     }
@@ -38387,18 +38388,18 @@ G.RU = {
 
   // ── нагороди за рівні ──
   // k: 'money' (n грн), 'acc' (id одягу), 'pet' (id улюбленця)
-  const m = (n) => ({ k: 'money', n }), a = (id) => ({ k: 'acc', id }), pet = (id) => ({ k: 'pet', id });
+  const m = (n) => ({ k: 'money', n }), a = (id) => ({ k: 'acc', id }), pet = (id) => ({ k: 'pet', id }), kase = () => ({ k: 'case', n: 1 }); // kase — кейс «Білий квиток» (97_cases)
   // безкоштовна доріжка — «плюс-мінус нормально»: гривні й трохи одягу
   const skin = (id, legend) => ({ k: 'skin', id, legend: !!legend });
   const FREE = [null,
-    m(30), m(40), a('hat_beanie_blue'), m(50), a('beard_stubble'), m(60), m(70), a('hat_beanie_red'), m(80), m(100),
-    m(80), a('top_hoodie'), m(90), m(100), a('hat_cap'), m(100), m(110), a('beard_mustache'), m(120), m(150),
-    m(120), m(130), a('top_puffer_red'), m(140), m(150), m(150), a('hat_panama'), m(180), skin('mykolai'), pet('petryk')]; // 30 — заєць Петрик (мем)
+    m(30), m(40), a('hat_beanie_blue'), m(50), a('beard_stubble'), m(60), kase(), a('hat_beanie_red'), m(80), m(100),
+    m(80), a('top_hoodie'), m(90), m(100), a('hat_cap'), m(100), kase(), a('beard_mustache'), m(120), m(150),
+    m(120), m(130), a('top_puffer_red'), m(140), m(150), kase(), a('hat_panama'), m(180), skin('mykolai'), pet('petryk')]; // 30 — заєць Петрик (мем)
   // преміум — «імба»: усі улюбленці, 5 яскравих скінів, великі гроші; у фіналі — ЛЕГЕНДАРНИЙ
   const PREM = [null,
-    pet('patron'), m(150), a('top_sport'), a('beard_goatee'), skin('kozak'), a('hat_ushanka'), m(250), a('top_deer'), m(300), pet('cat'),
-    m(300), skin('cyber'), a('beard_cossack'), a('top_vyshyvanka'), m(400), a('beard_full'), skin('hero'), a('hat_crown'), m(450), pet('pigeon'),
-    m(500), skin('molfar'), m(550), m(600), m(600), m(650), m(700), skin('president', true), skin('cat_snizhok', true), skin('cat_ryzhyk', true)];
+    pet('patron'), m(150), a('top_sport'), a('beard_goatee'), skin('kozak'), a('hat_ushanka'), kase(), a('top_deer'), m(300), pet('cat'),
+    kase(), skin('cyber'), a('beard_cossack'), a('top_vyshyvanka'), kase(), a('beard_full'), skin('hero'), a('hat_crown'), m(450), pet('pigeon'),
+    kase(), skin('molfar'), m(550), kase(), m(600), kase(), kase(), skin('president', true), skin('cat_snizhok', true), skin('cat_ryzhyk', true)];
   const REW = PREM; // сумісність
 
 
@@ -38591,6 +38592,7 @@ G.RU = {
     if (!r) return '';
     if (r.k === 'skin') { const sk = P() && P().skins ? P().skins.find((q) => q.id === r.id) : null; return sk ? sk.realName || sk.name : r.id; }
     if (r.k === 'money') return '+' + r.n + ' грн';
+    if (r.k === 'case') return 'Кейс';
     if (r.k === 'pet') return PETS[r.id].name;
     const a = P() && P().accInfo ? P().accInfo(r.id) : null; return a ? a.name : r.id;
   }
@@ -38604,8 +38606,9 @@ G.RU = {
     else if (r.k === 'acc') { if (!(P() && P().grantAcc && P().grantAcc(r.id)) && P() && P().addMoney) P().addMoney(150); } // уже було — компенсація
     else if (r.k === 'pet') { if (st.pets.indexOf(r.id) < 0) st.pets.push(r.id); st.pet = r.id; }
     else if (r.k === 'skin') { if (P() && P().grantSkin) P().grantSkin(r.id); }
+    else if (r.k === 'case') { if (G.cases) G.cases.add(r.n || 1); }
     g.push(L); save();
-    if (!quiet) { sfx('unlock'); toast((r.legend ? 'ЛЕГЕНДАРНИЙ СКІН: ' : 'Отримано: ') + rewName(r) + (r.k === 'pet' ? ' — тепер бігає з тобою!' : ''), 2800); }
+    if (!quiet) { sfx('unlock'); toast((r.legend ? 'ЛЕГЕНДАРНИЙ СКІН: ' : 'Отримано: ') + rewName(r) + (r.k === 'pet' ? ' — тепер бігає з тобою!' : r.k === 'case' ? ' — відкрий кнопкою КЕЙСИ' : ''), 2800); }
     return true;
   }
   // що вже є (скін, улюбленець, одяг) — позначаємо забраним, щоб не «забирати» вдруге після оновлення списку
@@ -38623,6 +38626,7 @@ G.RU = {
       if (st.got.indexOf(L) < 0 && owns(FREE[L])) { st.got.push(L); ch = true; }
       if (st.gotP.indexOf(L) < 0 && owns(PREM[L])) { st.gotP.push(L); ch = true; }
     }
+    if (!st.caseMig && G.cases) { st.caseMig = 1; let n = 0; for (let L = 1; L <= MAXL; L++) { if (FREE[L] && FREE[L].k === 'case' && st.got.indexOf(L) >= 0) n++; if (PREM[L] && PREM[L].k === 'case' && st.gotP.indexOf(L) >= 0) n++; } if (n && !G.author) G.cases.add(n); ch = true; }
     if (ch) save();
   }
   function claimAll() { let n = 0; for (let i = 1; i <= level(); i++) { if (claim(i, 'f', true)) n++; if (claim(i, 'p', true)) n++; } if (n) { sfx('unlock'); toast('Забрано нагород: ' + n, 2200); } return n; }
@@ -38960,7 +38964,8 @@ G.RU = {
   // Дві доріжки: БЕЗКОШТОВНА (верхній ряд) і ПРЕМІУМ (нижній, золото-фіолетова, усі улюбленці, у фіналі — ЛЕГЕНДАРНИЙ скін).
   if (G.STATES.indexOf('pass') < 0) G.STATES.push('pass');
   const U = () => G.ui.gfx, VW = () => G.cfg.VIEW_W, VH = () => G.cfg.VIEW_H;
-  const S = { tab: 0, sel: 1, row: 'f', scroll: 0, t: 0, drag: null, pop: false };
+  const S = { tab: 0, sel: 1, row: 'f', scroll: 0, t: 0, drag: null, pop: false, free: false, wheel: 0 };
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('wheel', (e) => { if (G.state === 'pass') S.wheel += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * 0.5; }, { passive: true });
   const LBL = 54, CW = 56, CG = 6, TY = 92, RH = 56, RG = 6;
   const rowY = (tr) => (tr === 'p' ? TY + RH + RG : TY);
   const trackX0 = () => 14 + LBL + 4, trackW = () => VW() - 14 - trackX0();
@@ -38969,6 +38974,7 @@ G.RU = {
   const tabR = (i) => ({ x: 14 + i * 104, y: 58, w: 98, h: 18 });
   const backR = () => ({ x: 14, y: VH() - 24, w: 80, h: 19 });
   const allR = () => ({ x: VW() - 134, y: VH() - 24, w: 120, h: 19 });
+  const caseR = () => ({ x: 100, y: VH() - 24, w: 104, h: 19 });
   const premR = () => ({ x: VW() - 196, y: 58, w: 182, h: 20 });
   function focusOn(L) { S.scroll = Math.max(0, Math.min(maxScroll(), (L - 1) * (CW + CG) - trackW() / 2 + CW / 2)); }
   function skinImg(id) { try { return G.sprites.rawGet ? G.sprites.rawGet('player', { skin: id, dir: 'down', frame: 0 }) : G.sprites.get('player', { skin: id, dir: 'down', frame: 0 }); } catch (e) { return null; } }
@@ -38979,6 +38985,8 @@ G.RU = {
       u.text(ctx, '+' + r.n, cx, cy + 2, { size: 10, align: 'center', color: '#f7c948', shadow: true });
     } else if (r.k === 'pet') {
       drawPet(ctx, r.id, cx, cy + 10 - Math.abs(Math.sin(G.realTime * 5)) * 2, (PETS[r.id] && PETS[r.id].cardSc) || 2, Math.floor(G.realTime * 6) % 2, false);
+    } else if (r.k === 'case') {
+      if (G.cases) G.cases.drawChest(ctx, cx, cy + 8 - Math.round(Math.abs(Math.sin(G.realTime * 3)) * 2), 0.55, 0);
     } else if (r.k === 'skin') {
       const img = skinImg(r.id);
       if (img) ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(cy + 14 - img.height));
@@ -39152,7 +39160,7 @@ G.RU = {
   }
   G.scenes.pass = {
     enter() {
-      S.t = 0; S.drag = null; S.pop = false; ensureWeek();
+      S.t = 0; S.drag = null; S.pop = false; S.free = false; S.wheel = 0; ensureWeek();
       let L = Math.min(MAXL, level() + 1), row = 'f';
       for (let i = 1; i <= level(); i++) { if (st.got.indexOf(i) < 0) { L = i; row = 'f'; break; } if (st.prem && st.gotP.indexOf(i) < 0) { L = i; row = 'p'; break; } }
       S.sel = L; S.row = row; focusOn(L); if (G.ui) G.ui.reset();
@@ -39165,14 +39173,15 @@ G.RU = {
       if (I.pressed('pause')) { I.consume('pause'); sfx('click'); G.setState('menu'); return; }
       if (m.clicked) {
         if (inR(backR())) { sfx('click'); G.setState('menu'); return; }
+        if (G.cases && inR(caseR())) { sfx('click'); G.setState('cases', { back: 'pass' }); return; }
         for (let i = 0; i < 2; i++) if (inR(tabR(i))) { S.tab = i; sfx('click'); return; }
         if (S.tab === 1) for (let i = 0; i < 2; i++) if (inR(subR(i))) { S.tt = i; sfx('click'); return; }
         if (inR(premR())) { sfx('click'); if (!st.prem) S.pop = true; return; }
         if (S.tab === 0 && canClaim() && inR(allR())) { claimAll(); return; }
       }
       if (S.tab === 0) {
-        if (I.pressed('left')) { S.sel = Math.max(1, S.sel - 1); sfx('click'); }
-        if (I.pressed('right')) { S.sel = Math.min(MAXL, S.sel + 1); sfx('click'); }
+        if (I.pressed('left')) { S.sel = Math.max(1, S.sel - 1); S.free = false; sfx('click'); }
+        if (I.pressed('right')) { S.sel = Math.min(MAXL, S.sel + 1); S.free = false; sfx('click'); }
         if (I.pressed('up')) { S.row = 'f'; sfx('click'); }
         if (I.pressed('down')) { S.row = 'p'; sfx('click'); }
         if (I.pressed('confirm') || I.pressed('attack')) clickCard(S.sel, S.row);
@@ -39182,8 +39191,9 @@ G.RU = {
           if (!m.down) {
             if (S.drag.moved < 9) for (let L = 1; L <= MAXL; L++) { const x = cardX(L); if (m.x < x || m.x >= x + CW) continue; for (const tr of ['f', 'p']) { const y = rowY(tr); if (m.y >= y && m.y < y + RH) { S.sel = L; S.row = tr; clickCard(L, tr); } } break; }
             S.drag = null;
-          } else { const dx = m.x - S.drag.x; S.drag.x = m.x; S.drag.moved += Math.abs(dx); S.scroll = Math.max(0, Math.min(maxScroll(), S.scroll - dx)); }
-        } else {
+          } else { const dx = m.x - S.drag.x; S.drag.x = m.x; S.drag.moved += Math.abs(dx); if (S.drag.moved >= 9) S.free = true; S.scroll = Math.max(0, Math.min(maxScroll(), S.scroll - dx)); }
+        } else if (S.wheel) { S.free = true; S.scroll = Math.max(0, Math.min(maxScroll(), S.scroll + S.wheel)); S.wheel = 0;
+        } else if (!S.free) { // гортав пальцем/мишкою — не тягнемо назад до вибраної картки
           const x = cardX(S.sel);
           if (x < trackX0()) S.scroll = Math.max(0, S.scroll - Math.min(600 * rd, trackX0() - x));
           else if (x + CW > VW() - 14) S.scroll = Math.min(maxScroll(), S.scroll + Math.min(600 * rd, x + CW - VW() + 14));
@@ -39207,6 +39217,7 @@ G.RU = {
         if (canClaim()) { const r = allR(), p2 = 0.5 + 0.5 * Math.sin(G.realTime * 5); u.rect(ctx, '#120a18', r.x - 1, r.y - 1, r.w + 2, r.h + 2); u.rect(ctx, p2 > 0.5 ? '#6fb04a' : '#5a9a3c', r.x, r.y, r.w, r.h); u.text(ctx, 'ЗАБРАТИ ВСЕ', r.x + r.w / 2, r.y + 6, { size: 8, align: 'center', color: '#fff8e0' }); }
       } else drawTasks(ctx);
       u.button(ctx, backR(), 'Назад', false, { size: 8 });
+      if (G.cases) { const r = caseR(), n = G.cases.count; u.button(ctx, r, 'КЕЙСИ' + (n ? ' · ' + n : ''), n > 0 && Math.sin(G.realTime * 5) > 0, { size: 8 }); if (n) { u.rect(ctx, '#e83a3a', r.x + r.w - 6, r.y - 3, 7, 7); } }
       drawPop(ctx);
       G.ui.drawOverlay && G.ui.drawOverlay(ctx);
     },
@@ -39345,6 +39356,37 @@ G.RU = {
     { id: 'cat_ryzhyk', name: 'Кіт Рижик', kind: 'pass', need: 1, legend: true, condText: 'Преміум-пас «Білий квиток», рівень 30',
       desc: 'ЛЕГЕНДАРНИЙ. Рудий стоячий кіт з найсумнішими очима Києва. Світиться золотом, дряпає ТЦК.',
       reaction: 'Ой, які очі… Стоп, він мені шо, лапою врізав?!' },
+    // Кейси «Білий квиток» (97_cases): випадають з кейса; спрайти й анімації — там же
+    { id: 'c_pyzhama', name: 'Піжамник', kind: 'case', rar: 'common', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Вийшов за хлібом у піжамі й нічному ковпаку. ТЦК вирішили, що це маскування.' },
+    { id: 'c_treniki', name: 'Треніки з колінцями', kind: 'case', rar: 'common', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Майка, треніки з витягнутими колінами, шкарпетки. Король лавки біля під\'їзду.' },
+    { id: 'c_dachnyk', name: 'Дачник', kind: 'case', rar: 'common', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Солом\'яний капелюх, сорочка в клітинку, гумові чоботи. Їде на дачу — ніхто не зупинить.' },
+    { id: 'c_rybak', name: 'Рибак', kind: 'case', rar: 'common', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Панама, жилет з кишенями й вудка. Сидить на березі з п\'ятої ранку — повістку не чув.' },
+    { id: 'c_shkiryanka', name: 'Шкірянка 90-х', kind: 'case', rar: 'common', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Шкірянка, джинси, золотий ґудзик. Пахне ринком на Петрівці.' },
+    { id: 'c_havaj', name: 'Офісна пʼятниця', kind: 'case', rar: 'common', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Гавайська сорочка, шорти, окуляри на лобі. Відпустка в голові вже з понеділка.' },
+    { id: 'c_halat', name: 'Халат і капці', kind: 'case', rar: 'common', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Бордовий халат і пухнасті капці. Вийшов винести сміття й загубився.' },
+    { id: 'c_futbolist', name: 'Дворовий футболіст', kind: 'case', rar: 'common', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Жовто-синя форма з сімкою, гетри, бутси. Грає за двір проти гаражів.' },
+    { id: 'c_budivelnyk', name: 'Будівельник', kind: 'case', rar: 'common', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Каска, помаранчевий жилет зі смугами. На будові ТЦК не шукають — там і так нікого.' },
+    { id: 'c_shaurma', name: 'Майстер шаурми', kind: 'case', rar: 'common', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Білий фартух, пілотка й шаурма в руці. Подвійний сир — і жодних питань.' },
+    { id: 'r_hipster', name: 'Хіпстер з Подолу', kind: 'case', rar: 'rare', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Гірчична шапка, борода, фланель і лате на вівсяному. Повістку прочитав як вірш.' },
+    { id: 'r_dj', name: 'Діджей', kind: 'case', rar: 'rare', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Неонові навушники й еквалайзер на футболці. Зводить треки й зводить ТЦК з розуму.' },
+    { id: 'r_lyzhnyk', name: 'Лижник', kind: 'case', rar: 'rare', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Бірюзовий костюм, помаранчева маска й лижі за спиною. З Буковеля — прямо у втечу.' },
+    { id: 'r_pozhezhnyk', name: 'Пожежник', kind: 'case', rar: 'rare', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Червоний шолом, світловідбивні смуги. Гасить усе, крім бажання ТЦК тебе знайти.' },
+    { id: 'r_skater', name: 'Скейтер', kind: 'case', rar: 'rare', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Кепка козирком назад, оверсайз футболка й скейт. Кікфліп через бусик.' },
+    { id: 'r_hokeist', name: 'Хокеїст', kind: 'case', rar: 'rare', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Шолом із ґратками, синя форма й ключка. На льоду не наздоженеш.' },
+    { id: 'r_providnyk', name: 'Провідник нічного потяга', kind: 'case', rar: 'rare', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Синя форма, кашкет і чай у підстаканнику. «Постіль брати будете?»' },
+    { id: 'e_kosmonavt', name: 'Космонавт', kind: 'case', rar: 'epic', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Білий скафандр, скляний шолом і прапорець на плечі. Ловіть його на орбіті.' },
+    { id: 'e_lytsar', name: 'Лицар Лева', kind: 'case', rar: 'epic', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Срібні обладунки, червоний плюмаж, золотий лев на грудях і меч. Галицька гвардія.' },
+    { id: 'e_pirat', name: 'Пірат з Дніпра', kind: 'case', rar: 'epic', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Трикутка, червоний камзол, пов\'язка на оці й папуга на плечі. Скарби — у Гідропарку.' },
+    { id: 'e_rok', name: 'Рок-зірка', kind: 'case', rar: 'epic', need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'Довге волосся, окуляри, шкіряна жилетка й червона гітара за спиною. Стадіон чекає.' },
+    { id: 'l_zhar', name: 'Жар-птиця', kind: 'case', rar: 'legend', legend: true, need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'ЛЕГЕНДАРНИЙ. Вогняне пір\'я, полум\'яне волосся й крила, що махають. Позаду лишається слід з іскор.' },
+    { id: 'l_hurt', name: 'Хуртовник', kind: 'case', rar: 'legend', legend: true, need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'ЛЕГЕНДАРНИЙ. Крижана корона, біла борода й посох-сніжинка. Довкола кружляють сніжинки, а позаду — іній на слідах.' },
+    { id: 'l_perun', name: 'Перун-громовержець', kind: 'case', rar: 'legend', legend: true, need: 1, condText: 'Випадає з кейса «Білий квиток»', desc: 'ЛЕГЕНДАРНИЙ. Золоте волосся, бойова сокира й блискавки, що тріскочуть довкола. Іноді б\'є грім з неба.' },
+    // За гривні (гардероб): дорогі скіни, куди витрачати гроші після прокачки
+    { id: 's_biznes', name: 'Бізнесмен', kind: 'shop', rar: 'rare', need: 1, condText: 'Лише за гривні', desc: 'Сірий костюм, синя краватка, золотий годинник і портфель. «Я по бронюванню».' },
+    { id: 's_banduryst', name: 'Бандурист-рокер', kind: 'shop', rar: 'epic', need: 1, condText: 'Лише за гривні', desc: 'Вишиванка, шкірянка, оселедець і бандура за спиною. Грає так, що ТЦК танцюють.' },
+    { id: 's_odesa', name: 'Дон з Одеси', kind: 'shop', rar: 'epic', need: 1, condText: 'Лише за гривні', desc: 'Білий костюм, біла федора, золотий ланцюг і тростина. «Шо ви хочете? Я просто гуляю.»' },
+    { id: 's_angel', name: 'Янгол-охоронець', kind: 'shop', rar: 'legend', legend: true, need: 1, condText: 'Лише за гривні', desc: 'ЛЕГЕНДАРНИЙ. Біле вбрання, золотий німб і крила, що махають. З неба падають пір\'їнки. +15 HP.' },
+    { id: 's_mil', name: 'Золотий Мільйонер', kind: 'shop', rar: 'legend', legend: true, need: 1, condText: 'Лише за гривні', desc: 'ЛЕГЕНДАРНИЙ. Золотий костюм, корона, діамантовий ланцюг і золота тростина. З кишень сиплються монети, а позаду — золоті сліди. +15% гривень.' },
     // Трофеї ВТЕЧІ: скриня після ПЕРШОЇ перемоги над кожним босом (91_bossloot). Що сильніший бос — то кращий скін.
     { id: 'boss_major', name: 'Майорський кітель', kind: 'boss', boss: 'major', rar: 'common', need: 1, bonusText: '+5% сили удару', condText: 'ВТЕЧА: переможи Майора (хвиля 5)',
       desc: 'Оливковий кітель із золотими погонами. Тепер майор — це ти. Ну майже.', reaction: 'Товаришу майоре?.. Ой, ні, це той самий втікач!' },
@@ -39377,8 +39419,8 @@ G.RU = {
     regen: { neutral: 1, by: { boss_gryaz: 1.06, boss_babka: 1.06 } },
     dash: { neutral: 1, by: { boss_spec: 1.05, boss_chorni: 1.06 } },
     radarTime: { neutral: 1, by: { boss_dron: 1.1 } },
-    maxHp: { neutral: 0, by: { boss_babka: 10, boss_general: 10, boss_santeh: 10, boss_madam: 15, boss_robot: 15 } },
-    money: { neutral: 1, by: { boss_voenkom: 1.1, boss_general: 1.1, boss_bloger: 1.1 } },
+    maxHp: { neutral: 0, by: { s_angel: 15, boss_babka: 10, boss_general: 10, boss_santeh: 10, boss_madam: 15, boss_robot: 15 } },
+    money: { neutral: 1, by: { s_mil: 1.15, boss_voenkom: 1.1, boss_general: 1.1, boss_bloger: 1.1 } },
   };
   // Round 11: типи бонусів (mul — множник, add — додаток). Невідоме імʼя → 0.
   const BONUS_KIND = {
@@ -39456,7 +39498,8 @@ G.RU = {
     energy: { name: 'Енергетик', price: 40, desc: 'Перші 10 с забігу — прискорення і біг майже без втоми.' },
   };
   const SKIN_PRICE = { sport: 180, courier: 360, it: 540, granny: 750, student: 960, ninja: 1350, invisible: 2100,
-    boxer: 1200, marathon: 1200, pacifist: 1050, flash: 1500, panas: 1800, secret: 2999 }; // Round 33: усі скіни можна купити
+    boxer: 1200, marathon: 1200, pacifist: 1050, flash: 1500, panas: 1800, secret: 2999,
+    s_biznes: 8000, s_banduryst: 20000, s_odesa: 40000, s_angel: 60000, s_mil: 100000 }; // Round 33: усі скіни можна купити
   // Round 33: одяг героя — шапки, бороди, кофти (купуються за гривні в ГАРДЕРОБІ; ціна 0 — є з початку)
   const ACC = [
     { id: 'hat_none', slot: 'hat', name: 'Без шапки', price: 0, desc: 'Своя зачіска — теж стиль.' },
@@ -39712,6 +39755,7 @@ G.RU = {
       cur = unlocked ? 1 : 0;
       cond = s.condText + (SKIN_PRICE[s.id] && !unlocked ? ' або ' + SKIN_PRICE[s.id] + ' грн' : '');
     }
+    if (s.kind === 'shop') cond = unlocked ? 'Куплено' : 'Купити в гардеробі: ' + SKIN_PRICE[s.id] + ' грн';
     if (s.id === 'secret' && !unlocked) cond = 'Сховайся там, де ніхто не шукає: ' + cur + '/' + s.need + ' або ' + SKIN_PRICE.secret + ' грн';
     const b = [];
     for (const k in BONUSES) if (BONUSES[k].by[s.id] != null) b.push(k);
@@ -40138,12 +40182,12 @@ G.RU = {
           for (let n = 1; n <= NN; n++) { D.done[n] = 1; D.stars[n] = Math.max(D.stars[n] || 0, 3); }
           D.maxDay = Math.max(D.maxDay || 1, G.author ? NN + 1 : 30);
           // і весь гардероб: усі скіни (крім легендарного — його забирають у пасі) та весь одяг
-          for (const sk of SKINS) if (sk.kind !== 'pass' && sk.kind !== 'boss' && D.unlocked.indexOf(sk.id) < 0) D.unlocked.push(sk.id); // трофеї босів — лише зі скрині
+          for (const sk of SKINS) if (sk.kind !== 'pass' && sk.kind !== 'boss' && sk.kind !== 'case' && sk.kind !== 'shop' && D.unlocked.indexOf(sk.id) < 0) D.unlocked.push(sk.id); // трофеї босів — лише зі скрині
           D.acc = D.acc || { own: [] }; D.acc.own = D.acc.own || [];
           for (const a of ACC) if (a.price > 0 && D.acc.own.indexOf(a.id) < 0) D.acc.own.push(a.id);
           if (G.author) { // автор: ще й уся прокачка на максимум і гроші на тести крамниці
             D.upg = D.upg || {}; for (const u of UPG) D.upg[u.id] = u.max;
-            for (const sk of SKINS) if (D.unlocked.indexOf(sk.id) < 0) D.unlocked.push(sk.id); // і трофеї босів, і скін з паса
+            for (const sk of SKINS) if (sk.kind !== 'case' && sk.kind !== 'shop' && D.unlocked.indexOf(sk.id) < 0) D.unlocked.push(sk.id); // і трофеї босів, і скін з паса (кейси — відкривати)
             D.money = Math.max(D.money || 0, 100000);
           }
           r.migrated = true;
@@ -45527,7 +45571,30 @@ G.RU = {
     zone: { name: 'ПРОТРИМАЙСЯ', col: '#8fc7e4' },
     hide: { name: 'ПЕРЕЧЕКАЙ', col: '#c08af0' },
     keys: { name: 'КЛЮЧІ ВІД БУСА', col: '#f7c948' },
+    posters: { name: 'ЗІРВИ ПОВІСТКИ', col: '#ff6a5a' },
+    shop: { name: 'ЗА ПОКУПКАМИ', col: '#5fd0a0' },
+    charge: { name: 'ЗАРЯДИ ТЕЛЕФОН', col: '#ffd23a' },
+    dog: { name: 'ЗЛОВИ ПСА', col: '#d8a25a' },
   };
+  // покупка — своя в кожному місті
+  const SHOP = {
+    kyiv: { at: 'АТВ', item: 'батон', line: 'КУПИ БАТОН В АТВ', got: 'БАТОН КУПЛЕНО!', sign: 'АТВ', col: '#d6212b', say: ['Пакетик брати будете?', 'Наступний!', 'Карткою чи готівкою?'] },
+    lviv: { at: 'кав\'ярня', item: 'кава', line: 'ВІЗЬМИ КАВУ З СОБОЮ', got: 'КАВА З СОБОЮ!', sign: 'КАВА', col: '#7a4a2a', say: ['Вам з цинамоном?', 'Прошу пана, наступний!', 'Горнятко чи з собою?'] },
+    odesa: { at: 'Привоз', item: 'бички', line: 'КУПИ БИЧКІВ НА ПРИВОЗІ', got: 'БИЧКИ В ПАКЕТІ!', sign: 'РИБА', col: '#3a6ab8', say: ['Шо вам, красунчику?', 'Бички свіжі, тільки шо з моря!', 'Я вас умоляю, шо там торгуватись!'] },
+  };
+  const shopOf = () => (S && S.obj && S.obj.sh) || SHOP[G.city] || SHOP.kyiv;
+  // справжня крамниця на карті: найближчий АТВ (або ринок), двері — точка черги
+  function shopZone(p) {
+    let best = null, bd = 1e9;
+    for (const z of (G.world && G.world.zones) || []) {
+      if (z.name !== 'atb' && z.name !== 'market') continue;
+      const t = z.door || z.target; if (!t) continue;
+      const d = Math.hypot(t.x - p.x, t.y - p.y) + (z.name === 'market' ? 150 : 0);
+      if (d < 140 || d > 1400) continue;
+      if (d < bd) { const pl = pathLen(p, t); if (pl.len < 1e8) { bd = d; best = { z, x: t.x, y: t.y, pathLen: pl.len }; } }
+    }
+    return best;
+  }
   const OBJ_IDS = Object.keys(OBJ);
   function team() {
     let t = null; try { t = G.coop && G.coop.team ? G.coop.team() : null; } catch (e) { t = null; }
@@ -45539,7 +45606,8 @@ G.RU = {
     if (S.forceObj) { const f = S.forceObj; S.forceObj = null; return f; }
     if (n < 3 || S.forceMods) return 'evac';
     if (n === 3) return 'parcel'; // перше знайомство
-    const prev = S.objPrev, pool = ['evac'].concat(OBJ_IDS).filter((t) => t !== prev);
+    if (n === 4 && !(G.coop && G.coop.inGame)) return ['posters', 'shop', 'charge', 'dog'][Math.floor(G.rng.next() * 4)]; // одразу показати щось нове
+    const solo = !(G.coop && G.coop.inGame), prev = S.objPrev, pool = ['evac'].concat(OBJ_IDS).filter((t) => t !== prev && (solo || ['posters', 'shop', 'charge', 'dog'].indexOf(t) < 0));
     return pool[Math.floor(G.rng.next() * pool.length)];
   }
   function objCand(p, lo, hi, avoid) {
@@ -45547,6 +45615,12 @@ G.RU = {
     for (let k = 0; k < 8 && C.length; k++) {
       const c = C.splice(Math.floor(G.rng.next() * C.length), 1)[0], pl = pathLen(p, c);
       if (pl.len < 1e8 && pl.len < hi * 2.2) return Object.assign({}, c, { pathLen: pl.len });
+    }
+    if (G.world && G.world.nearestSidewalk) for (let k = 0; k < 24; k++) { // мало підписаних точок (Львів/Одеса) — тротуар поруч
+      const a = Math.random() * 6.28, r = lo + Math.random() * (hi - lo), q = G.world.nearestSidewalk(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 4, false);
+      if (!q || (avoid || []).some((o) => o && Math.hypot(o.x - q.x, o.y - q.y) < 140)) continue;
+      const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < lo * 0.8) continue;
+      const pl = pathLen(p, q); if (pl.len < 1e8 && pl.len < hi * 2.2) return { x: q.x, y: q.y, kind: 'poi', label: 'ТОЧКИ', short: 'точка', pathLen: pl.len };
     }
     return null;
   }
@@ -45584,6 +45658,34 @@ G.RU = {
       o.x = c.x; o.y = c.y; o.noGoal = true;
       o.kh = spawnKeyholder(c.x, c.y); if (!o.kh) return;
       S.waveDur = goalTime(c.pathLen, n) + 20;
+    } else if (type === 'posters') { // три повістки на стендах — зірви всі
+      const pts = []; let len = 0, from = p;
+      for (let i = 0; i < 3; i++) {
+        let c = objCand(from, 110, 300, pts.concat([p]));
+        if (!c && G.world.nearestSidewalk) for (let k = 0; k < 24 && !c; k++) { // мало точок на карті — будь-який тротуар поруч
+          const a = Math.random() * 6.28, r = 120 + Math.random() * 150, q = G.world.nearestSidewalk(from.x + Math.cos(a) * r, from.y + Math.sin(a) * r, 4, false);
+          if (q && !pts.concat([p]).some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 100)) { const pl = pathLen(from, q); if (pl.len < 900) c = { x: q.x, y: q.y, pathLen: pl.len }; }
+        }
+        if (!c) break; pts.push(c); len += c.pathLen; from = c;
+      }
+      if (pts.length < 3) return;
+      o.ex = pts.map((c) => [Math.round(c.x), Math.round(c.y + 10), 0]); o.need = 3; o.noGoal = true; o.tear = 0;
+      o.x = o.ex[0][0]; o.y = o.ex[0][1];
+      S.waveDur = goalTime(len, n) + 14;
+    } else if (type === 'shop') { // черга в крамниці, потім неси покупку до точки
+      const c = shopZone(p); if (!c) return;
+      const base = SHOP[G.city] || SHOP.kyiv;
+      o.sh = c.z.name === 'atb' ? Object.assign({}, SHOP.kyiv, { at: 'АТВ' }) : base.at === 'Привоз' ? base : Object.assign({}, base, { at: 'ринок', item: 'картопля', line: 'КУПИ КАРТОПЛІ НА РИНКУ', got: 'КАРТОПЛЯ В СІТЦІ!' });
+      o.x = c.x; o.y = c.y + 4; o.need = 4; o.ex = [c.z.name === 'atb' ? 'kyiv' : (G.city || 'kyiv'), 0, Math.round(o.x), Math.round(o.y), 1]; o.carrier = null; o.say = 0;
+      S.waveDur = goalTime(c.pathLen + pathLen(c, g).len, n) + o.need + 8;
+    } else if (type === 'charge') { // пункт незламності: стій біля генератора, поки телефон зарядиться
+      const c = objCand(p, 170, 360, null); if (!c) return;
+      o.x = c.x; o.y = c.y + 6; o.r = 30; o.need = Math.round(Math.min(18, 11 + n * 0.25)); o.noGoal = true; o.dT = 0;
+      S.waveDur = goalTime(c.pathLen, n) + o.need + 12;
+    } else if (type === 'dog') { // пес Бублик утік — злови і доведи до точки
+      const c = objCand(p, 140, 300, [g]); if (!c) return;
+      o.x = c.x; o.y = c.y; o.fol = null; o.ang = Math.random() * 6.28; o.safe = 0; o.left = false;
+      S.waveDur = goalTime(c.pathLen * 1.6 + pathLen(c, g).len, n) + 12;
     }
     S.obj = o; S.goalAlt = null; S.holdNeed = 0;
     S.objEnt = G.addEntity(new ObjEnt(() => (S && S.obj === o ? objView() : null)));
@@ -45591,7 +45693,7 @@ G.RU = {
   // що показувати (і що шле хост гостям): {type, ph, x, y, r, prog, need, carried}
   function objView() {
     const o = S && S.obj; if (!o) return null;
-    return { type: o.type, ph: o.ph, x: o.x, y: o.y, r: o.r || 0, prog: o.prog, need: o.need, carried: !!o.carrier, mv: !!o.mv, left: !!o.left };
+    return { type: o.type, ph: o.ph, x: o.x, y: o.y, r: o.r || 0, prog: o.prog, need: o.need, carried: !!o.carrier, mv: !!o.mv, left: !!o.left, ex: o.ex };
   }
   // куди йти зараз (стрілка, кільце, рядок цілі)
   function objTarget() {
@@ -45601,6 +45703,10 @@ G.RU = {
     if (o.type === 'rescue') return o.ph === 1 ? S.goal : mk(o.x, o.y, 'КУМ');
     if (o.type === 'zone') return mk(o.x, o.y, 'ЗОНА');
     if (o.type === 'keys') return mk(o.x, o.y, o.ph ? 'КЛЮЧІ' : 'КЛЮЧНИК');
+    if (o.type === 'posters') return mk(o.x, o.y, 'ПОВІСТКА');
+    if (o.type === 'shop') return o.carrier ? S.goal : mk(o.x, o.y, shopOf().at);
+    if (o.type === 'charge') return mk(o.x, o.y, 'ГЕНЕРАТОР');
+    if (o.type === 'dog') return o.ph === 1 ? S.goal : mk(o.x, o.y, 'БУБЛИК');
     if (o.type === 'hide') { // «ПЕРЕЧЕКАЙ»: поки бачать — стрілка на найближчий сховок (раніше стрілки не було взагалі)
       const p = G.player; if (!p || o.ph || p.hidden) { o.hs = null; return null; }
       const now = G.realTime || 0;
@@ -45619,21 +45725,28 @@ G.RU = {
     if (o.type === 'parcel') return o.carrier ? 'НЕСИ ПОСИЛКУ: ' + (S.goal.short || 'точка') : 'ЗАБЕРИ ПОСИЛКУ';
     if (o.type === 'rescue') return o.ph === 1 ? 'ВЕДИ КУМА: ' + (S.goal.short || 'точка') : 'ВІДБИЙ КУМА';
     if (o.type === 'zone') return 'ЗОНА ' + s(o.prog);
-    if (o.type === 'hide') return (o.ph ? 'НЕ БАЧАТЬ ' : 'СХОВАЙСЯ! ') + s(o.prog);
+    if (o.type === 'hide') return (G.player && G.player.hidden ? 'СИДИШ У СХОВКУ ' : o.ph ? 'НЕ БАЧАТЬ ' : 'ЗАЛІЗЬ У СХОВОК! ') + s(o.prog);
     if (o.type === 'keys') return o.ph ? 'ХАПАЙ КЛЮЧІ!' : 'ВИРУБИ КЛЮЧНИКА';
+    if (o.type === 'posters') return 'ПОВІСТКИ ' + o.prog + '/3';
+    if (o.type === 'shop') return o.carrier ? 'НЕСИ: ' + (S.goal.short || 'точка') : o.ph === 2 ? 'ЧЕРГА ' + s(o.prog) : shopOf().line;
+    if (o.type === 'charge') return 'ЗАРЯД ' + Math.floor(o.prog / o.need * 100) + '%';
+    if (o.type === 'dog') return o.ph === 1 ? 'ВЕДИ БУБЛИКА: ' + (S.goal.short || 'точка') : 'ЗЛОВИ БУБЛИКА';
     return '';
   }
   function objSub(g) {
     const o = S && S.obj; if (!o) return null;
     const to = g ? g.label : 'точки';
     return { parcel: 'ЗАБЕРИ ПОСИЛКУ І ДОНЕСИ ДО ' + to, rescue: 'ВІДБИЙ КУМА І ДОВЕДИ ДО ' + to, zone: 'ПРОТРИМАЙСЯ В ЗОНІ ' + o.need + ' С',
-      hide: 'ПЕРЕЧЕКАЙ: ' + o.need + ' С ТЕБЕ НЕ БАЧАТЬ', keys: 'ВИРУБИ КЛЮЧНИКА І ЗАБЕРИ КЛЮЧІ' }[o.type];
+      hide: 'ЗАЛІЗЬ У СХОВОК І ПЕРЕСИДЬ ' + o.need + ' С', keys: 'ВИРУБИ КЛЮЧНИКА І ЗАБЕРИ КЛЮЧІ',
+      posters: 'ЗІРВИ 3 ПОВІСТКИ НА СТЕНДАХ', shop: shopOf().line + ' І ДОНЕСИ ДО ' + to, charge: 'ЗАРЯДИ ТЕЛЕФОН У ПУНКТІ НЕЗЛАМНОСТІ', dog: 'ЗЛОВИ ПСА БУБЛИКА І ДОВЕДИ ДО ' + to }[o.type];
   }
   function objDesc() {
     const o = S && S.obj; if (!o) return '';
     return { parcel: 'Вдарять — посилка випаде. Підбери знову!', rescue: 'Розкидай ТЦК біля кума, постій поруч — і веди. Не дай схопити!',
-      zone: 'Стій у колі — воно звужується. Вийдеш — час тане.', hide: 'Ховайся, щоб ніхто не гнався. Погоня — час тане.',
-      keys: 'Ключник — з ключем над головою. Нокаутуй і підбери ключі.' }[o.type] || '';
+      zone: 'Стій у колі — воно звужується. Вийдеш — час тане.', hide: 'Біжи за стрілкою до сховку і тисни E / СХОВАТИСЬ. Сиди там, поки не набіжить час.',
+      keys: 'Ключник — з ключем над головою. Нокаутуй і підбери ключі.',
+      posters: 'Постій біля стенду — і повістки нема. Кожна зірвана злить ТЦК.', shop: 'Відстій чергу — і неси покупку. Вдарять — випаде!',
+      charge: 'Стій біля генератора. Відійдеш — заряд тане. Черга тут і ТЦК знає.', dog: 'Бублик тікає від усіх. Заганяй у кут! Вдарять тебе — знову втече.' }[o.type] || '';
   }
   const objSay = (e, t) => { if (G.ui && G.ui.bubble && e) G.ui.bubble(e, t, 1500, { style: 'shout' }); };
   function objDone(text, per) {
@@ -45703,8 +45816,9 @@ G.RU = {
     } else if (o.type === 'hide') {
       const tk = G.tck || {}, seen = !!(tk.pursuit || (G.bus && G.bus.threat));
       if (o.t > 2.5 && !o.kick) { o.kick = true; dispatch('hide', 2); }
-      if (o.t > 3) { if (!seen) o.prog += dt; else o.prog = Math.max(0, o.prog - dt * 1.5); }
-      o.ph = seen ? 0 : 1; o.x = p.x; o.y = p.y;
+      const inHide = tm.some((e) => e.hidden); // у сховку — рахується завжди (раніше погоня обнуляла і в сховку)
+      if (o.t > 2) { if (inHide) o.prog += dt; else if (!seen) o.prog += dt * 0.6; else o.prog = Math.max(0, o.prog - dt * 0.5); }
+      o.ph = seen && !inHide ? 0 : 1; o.x = p.x; o.y = p.y;
       if (o.prog >= o.need) { objDone('ПЕРЕЧЕКАВ!', 220); return; }
     } else if (o.type === 'keys') {
       if (o.ph === 0) {
@@ -45718,6 +45832,80 @@ G.RU = {
           if (G.bus) for (const b of G.bus.list) if (b.alive && !b._mirror && b.setMode && b.mode === 'chase') { b.setMode('leave'); }
           objDone('КЛЮЧІ В ТЕБЕ!', 300); return;
         }
+      }
+    } else if (o.type === 'posters') {
+      const c = near(o.x, o.y, 18);
+      if (c) {
+        o.tear += dt; o.ph = 1;
+        if (o.tear >= 0.8) {
+          const pt = o.ex.find((q) => !q[2] && q[0] === o.x && q[1] === o.y); if (pt) pt[2] = 1;
+          o.prog++; o.tear = 0; o.ph = 0; sfx('page'); if (G.juice && G.juice.dust) try { G.juice.dust(o.x, o.y - 12, 6); } catch (e) { /* */ }
+          objSay(c, G.rng.pick(['Не сьогодні!', 'Повістку — в макулатуру!', 'Ой, вітром здуло…'])); dispatch('posters', 1);
+          if (o.prog >= 3) { objDone('ПОВІСТКИ ЗІРВАНО!', 260); return; }
+          big('ПОВІСТКА ' + o.prog + '/3', 900, { color: '#ff6a5a', size: 16 });
+        }
+      } else { o.tear = Math.max(0, o.tear - dt); o.ph = 0; }
+      if (!o.tear) { let best = null, bd = 1e9; for (const q of o.ex) if (!q[2]) { const d = Math.hypot(q[0] - p.x, q[1] - p.y); if (d < bd) { bd = d; best = q; } } if (best) { o.x = best[0]; o.y = best[1]; } }
+    } else if (o.type === 'shop') {
+      const sh = shopOf();
+      o.cd = Math.max(0, (o.cd || 0) - dt);
+      if (!o.carrier) {
+        if (o.bought) { // покупку вибили — лежить на землі
+          const c = o.cd <= 0 ? near(o.x, o.y, 16) : null;
+          if (c) { o.carrier = c; o.chp = c.hp; o.ph = 1; sfx('pickup'); objSay(c, 'Моє!'); }
+        } else {
+          const c = near(o.x, o.y, 22);
+          if (c) {
+            if (o.ph !== 2) { o.ph = 2; o.say = 0; if (G.ui && G.ui.bubble) G.ui.bubble({ x: o.x, y: o.y - 30 }, sh.say[0], 1500, { style: 'say' }); }
+            o.prog += dt; o.say += dt;
+            if (o.say > 1.8) { o.say = 0; if (G.ui && G.ui.bubble) G.ui.bubble({ x: o.x, y: o.y - 30 }, G.rng.pick(sh.say), 1300, { style: 'say' }); }
+            if (o.prog >= o.need) { o.bought = true; o.ex[1] = 1; o.carrier = c; o.chp = c.hp; o.ph = 1; sfx('pickup'); sfx('goal', { vol: 0.5 }); big(sh.got, 1200, { color: '#5fd0a0', size: 16 }); dispatch('shop', 1); }
+          } else { o.ph = 0; o.prog = Math.max(0, o.prog - dt * 0.5); }
+        }
+      } else {
+        const c = o.carrier;
+        if (c.alive === false || c.caught || c.out || (c.hp != null && o.chp != null && c.hp < o.chp - 0.01)) {
+          o.x = c.x; o.y = c.y + 4; o.carrier = null; o.ph = 0; o.cd = 0.7; sfx('hit');
+          big('ПОКУПКУ ВИБИЛИ! ПІДБЕРИ!', 1300, { color: '#ff6050', size: 16 });
+        } else {
+          o.chp = c.hp; o.x = c.x; o.y = c.y;
+          if (S.goal && Math.hypot(c.x - S.goal.x, c.y - S.goal.y) < 28) { objDone(sh.item.toUpperCase() + ' ДОНЕСЕНО!', 260); return; }
+        }
+      }
+    } else if (o.type === 'charge') {
+      const inZ = tm.some((e) => !e.hidden && Math.hypot(e.x - o.x, (e.y - o.y) / 0.62) < o.r);
+      if (inZ) {
+        o.prog += dt; o.dT += dt;
+        if (!o.started) { o.started = true; o.dT = 0; sfx('power_on', { vol: 0.5 }); dispatch('charge', 1); }
+        if (o.dT > Math.max(5, 9 - n * 0.08)) { o.dT = 0; dispatch('charge', 1); if (G.ui && G.ui.bubble) G.ui.bubble({ x: o.x, y: o.y - 34 }, G.rng.pick(['Хто останній на розетку?', 'Тільки 15 хвилин!', 'Генератор не перевантажуйте!']), 1500, { style: 'say' }); }
+      } else o.prog = Math.max(0, o.prog - dt * 0.5);
+      o.ph = inZ ? 1 : 0;
+      if (o.prog >= o.need) { objDone('ТЕЛЕФОН ЗАРЯДЖЕНО!', 240); return; }
+    } else if (o.type === 'dog') {
+      o.safe = Math.max(0, o.safe - dt);
+      const free = (x, y) => G.world.isWalkable(Math.floor(x / T), Math.floor(y / T)) && !(G.world.onCarriage && G.world.onCarriage(x, y));
+      if (o.ph === 0) {
+        let th = null, td = 1e9; for (const e of tm) { const d = Math.hypot(e.x - o.x, e.y - o.y); if (d < td) { td = d; th = e; } }
+        if (th && td < 12 && o.safe <= 0) { o.ph = 1; o.fol = th; o.safe = 1.2; sfx('bark'); objSay(th, 'Бублику, до ноги!'); big('БУБЛИКА ЗЛОВЛЕНО!', 1200, { color: '#d8a25a', size: 16 }); }
+        else {
+          let sp = 0;
+          if (th && td < 100) { o.ang = Math.atan2(o.y - th.y, o.x - th.x); sp = 100; if (Math.random() < dt * 0.6) sfx('bark', { vol: 0.5 }); }
+          else { o.ang += (Math.random() - 0.5) * dt * 3; sp = 30; }
+          let moved = false;
+          for (const da of [0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.4, -2.4]) { const a = o.ang + da, nx = o.x + Math.cos(a) * sp * dt, ny = o.y + Math.sin(a) * sp * dt; if (free(nx, ny)) { o.x = nx; o.y = ny; o.ang = a; moved = true; break; } }
+          o.mv = moved && sp > 0; o.left = Math.cos(o.ang) < 0;
+        }
+      } else {
+        let f = o.fol;
+        if (!f || f.alive === false || f.caught || f.out) f = o.fol = near(o.x, o.y, 60);
+        if (f) {
+          const face = f.dir === 'left' ? 1 : f.dir === 'right' ? -1 : (f.x > o.x ? -1 : 1);
+          const tx = f.x + face * 12, ty = f.y + 4, dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy);
+          if (d > 240) { o.x = tx; o.y = ty; } else if (d > 2) { const sp = Math.min(d, (d > 40 ? 220 : 150) * dt); o.x += dx / d * sp; o.y += dy / d * sp; }
+          o.mv = d > 3; o.left = dx < 0;
+          if (f.hp != null) { if (o.fhp != null && f.hp < o.fhp - 0.01 && o.safe <= 0) { o.ph = 0; o.fol = null; o.safe = 1.0; o.ang = Math.random() * 6.28; sfx('bark'); big('БУБЛИК ЗЛЯКАВСЯ І ВТІК!', 1300, { color: '#ff6050', size: 16 }); } o.fhp = f.hp; }
+        } else { o.ph = 0; o.mv = false; }
+        if (o.ph === 1 && S.goal && Math.hypot(o.x - S.goal.x, o.y - S.goal.y) < 32) { objDone('БУБЛИК ВДОМА!', 280); return; }
       }
     }
   }
@@ -45747,12 +45935,51 @@ G.RU = {
         R(-6, oy - 1, 7, 7, '#120a18'); R(-5, oy, 5, 5, '#ffd23a'); R(-4, oy + 1, 3, 3, '#120a18'); R(-3, oy + 2, 1, 1, '#ffd23a');
         R(0, oy + 1, 7, 3, '#120a18'); R(0, oy + 2, 6, 1, '#ffd23a'); R(4, oy + 3, 1, 2, '#ffd23a'); R(2, oy + 3, 1, 1, '#ffd23a');
         if (Math.floor(t * 4) % 2) R(7, oy - 2, 1, 1, '#fff6d0');
+      } else if (s.type === 'posters') {
+        for (const q of s.ex || []) { // стенд з повісткою; зірвана — клаптики
+          const px = Math.round(q[0]), py = Math.round(q[1]), r = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(px + a, py + b, w, h); };
+          r(-1, -14, 2, 14, '#3a3440'); r(-9, -30, 18, 17, '#120a18'); r(-8, -29, 16, 15, '#6a5a4a');
+          if (!q[2]) { const w = s.ph && q[0] === Math.round(s.x) && q[1] === Math.round(s.y) ? Math.floor(t * 12) % 2 : 0; r(-6 + w, -28, 12, 13, '#fbf6ea'); r(-4 + w, -26, 8, 1, '#3a3440'); r(-4 + w, -24, 6, 1, '#8c8494'); r(-4 + w, -22, 7, 1, '#8c8494'); r(1 + w, -19, 4, 3, '#d8443a'); r(-5 + w, -27, 2, 1, '#d8443a');
+            if (Math.floor(t * 3) % 2) r(8, -32, 1, 1, '#fff6d0'); }
+          else { r(-6, -28, 3, 2, '#fbf6ea'); r(3, -25, 2, 3, '#fbf6ea'); r(-3, -18, 3, 2, '#e8e2d4'); r(-8, -1, 3, 2, '#fbf6ea'); r(4, 0, 2, 2, '#e8e2d4'); }
+        }
+      } else if (s.type === 'shop') {
+        const ex = s.ex || ['kyiv', 0, x, y], sh = SHOP[ex[0]] || SHOP.kyiv, kx = Math.round(ex[2]), ky = Math.round(ex[3]);
+        const K = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(kx + a, ky + b, w, h); };
+        // лоток з вивіскою (стоїть на місці)
+        if (!ex[4]) K(-14, -26, 28, 26, '#120a18'); if (!ex[4]) { K(-13, -25, 26, 24, '#e8e2d4'); K(-13, -25, 26, 7, sh.col); K(-13, -13, 26, 2, '#8a6a42'); K(-12, -11, 24, 10, '#6a4e2a');
+        if (ex[0] === 'odesa') { for (let i = 0; i < 4; i++) K(-10 + i * 6, -16, 4, 2, '#9ab0b8'); } else if (ex[0] === 'lviv') { K(-9, -17, 3, 3, '#f6f2e6'); K(-3, -17, 3, 3, '#f6f2e6'); K(3, -17, 3, 3, '#f6f2e6'); } else { K(-10, -17, 7, 3, '#d8a25a'); K(-1, -17, 7, 3, '#d8a25a'); K(-10, -17, 7, 1, '#f0c47a'); }
+        if (G.ui && G.ui.gfx) G.ui.gfx.text(ctx, sh.sign, kx, ky - 25, { size: 6, align: 'center', color: '#ffffff' }); }
+        if (!ex[1] && s.ph === 2 && s.need) { K(-11, -34, 22, 3, '#120a18'); K(-10, -33, Math.round(20 * Math.min(1, s.prog / s.need)), 1, '#5fd0a0'); }
+        if (ex[1]) { // покупка: над головою або на землі
+          const oy = s.carried ? -30 : -5 - Math.round(Math.abs(Math.sin(t * 4)) * 2);
+          if (!s.carried) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y + 2, 6, 2, 0, 0, Math.PI * 2); ctx.fill(); }
+          if (ex[0] === 'lviv') { R(-4, oy - 1, 8, 10, '#120a18'); R(-3, oy, 6, 8, '#f6f2e6'); R(-3, oy + 3, 6, 2, '#7a4a2a'); R(-4, oy - 1, 8, 2, '#3a2a20'); if (Math.floor(t * 3) % 2) R(0, oy - 4, 1, 2, 'rgba(255,255,255,0.7)'); }
+          else if (ex[0] === 'odesa') { R(-7, oy, 14, 7, '#120a18'); R(-6, oy + 1, 12, 5, '#9ab0b8'); R(-6, oy + 1, 12, 1, '#c8dce4'); R(4, oy, 3, 7, '#6a8090'); R(-4, oy + 3, 1, 1, '#120a18'); }
+          else { R(-8, oy, 16, 6, '#120a18'); R(-7, oy + 1, 14, 4, '#d8a25a'); R(-7, oy + 1, 14, 1, '#f0c47a'); R(-4, oy + 2, 1, 2, '#a8783a'); R(0, oy + 2, 1, 2, '#a8783a'); R(4, oy + 2, 1, 2, '#a8783a'); }
+        }
+      } else if (s.type === 'charge') {
+        // намет «Пункт незламності» з генератором і розетками
+        R(-16, -28, 32, 28, '#120a18'); R(-15, -27, 30, 26, '#2a5aa8'); R(-15, -27, 30, 4, '#3a7ad8'); R(-15, -9, 30, 8, '#ffd23a'); R(-15, -9, 30, 1, '#fff2a0');
+        R(-6, -21, 12, 9, '#1a3a78'); R(-2, -19, 4, 5, s.ph ? '#ffd23a' : '#5a6a8a');
+        R(18, -8, 12, 8, '#120a18'); R(19, -7, 10, 6, '#d8302f'); R(20, -6, 3, 2, '#2a2c30'); R(25, -6, 3, 3, '#5a5a62'); // генератор
+        if (s.ph && Math.floor(t * 10) % 2) R(22 + Math.round(Math.sin(t * 9)), -11, 2, 2, 'rgba(160,160,170,0.7)');
+        if (G.ui && G.ui.gfx) G.ui.gfx.text(ctx, 'НЕЗЛАМНІСТЬ', x, y - 8, { size: 5, align: 'center', color: '#1a2a4a' });
+        const k = s.need ? Math.min(1, s.prog / s.need) : 0; // батарейка
+        R(-8, -40, 16, 8, '#120a18'); R(8, -38, 2, 4, '#120a18'); R(-7, -39, 14, 6, '#2a2c30'); R(-7, -39, Math.round(14 * k), 6, k < 0.3 ? '#ff6050' : k < 0.7 ? '#ffd23a' : '#7ad86a');
+      } else if (s.type === 'dog') {
+        const fr = s.mv ? Math.floor(t * 12) % 2 : 0, f = s.left ? -1 : 1, D = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x + (f > 0 ? a : -a - w), y + b, w, h); };
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y + 1, 7, 2, 0, 0, Math.PI * 2); ctx.fill();
+        D(-8, -10, 16, 8, '#120a18'); D(-7, -9, 12, 6, '#d8a25a'); D(-7, -9, 12, 1, '#f0c47a'); D(3, -13, 6, 6, '#120a18'); D(4, -12, 5, 5, '#d8a25a'); D(8, -10, 2, 2, '#120a18'); D(6, -11, 1, 1, '#120a18'); D(4, -13, 2, 2, '#a8783a');
+        D(-6, -3, 2, 3 - fr, '#a8783a'); D(-3, -3, 2, 2 + fr, '#a8783a'); D(1, -3, 2, 3 - fr, '#a8783a'); D(3, -3, 2, 2 + fr, '#a8783a');
+        D(-9, -11 - fr, 2, 3, '#a8783a'); D(-4, -9, 2, 1, '#d8302f'); // хвіст і ошийник
+        if (s.ph === 0 && Math.floor(t * 2) % 2) { ctx.fillStyle = '#fff6d0'; ctx.fillRect(x - 1, y - 20, 1, 3); ctx.fillRect(x + 2, y - 21, 1, 3); }
       }
     }
   }
   // зона: велике коло на землі (малюється в екранних координатах, під HUD)
   function drawZone(ctx, z) {
-    if (!z || z.type !== 'zone' || !G.camera) return;
+    if (!z || (z.type !== 'zone' && z.type !== 'charge') || !G.camera) return;
     const q = G.camera.toScreen(z.x, z.y), q2 = G.camera.toScreen(z.x + z.r, z.y), rs = Math.max(8, q2.x - q.x);
     const col = z.ph ? '143,199,228' : '255,96,80', k = z.need ? Math.min(1, z.prog / z.need) : 0;
     ctx.save();
@@ -56755,6 +56982,857 @@ G.RU = {
     c.restore();
   }
   G.shops.parcel = parcel; G.shops.item = item;
+})();
+
+
+/* ===== 97_cases.js ===== */
+// ═══════════════════════ 97_cases — КЕЙСИ «Білий квиток» і нові скіни ═══════════════════════
+// Кейс: з пасу (безкоштовна доріжка — 3, преміум — 7) або купити за гривні. Усередині — один із 24 скінів кейса:
+//   звичайний 58% · рідкісний 28% · епічний 10% · легендарний 4% (гарант: епічний+ раз на 10, легендарний — за 40).
+//   Відкриття: скриня трясеться, світло з щілин «росте» за рідкістю (сіре → синє → фіолетове → золоте), кришка відлітає, скін вилітає.
+//   Випадає скін, якого ще нема (у межах рідкості); якщо всі є — компенсація гривнями.
+// Ще 5 скінів — лише за гривні в гардеробі (8 000 … 100 000 грн).
+// Легендарні мають власні анімації в грі (вогонь, сніг, блискавки, крила, монети) — див. FX.
+// Зберігання: localStorage 'tck_cases' {n, opened, sinceE, sinceL, mig} (синхронізується з хмарою як усі tck*).
+// G.cases: {count, add(n), price, odds, pool, open() → {id, rar, dup, refund}, drawChest(...), fx(...)}; сцена 'cases'.
+(function () {
+  'use strict';
+  const G = window.G;
+
+  // ═══════════════ 1. Спрайти скінів (G.sprites.addSkin) ═══════════════
+  // Геометрія героя (20×24): голова 10×9 у (hx, hy), тулуб tw×th у (tx, ty), ноги до shoeY. dir: down | right | up.
+  const SK = '#f2bc94', SKS = '#d6966e';
+  function wideHat(b, g, C, CD, band, brim) { // капелюх з крисами (солом'яний, федора)
+    const { hx, hy, dir } = g, BR = brim || C;
+    if (dir === 'right') { b.hl(hx - 1, hy + 1, 12, BR); b.rect(hx + 1, hy - 2, 7, 3, C); b.hl(hx + 1, hy, 7, band); b.hl(hx + 2, hy - 2, 5, CD); return; }
+    b.hl(hx - 2, hy + 1, 14, BR); b.p(hx - 2, hy + 1, CD); b.p(hx + 11, hy + 1, CD);
+    b.rect(hx + 1, hy - 2, 8, 3, C); b.hl(hx + 1, hy, 8, band); b.hl(hx + 2, hy - 2, 6, CD);
+  }
+  function cap(b, g, C, CD, back) { // кепка (back — козирком назад)
+    const { hx, hy, dir } = g;
+    b.rect(hx + 1, hy - 1, 8, 3, C); b.hl(hx + 2, hy - 2, 6, C); b.hl(hx + 2, hy - 1, 3, '#ffffff', 0.35);
+    if (dir === 'down') { if (!back) b.hl(hx + 1, hy + 2, 8, CD); else b.p(hx + 4, hy - 2, CD); }
+    else if (dir === 'right') { if (!back) b.hl(hx + 8, hy + 2, 4, CD); else b.hl(hx - 2, hy + 2, 4, CD); }
+    else if (back) b.hl(hx + 1, hy + 2, 8, CD);
+  }
+  function beanieH(b, g, C, CD, pom) {
+    const { hx, hy } = g;
+    b.hl(hx + 2, hy - 2, 6, C); b.rect(hx + 1, hy - 1, 8, 2, C); b.hl(hx, hy + 1, 10, CD); b.hl(hx, hy + 2, 10, CD);
+    for (let x = hx + 1; x < hx + 10; x += 2) b.p(x, hy + 1, C);
+    if (pom) { b.p(hx + 4, hy - 3, pom); b.p(hx + 5, hy - 3, pom); b.p(hx + 4, hy - 4, pom); }
+  }
+  function dome(b, g, C, CD, CL) { // шолом-купол
+    const { hx, hy, dir } = g;
+    b.hl(hx + 2, hy - 2, 6, C); b.rect(hx + 1, hy - 1, 8, 2, C); b.hl(hx, hy + 1, 10, C);
+    b.hl(hx + 2, hy - 2, 3, CL); b.p(hx + 1, hy - 1, CL);
+    if (dir === 'down') b.hl(hx, hy + 2, 10, CD); else if (dir === 'right') b.hl(hx + 5, hy + 2, 6, CD); else b.hl(hx, hy + 2, 10, CD);
+  }
+  const hands = (g) => [g.handL, g.handR].filter(Boolean);
+  function checks(b, g, A, B) { // клітинка на тулубі
+    const { tx, ty, tw, th } = g;
+    for (let y = 0; y < th - 1; y++) for (let x = 0; x < tw; x++) if (((x >> 1) + (y >> 1)) & 1) b.p(tx + x, ty + y, B); else if ((x + y) % 3 === 0) b.p(tx + x, ty + y, A);
+  }
+  function stripesV(b, x0, y0, w, h, c, step) { for (let x = x0; x < x0 + w; x += step || 2) b.vl(x, y0, h, c); }
+  function heldItem(b, g, fn) { const h = g.hand; if (!h || g.frame === 4 || g.frame === 5) return; fn(h.x, h.y, g.dir); }
+  function legsColor(b, g, from, col) { // перефарбувати нижні рядки ніг (чоботи, гетри)
+    for (let y = g.shoeY - from; y <= g.shoeY; y++) for (let x = 0; x < g.W; x++) if (b.a(x, y) && y > g.ty + g.th) b.p(x, y, col);
+  }
+
+  const DEFS = {
+    // ───────── ЗВИЧАЙНІ ─────────
+    c_pyzhama: { hairStyle: 'messy', hair: '#7a5232', eyes: 'tired', shirt: '#7aa0d8', shirtS: '#5a80b8', pants: '#7aa0d8', pantsS: '#5a80b8', shoes: '#c89a6a',
+      torso(b, g) { stripesV(b, g.tx + 1, g.ty, g.tw - 1, g.th - 1, '#b8d0f4', 3); if (g.dir === 'down') { b.p(g.cx - 1, g.ty + 1, '#ffffff'); b.p(g.cx - 1, g.ty + 3, '#ffffff'); } },
+      head(b, g) { // нічний ковпак, що звисає набік
+        const { hx, hy, dir } = g, C = '#5a80b8', CL = '#b8d0f4';
+        b.hl(hx + 1, hy, 8, C); b.hl(hx + 2, hy - 1, 6, C); b.hl(hx + 3, hy - 2, 4, CL); b.hl(hx + 1, hy + 1, 8, CL);
+        const s = dir === 'right' ? -1 : 1; b.p(hx + 5 + s * 3, hy - 2, C); b.p(hx + 5 + s * 5, hy - 1, C); b.p(hx + 5 + s * 6, hy, '#ffffff'); b.p(hx + 5 + s * 6, hy + 1, '#ffffff');
+      },
+      post(b, g) { if (g.dir !== 'up') for (let x = 0; x < g.W; x++) if (b.a(x, g.shoeY) > 200) b.p(x, g.shoeY - 1, '#e8d0a8', b.a(x, g.shoeY - 1) ? 0.6 : 0); } },
+    c_treniki: { hairStyle: 'buzz', hair: '#4a3222', shirt: '#f2f0ea', shirtS: '#d0ccc2', sleeve: SK, pants: '#3a3e58', pantsS: '#2a2e44', shoes: '#f0f0f0',
+      torso(b, g) { const { tx, ty, tw, dir } = g; if (dir !== 'up') { b.p(tx, ty, SK); b.p(tx + tw - 1, ty, SK); b.p(tx + 1, ty, SK); b.p(tx + tw - 2, ty, SK); } b.p(g.cx - 1, ty + 1, '#e0dcd0'); },
+      arms(b, g) { const y = g.legTop + 2; if (g.dir !== 'right') { b.p(g.cx - 3, y, '#5a5e7a'); b.p(g.cx + 2, y, '#5a5e7a'); } }, // «коліна»
+      post(b, g) { if (g.dir === 'up') return; for (let y = g.legTop; y < g.shoeY - 1; y++) { if (b.a(g.cx - 4, y) > 200) b.p(g.cx - 4, y, '#e8e8f0'); if (b.a(g.cx + 3, y) > 200) b.p(g.cx + 3, y, '#e8e8f0'); } } },
+    c_dachnyk: { hair: '#6a4a2a', mustache: '#6a4a2a', shirt: '#c8403a', shirtS: '#9a2a2a', pants: '#5a6a3a', pantsS: '#46542c', shoes: '#2f7a3a',
+      torso(b, g) { checks(b, g, '#e86a5a', '#7a2020'); },
+      head(b, g) { wideHat(b, g, '#e8c870', '#c8a450', '#c8403a', '#f0d890'); },
+      front(b, g) { legsColor(b, g, 2, '#2f7a3a'); } },
+    c_rybak: { hair: '#5a4230', stubble: '#5a4230', shirt: '#7a8a5a', shirtS: '#5e6c42', pants: '#4a4a3a', shoes: '#3a3226',
+      torso(b, g) { const { tx, ty, tw, dir } = g; if (dir === 'down') { b.rect(tx + 1, ty + 2, 2, 2, '#5e6c42'); b.rect(tx + tw - 3, ty + 2, 2, 2, '#5e6c42'); b.p(tx + 1, ty + 2, '#9aaa72'); b.p(tx + tw - 3, ty + 2, '#9aaa72'); } },
+      head(b, g) { const { hx, hy } = g, C = '#8a8a5a', CD = '#6a6a42'; b.hl(hx - 1, hy + 2, 12, CD); b.rect(hx + 1, hy - 1, 8, 3, C); b.hl(hx + 2, hy - 2, 6, C); b.hl(hx + 2, hy - 1, 3, '#a8a878'); },
+      back(b, g) { const { cx, ty, dir } = g; if (dir === 'right') { b.line(cx - 4, ty + 6, cx - 9, ty - 8, '#3a2a1a'); b.p(cx - 9, ty - 9, '#e8e8e8'); } else { b.line(cx + 3, ty + 6, cx + 8, ty - 9, '#3a2a1a'); b.p(cx + 8, ty - 10, '#e8e8e8'); } } },
+    c_shkiryanka: { hair: '#2a1e18', brows: true, shirt: '#2a2a32', shirtS: '#1a1a20', pants: '#4a6a9a', pantsS: '#3a5482', shoes: '#141418',
+      torso(b, g) { const { tx, ty, tw, th, dir, cx } = g; b.hl(tx, ty, tw, '#4a4a58'); if (dir === 'down') { b.vl(cx - 1, ty + 1, th - 2, '#8a8a98'); b.p(tx + 1, ty + 1, '#4a4a58'); b.p(tx + tw - 2, ty + 1, '#4a4a58'); b.p(cx, ty, '#e8c04a'); } if (dir === 'right') b.vl(tx + tw - 2, ty + 1, th - 2, '#8a8a98'); } },
+    c_havaj: { hairStyle: 'short', hair: '#8a5a2a', shirt: '#2aa8c0', shirtS: '#1a7a96', pants: '#d8c8a0', pantsS: '#b8a880', shoes: '#8a5a2a',
+      torso(b, g) { const { tx, ty, tw, th } = g; const F = [[1, 1, '#ff6a9a'], [4, 0, '#ffe04a'], [6, 3, '#ff6a9a'], [2, 4, '#ffe04a'], [5, 1, '#ffffff']]; for (const f of F) if (f[0] < tw && f[1] < th - 1) b.p(tx + f[0], ty + f[1], f[2]); },
+      head(b, g) { const { hx, hy, dir } = g; if (dir !== 'up') { b.hl(hx + 1, hy + 1, 8, '#1c1424'); b.p(hx + 2, hy + 1, '#7fb6d6'); b.p(hx + 7, hy + 1, '#7fb6d6'); } }, // окуляри на лобі
+      front(b, g) { for (let y = g.shoeY - 1; y < g.shoeY; y++) for (let x = 0; x < g.W; x++) if (b.a(x, y) && y > g.legTop + 1) b.p(x, y, SK); } },
+    c_halat: { hairStyle: 'messy', hair: '#3a2a1e', eyes: 'tired', stubble: '#3a2a1e', shirt: '#8a2a3a', shirtS: '#6a1a2a', pants: '#8a2a3a', pantsS: '#6a1a2a', shoes: '#e8d8c0',
+      torso(b, g) { const { tx, ty, tw, th, dir, cx } = g; b.hl(tx, ty + th - 2, tw, '#e8c890'); if (dir === 'down') { b.p(cx - 1, ty, SK); b.p(cx, ty, SK); b.p(cx - 1, ty + 1, SK); b.line(cx - 2, ty, cx - 1, ty + 3, '#c8a0a8'); } },
+      front(b, g) { for (let y = g.ty + g.th; y < g.shoeY - 1; y++) for (let x = g.cx - 4; x < g.cx + 4; x++) if (b.a(x, y) || g.dir !== 'right') b.p(x, y, y === g.shoeY - 2 ? '#6a1a2a' : '#8a2a3a'); for (let y = g.ty + g.th; y < g.shoeY - 1; y++) if (g.dir === 'down') b.p(g.cx - 1, y, '#c8a0a8'); } },
+    c_futbolist: { hairStyle: 'buzz', hair: '#2a1a12', shirt: '#f7d21a', shirtS: '#d8a810', pants: '#2f5fd8', pantsS: '#1f45a8', shoes: '#1a1a1a',
+      torso(b, g) { const { cx, ty, dir, tx, tw } = g; const B = '#2f5fd8'; if (dir === 'down') b.pat(cx - 1, ty + 1, ['##', '.#', '.#'], { '#': B }); if (dir === 'up') b.pat(cx - 2, ty + 1, ['###.', '..#.', '.#..'], { '#': B }); b.hl(tx, ty, tw, B); },
+      front(b, g) { for (let y = g.shoeY - 2; y < g.shoeY; y++) for (let x = 0; x < g.W; x++) if (b.a(x, y) && y > g.legTop) b.p(x, y, '#f4f4f4'); } },
+    c_budivelnyk: { hair: '#5a3a22', stubble: '#5a3a22', shirt: '#ff8a1a', shirtS: '#d86a10', sleeve: '#7a7a82', pants: '#2a3a6a', pantsS: '#1e2c54', shoes: '#6a4422',
+      torso(b, g) { const { tx, ty, tw, dir } = g; b.hl(tx, ty + 2, tw, '#e8f0f0'); b.hl(tx, ty + 4, tw, '#e8f0f0'); if (dir === 'down') b.vl(g.cx - 1, ty, 6, '#d86a10'); },
+      head(b, g) { dome(b, g, '#f7d21a', '#c8a010', '#fff27a'); if (g.dir === 'down') b.hl(g.hx - 1, g.hy + 2, 12, '#e8b810'); } },
+    c_shaurma: { hairStyle: 'short', hair: '#1e1612', mustache: '#1e1612', shirt: '#f4f4f0', shirtS: '#d0d0cc', pants: '#3a3a44', shoes: '#1a1a20',
+      torso(b, g) { const { tx, ty, tw, th, dir } = g; if (dir !== 'up') { b.rect(tx + 1, ty + 2, tw - 2, th - 2, '#e8e0d0'); b.hl(tx + 1, ty + 2, tw - 2, '#c8b8a0'); b.p(tx + 2, ty + 4, '#d8443a'); } },
+      head(b, g) { const { hx, hy } = g; b.rect(hx + 1, hy - 1, 8, 2, '#ffffff'); b.hl(hx + 2, hy - 2, 6, '#ffffff'); b.hl(hx + 1, hy + 1, 8, '#d8d8d0'); },
+      front(b, g) { heldItem(b, g, (x, y) => { b.rect(x - 1, y - 4, 3, 4, '#e8c890'); b.p(x, y - 5, '#6aa03a'); b.p(x - 1, y - 5, '#d8443a'); b.hl(x - 1, y - 1, 3, '#f4f0e8'); }); } },
+
+    // ───────── РІДКІСНІ ─────────
+    r_hipster: { hair: '#8a5a2a', brows: true, mustache: '#7a4a22', shirt: '#3a7a4a', shirtS: '#26583a', pants: '#3a5a8a', pantsS: '#2a4672', shoes: '#7a4a22',
+      torso(b, g) { checks(b, g, '#5aa06a', '#1e4a2c'); if (g.dir === 'down') { b.p(g.cx - 1, g.ty, '#f4f0e8'); b.p(g.cx, g.ty, '#f4f0e8'); } },
+      head(b, g) { beanieH(b, g, '#d8a020', '#a87810'); const { hx, hy, dir } = g, BE = '#7a4a22', BL = '#9a6a3a'; // борода
+        if (dir === 'down') { b.hl(hx + 1, hy + 8, 8, BE); b.hl(hx + 2, hy + 9, 6, BE); b.hl(hx + 3, hy + 10, 4, BE); b.p(hx + 4, hy + 9, BL); b.vl(hx + 1, hy + 6, 2, BE); b.vl(hx + 8, hy + 6, 2, BE); }
+        else if (dir === 'right') { b.hl(hx + 4, hy + 8, 6, BE); b.hl(hx + 5, hy + 9, 4, BE); b.vl(hx + 4, hy + 6, 2, BE); } },
+      front(b, g) { heldItem(b, g, (x, y) => { b.hl(x - 1, y - 4, 3, '#f4ede4'); b.rect(x - 1, y - 3, 3, 3, '#ffffff'); b.hl(x - 1, y - 2, 3, '#6a9a4a'); }); for (let x = 0; x < g.W; x++) if (b.a(x, g.shoeY - 1) && g.shoeY - 1 > g.legTop) b.p(x, g.shoeY - 1, '#6a8ab8'); } },
+    r_dj: { hairStyle: 'messy', hair: '#f0e08a', shirt: '#1c1824', shirtS: '#121018', pants: '#2a2a36', shoes: '#f0f0f0',
+      torso(b, g) { const { tx, ty, tw, th, dir } = g; if (dir === 'up') return; const C = ['#ff3ad0', '#3ae0ff', '#ffe03a', '#3aff8a', '#ff3ad0', '#3ae0ff']; const H = [2, 4, 3, 5, 2, 3]; for (let i = 0; i < tw - 2 && i < 6; i++) for (let k = 0; k < Math.min(H[i], th - 2); k++) b.p(tx + 1 + i, ty + th - 2 - k, C[i]); },
+      head(b, g) { const { hx, hy, dir } = g, M = '#ff3ad0', D = '#8a1a7a'; b.hl(hx + 1, hy - 1, 8, '#2a2a36');
+        if (dir === 'down') { b.rect(hx - 1, hy + 3, 2, 4, M); b.rect(hx + 9, hy + 3, 2, 4, M); b.p(hx - 1, hy + 3, '#ff9aee'); b.vl(hx, hy, 3, '#2a2a36'); b.vl(hx + 9, hy, 3, '#2a2a36'); }
+        else if (dir === 'right') { b.rect(hx + 3, hy + 3, 3, 4, M); b.p(hx + 3, hy + 3, '#ff9aee'); b.vl(hx + 4, hy, 3, '#2a2a36'); }
+        else { b.rect(hx - 1, hy + 3, 2, 4, D); b.rect(hx + 9, hy + 3, 2, 4, D); } } },
+    r_lyzhnyk: { hairStyle: 'none', hair: '#3a2a1e', eyes: 'none', shirt: '#1ac8c0', shirtS: '#109a94', pants: '#ff4a8a', pantsS: '#d02a6a', shoes: '#2a2a36',
+      torso(b, g) { const { tx, ty, tw, dir } = g; b.hl(tx, ty + 2, tw, '#ff4a8a'); b.hl(tx, ty + 3, tw, '#ffffff'); if (dir === 'down') b.vl(g.cx - 1, ty, 6, '#f0f0f0'); },
+      head(b, g) { dome(b, g, '#f4f4f8', '#c8c8d4', '#ffffff'); const { hx, hy, dir } = g, O = '#ff8a1a', OL = '#ffd27a';
+        if (dir === 'down') { b.rect(hx + 1, hy + 4, 8, 3, '#1c1424'); b.rect(hx + 2, hy + 4, 6, 2, O); b.hl(hx + 2, hy + 4, 3, OL); }
+        else if (dir === 'right') { b.rect(hx + 5, hy + 4, 5, 3, '#1c1424'); b.rect(hx + 6, hy + 4, 4, 2, O); b.p(hx + 6, hy + 4, OL); }
+        else b.hl(hx, hy + 5, 10, '#1c1424'); },
+      back(b, g) { const { cx, ty, dir } = g; if (dir === 'right') return; b.line(cx - 5, ty - 6, cx + 4, ty + 8, '#e83a3a'); b.line(cx + 4, ty - 6, cx - 5, ty + 8, '#e83a3a'); b.p(cx - 5, ty - 6, '#ffffff'); b.p(cx + 4, ty - 6, '#ffffff'); } },
+    r_pozhezhnyk: { hair: '#3a2a1e', shirt: '#2a3046', shirtS: '#1c2034', pants: '#2a3046', pantsS: '#1c2034', shoes: '#141418',
+      torso(b, g) { const { tx, ty, tw } = g; b.hl(tx, ty + 2, tw, '#f7e03a'); b.hl(tx, ty + 3, tw, '#c8ccd4'); b.hl(tx, ty + 4, tw, '#f7e03a'); },
+      head(b, g) { dome(b, g, '#d83a2a', '#a82a1a', '#ff7a5a'); const { hx, hy, dir } = g; if (dir === 'down') { b.p(hx + 4, hy - 1, '#ffd23a'); b.p(hx + 5, hy - 1, '#ffd23a'); b.hl(hx - 1, hy + 2, 12, '#a82a1a'); } if (dir === 'right') b.hl(hx - 2, hy + 2, 3, '#a82a1a'); },
+      front(b, g) { for (let x = 0; x < g.W; x++) if (b.a(x, g.shoeY - 2) && g.shoeY - 2 > g.legTop) b.p(x, g.shoeY - 2, '#f7e03a'); } },
+    r_skater: { hairStyle: 'short', hair: '#c87a3a', shirt: '#f4f4f0', shirtS: '#d0d0cc', sleeve: '#f4f4f0', pants: '#5a5a62', pantsS: '#46464e', shoes: '#e83a3a', armLen: 5,
+      torso(b, g) { const { tx, ty, dir, cx } = g; if (dir === 'down') { b.rect(cx - 2, ty + 1, 4, 3, '#e83a3a'); b.p(cx - 1, ty + 2, '#ffe03a'); b.p(cx, ty + 2, '#ffe03a'); } if (dir === 'up') b.hl(tx + 1, ty + 2, 6, '#e83a3a'); },
+      head(b, g) { cap(b, g, '#e83a3a', '#a82020', true); },
+      back(b, g) { const { cx, ty, dir } = g; if (dir === 'right') { b.rect(cx - 6, ty - 3, 2, 11, '#3a2a5a'); b.p(cx - 6, ty - 3, '#ff8a1a'); b.p(cx - 6, ty + 7, '#ff8a1a'); } else { b.rect(cx - 1, ty - 4, 2, 2, '#3a2a5a'); } } },
+    r_hokeist: { hair: '#3a2a1e', shirt: '#2f5fd8', shirtS: '#1f45a8', sleeve: '#2f5fd8', pants: '#1c1c24', shoes: '#e8e8f0', torsoW: 10,
+      torso(b, g) { const { tx, ty, tw } = g; b.hl(tx, ty + 3, tw, '#ffe03a'); b.hl(tx, ty + 4, tw, '#ffffff'); if (g.dir === 'down') b.pat(g.cx - 1, ty, ['##', '##'], { '#': '#ffe03a' }); },
+      head(b, g) { dome(b, g, '#f4f4f8', '#c8c8d4', '#ffffff'); const { hx, hy, dir } = g; if (dir === 'down') { for (let y = hy + 5; y < hy + 9; y += 2) b.hl(hx + 1, y, 8, '#9aa0b0'); b.vl(hx + 3, hy + 5, 4, '#9aa0b0'); b.vl(hx + 6, hy + 5, 4, '#9aa0b0'); } if (dir === 'right') { b.vl(hx + 9, hy + 4, 5, '#9aa0b0'); b.hl(hx + 6, hy + 6, 4, '#9aa0b0'); } },
+      front(b, g) { heldItem(b, g, (x, y, d) => { const s = d === 'right' ? 1 : -1; b.line(x, y - 6, x, y + 3, '#c8a060'); b.hl(d === 'right' ? x : x - 3, y + 4, 4, '#1c1c24'); void s; }); } },
+    r_providnyk: { hair: '#3a2a1e', mustache: '#3a2a1e', shirt: '#1f2f5a', shirtS: '#141f40', pants: '#1f2f5a', pantsS: '#141f40', shoes: '#141418',
+      torso(b, g) { const { tx, ty, tw, th, dir, cx } = g; if (dir === 'down') { for (let y = ty + 1; y < ty + th - 1; y += 2) b.p(cx - 1, y, '#ffd23a'); b.p(tx, ty, '#ffd23a'); b.p(tx + tw - 1, ty, '#ffd23a'); b.p(cx, ty, '#f4f4f0'); } },
+      head(b, g) { const { hx, hy, dir } = g, C = '#1f2f5a'; b.rect(hx, hy - 1, 10, 3, C); b.hl(hx + 1, hy - 2, 8, C); b.hl(hx, hy + 1, 10, '#ffd23a', 0.6); if (dir === 'down') { b.hl(hx + 1, hy + 2, 8, '#0c1430'); b.p(hx + 4, hy - 1, '#ffd23a'); b.p(hx + 5, hy - 1, '#ffd23a'); } if (dir === 'right') b.hl(hx + 7, hy + 2, 4, '#0c1430'); },
+      front(b, g) { heldItem(b, g, (x, y) => { b.rect(x - 1, y - 4, 3, 3, '#c8a060'); b.rect(x - 1, y - 3, 3, 2, '#8a3a14'); b.hl(x - 1, y - 1, 3, '#d8d8e0'); b.p(x + 2, y - 3, '#d8d8e0'); b.p(x, y - 6, '#ffffff', 0.5); }); } },
+
+    // ───────── ЕПІЧНІ ─────────
+    e_kosmonavt: { hairStyle: 'short', hair: '#5a3a22', shirt: '#eef0f4', shirtS: '#c0c4d0', sleeve: '#eef0f4', pants: '#eef0f4', pantsS: '#c0c4d0', shoes: '#9aa0b0', outlineC: '#2a2a46', torsoW: 10, belt: '#9aa0b0',
+      torso(b, g) { const { tx, ty, tw, dir, cx } = g; if (dir === 'down') { b.rect(cx - 2, ty + 1, 4, 3, '#9aa0b0'); b.p(cx - 2, ty + 1, '#e83a3a'); b.p(cx - 1, ty + 1, '#3ae0ff'); b.p(cx, ty + 1, '#3aff8a'); b.p(tx + tw - 2, ty + 1, '#2f6fe8'); b.p(tx + tw - 2, ty + 2, '#ffd23a'); } if (dir === 'right') { b.p(tx + 1, ty + 1, '#2f6fe8'); b.p(tx + 1, ty + 2, '#ffd23a'); } },
+      back(b, g) { const { cx, ty, dir } = g; if (dir === 'up') { b.rect(cx - 4, ty - 1, 8, 7, '#c0c4d0'); b.hl(cx - 4, ty - 1, 8, '#ffffff'); b.p(cx - 2, ty + 2, '#e83a3a'); b.p(cx + 1, ty + 2, '#3aff8a'); } else if (dir === 'right') b.rect(cx - 6, ty, 3, 6, '#c0c4d0'); },
+      head(b, g) { const { hx, hy, dir } = g, R = '#d8dce8', GL = '#bfe8ff';
+        for (let a = 0; a < 40; a++) { const t = a / 40 * Math.PI * 2, x = Math.round(hx + 4.5 + Math.cos(t) * 6.4), y = Math.round(hy + 4 + Math.sin(t) * 6); b.p(x, y, R); }
+        b.p(hx + 1, hy - 1, '#ffffff'); b.p(hx + 2, hy - 2, '#ffffff'); b.p(hx, hy, GL); b.hl(hx - 1, hy + 9, 12, '#9aa0b0');
+        if (dir !== 'up') { b.p(hx + 8, hy + 1, GL, 0.8); b.p(hx + 9, hy + 2, GL, 0.6); } } },
+    e_lytsar: { hairStyle: 'none', eyes: 'none', shirt: '#b8bcc8', shirtS: '#7a8090', sleeve: '#a8acb8', pants: '#6a7080', pantsS: '#50566a', shoes: '#3a3e4a', outlineC: '#1c1a2a', belt: '#7a5a2a', buckle: '#ffd23a',
+      torso(b, g) { const { tx, ty, tw, th, dir, cx } = g; if (dir === 'down') { b.rect(tx + 1, ty + 1, tw - 2, th - 2, '#2f5fd8'); b.pat(cx - 2, ty + 1, ['.##.', '####', '.#.#'], { '#': '#ffd23a' }); b.hl(tx, ty, tw, '#e8ecf4'); } if (dir === 'right') { b.rect(tx + 1, ty + 1, tw - 2, th - 2, '#2f5fd8'); b.hl(tx, ty, tw, '#e8ecf4'); } if (dir === 'up') b.rect(tx, ty, tw, th - 1, '#a82030'); },
+      back(b, g) { const { cx, ty, dir } = g; if (dir === 'down') { b.vl(cx - 6, ty + 1, 8, '#a82030'); b.vl(cx + 5, ty + 1, 8, '#a82030'); } if (dir === 'right') b.rect(cx - 6, ty + 1, 2, 9, '#a82030'); },
+      head(b, g) { const { hx, hy, dir } = g, M = '#c8ccd8', MD = '#7a8090', ML = '#ffffff', K = '#1c1a2a';
+        b.rect(hx + 1, hy - 1, 8, 9, M); b.vl(hx, hy, 7, M); b.vl(hx + 9, hy, 7, MD); b.hl(hx + 2, hy - 1, 3, ML); b.vl(hx + 8, hy, 8, MD); b.hl(hx + 1, hy + 8, 8, MD);
+        if (dir === 'down') { b.hl(hx + 1, hy + 3, 8, K); b.vl(hx + 4, hy + 4, 3, K); b.vl(hx + 5, hy + 4, 3, K); b.p(hx + 2, hy + 3, '#ffe9a0'); b.p(hx + 7, hy + 3, '#ffe9a0'); for (let y = hy + 5; y < hy + 8; y += 2) { b.p(hx + 2, y, MD); b.p(hx + 7, y, MD); } }
+        if (dir === 'right') { b.hl(hx + 5, hy + 3, 5, K); b.vl(hx + 8, hy + 4, 3, K); b.p(hx + 7, hy + 3, '#ffe9a0'); }
+        const pl = dir === 'right' ? -1 : 0; // плюмаж
+        b.p(hx + 4 + pl, hy - 2, '#e83a3a'); b.p(hx + 5 + pl, hy - 2, '#e83a3a'); b.p(hx + 4 + pl, hy - 3, '#ff6a5a'); b.p(hx + 3 + pl, hy - 3, '#e83a3a'); b.p(hx + 2 + pl, hy - 3, '#e83a3a'); b.p(hx + 1 + pl, hy - 2, '#a82030'); b.p(hx + pl, hy - 1, '#a82030'); },
+      front(b, g) { heldItem(b, g, (x, y) => { b.vl(x, y - 9, 9, '#e8ecf4'); b.p(x, y - 10, '#ffffff'); b.hl(x - 1, y, 3, '#ffd23a'); b.p(x, y + 1, '#7a5a2a'); }); } },
+    e_pirat: { hairStyle: 'long', hair: '#1c1418', mustache: '#1c1418', stubble: '#1c1418', shirt: '#b82a2a', shirtS: '#8a1a1a', sleeve: '#b82a2a', pants: '#f4f0e8', pantsS: '#c8c0b0', shoes: '#1c1418', belt: '#1c1418', buckle: '#ffd23a',
+      torso(b, g) { const { tx, ty, tw, th, dir, cx } = g; if (dir === 'down') { b.vl(cx - 1, ty, th - 1, '#f4f0e8'); for (let y = ty + 1; y < ty + th - 1; y += 2) { b.p(cx - 2, y, '#ffd23a'); b.p(cx + 1, y, '#ffd23a'); } } b.p(tx, ty, '#ffd23a'); b.p(tx + tw - 1, ty, '#ffd23a'); },
+      post(b, g) { if (g.dir === 'up') return; for (let y = g.legTop; y < g.shoeY - 1; y += 2) for (let x = 0; x < g.W; x++) if (b.a(x, y) > 200) { const c = b.c(x, y); if (c[0] > 180 && c[1] > 170 && c[2] > 150) b.p(x, y, '#2f5fd8'); } },
+      head(b, g) { const { hx, hy, dir } = g, K = '#1c1418', Y = '#ffd23a';
+        b.hl(hx - 2, hy + 1, 14, K); b.rect(hx + 1, hy - 2, 8, 3, K); b.hl(hx - 2, hy + 1, 14, K); b.hl(hx - 1, hy + 1, 12, Y, 0.85); b.p(hx - 2, hy, K); b.p(hx + 11, hy, K);
+        if (dir === 'down') { b.p(hx + 4, hy - 1, '#f4f0e8'); b.p(hx + 5, hy - 1, '#f4f0e8'); b.rect(hx + 6, hy + 4, 3, 3, K); b.line(hx + 1, hy + 3, hx + 9, hy + 5, K); }
+        if (dir === 'right') { b.rect(hx + 6, hy + 4, 3, 3, K); } },
+      back(b, g) { const { cx, ty, dir } = g; const x = dir === 'right' ? cx - 3 : cx + 3; // папуга на плечі
+        b.rect(x, ty - 4, 2, 3, '#3ac84a'); b.p(x, ty - 5, '#3ac84a'); b.p(x + (dir === 'right' ? -1 : 1), ty - 5, '#ffd23a'); b.p(x + 1, ty - 1, '#e83a3a'); b.p(x, ty - 1, '#2f6fe8'); } },
+    e_rok: { hairStyle: 'long', hair: '#141018', brows: true, eyes: 'sun', shirt: '#1c1418', shirtS: '#100c12', sleeve: SK, pants: '#2a2a3a', shoes: '#141018',
+      torso(b, g) { const { tx, ty, tw, th, dir } = g; if (dir !== 'up') { b.rect(tx + 2, ty + 1, tw - 4, th - 2, '#e83a3a'); b.p(g.cx - 1, ty + 2, '#ffffff'); b.p(g.cx, ty + 3, '#ffffff'); } for (let x = tx; x < tx + tw; x += 2) b.p(x, ty, '#c8ccd8'); },
+      arms(b, g) { for (const h of hands(g)) if (g.frame < 4) { b.p(h.x, h.y - 1, '#c8ccd8'); } },
+      back(b, g) { const { cx, ty, dir } = g; // гітара за спиною: гриф над лівим плечем, корпус біля правого стегна
+        if (dir === 'right') { b.line(cx - 4, ty + 7, cx - 2, ty - 5, '#3a2a1a'); b.ell(cx - 5, ty + 7, 2.4, 2.6, '#e83a3a'); return; }
+        b.line(cx + 4, ty + 6, cx - 6, ty - 6, '#3a2a1a'); b.p(cx - 7, ty - 7, '#c8ccd8'); b.p(cx - 6, ty - 7, '#c8ccd8'); b.ell(cx + 5, ty + 7, 3.2, 2.6, '#e83a3a'); b.ell(cx + 5, ty + 7, 1.6, 1.2, '#ff7a6a'); b.p(cx + 5, ty + 7, '#141018'); } },
+
+    // ───────── ЛЕГЕНДАРНІ (кейс) ─────────
+    l_zhar: { hairStyle: 'messy', hair: '#ff7a1a', brows: '#ffd23a', eyeC: '#ffe14a', shirt: '#e8501a', shirtS: '#b8300e', sleeve: '#ff8a2a', pants: '#8a1a10', pantsS: '#6a1208', shoes: '#ffd23a', belt: '#ffd23a', outlineC: '#3a0a00',
+      torso(b, g) { const { tx, ty, tw, th, dir, cx } = g; for (let y = 0; y < th - 1; y++) for (let x = 0; x < tw; x++) if ((x + y * 2) % 4 === 0) b.p(tx + x, ty + y, '#ffb03a'); if (dir === 'down') b.pat(cx - 2, ty + 1, ['.##.', '#yy#', '.##.'], { '#': '#ffd23a', y: '#fff6c0' }); },
+      head(b, g) { const { hx, hy, dir } = g, F = ['#ffe14a', '#ffb03a', '#ff6a1a']; // полумʼяне волосся вгору
+        const xs = dir === 'right' ? [1, 3, 5, 7] : [1, 3, 5, 7, 8];
+        xs.forEach((c, i) => { const h = 2 + (i % 2); for (let k = 0; k < h; k++) b.p(hx + c, hy - 1 - k, F[Math.min(2, k)]); });
+        if (dir === 'down') { b.hl(hx + 1, hy + 4, 8, '#ffd23a', 0.9); b.p(hx + 2, hy + 5, '#fff6c0'); b.p(hx + 7, hy + 5, '#fff6c0'); } },
+      back(b, g) { const { cx, ty, dir } = g; if (dir === 'right') { b.pat(cx - 8, ty - 2, ['..##', '.#yy', '#yo.', '#o..', '.o..'], { '#': '#ff6a1a', y: '#ffe14a', o: '#ffb03a' }); return; }
+        b.pat(cx - 10, ty - 3, ['##...', '#yy#.', '.yoo#', '..o##', '...o.'], { '#': '#ff6a1a', y: '#ffe14a', o: '#ffb03a' });
+        b.pat(cx + 5, ty - 3, ['...##', '.#yy#', '#ooy.', '##o..', '.o...'], { '#': '#ff6a1a', y: '#ffe14a', o: '#ffb03a' }); } },
+    l_hurt: { hairStyle: 'short', hair: '#f4fbff', skin: '#ecc8b0', skinS: '#c89c84', blush: '#9ad0f0', brows: '#ffffff', eyeC: '#1a5ac8', shirt: '#2a6ab8', shirtS: '#1a4a8a', sleeve: '#3a80c8', pants: '#1a3a6a', pantsS: '#10284e', shoes: '#e8f4ff', belt: '#bfefff', buckle: '#ffffff', outlineC: '#06122e',
+      torso(b, g) { const { tx, ty, tw, th, dir, cx } = g; if (dir === 'down') { b.pat(cx - 2, ty + 1, ['#..#', '.##.', '.##.', '#..#'], { '#': '#ffffff' }); b.vl(tx, ty, th - 1, '#bfefff'); b.vl(tx + tw - 1, ty, th - 1, '#bfefff'); } else { for (let y = ty + 1; y < ty + th - 1; y += 2) b.p(tx + 2, y, '#ffffff'); b.hl(tx, ty, tw, '#bfefff'); } },
+      head(b, g) { const { hx, hy, dir } = g, I = '#9fe4ff', IL = '#ffffff', ID = '#3ab0f0'; // крижана корона і довга біла борода
+        b.hl(hx + 1, hy, 8, ID); [[1, 2], [3, 3], [5, 4], [7, 3], [8, 2]].forEach(([c, h]) => { if (dir === 'right' && c < 3) return; for (let k = 1; k <= h; k++) b.p(hx + c, hy - k, k === h ? IL : I); });
+        if (dir === 'down') { b.hl(hx + 2, hy + 7, 6, '#ffffff'); b.hl(hx + 1, hy + 8, 8, '#ffffff'); b.hl(hx + 2, hy + 9, 6, '#e8f4ff'); b.hl(hx + 3, hy + 10, 4, '#d0e8f8'); b.p(hx + 4, hy + 11, '#d0e8f8'); b.p(hx + 5, hy + 11, '#d0e8f8'); b.p(hx + 4, hy + 7, '#ecc8b0'); b.p(hx + 5, hy + 7, '#ecc8b0'); }
+        if (dir === 'right') { b.hl(hx + 5, hy + 7, 5, '#ffffff'); b.hl(hx + 5, hy + 8, 5, '#ffffff'); b.hl(hx + 5, hy + 9, 4, '#e8f4ff'); b.hl(hx + 6, hy + 10, 2, '#d0e8f8'); } },
+      front(b, g) { heldItem(b, g, (x, y) => { b.vl(x, y - 9, 13, '#bfefff'); b.vl(x, y - 9, 13, '#9fe4ff'); b.pat(x - 1, y - 12, ['.#.', '#w#', '.#.'], { '#': '#9fe4ff', w: '#ffffff' }); }); } },
+    l_perun: { hairStyle: 'short', hair: '#ffd23a', brows: '#e8b010', eyeC: '#1a6ad8', shirt: '#f4f0e0', shirtS: '#c8c0a0', sleeve: '#f4f0e0', pants: '#5a3a8a', pantsS: '#42286a', shoes: '#a8642a', belt: '#ffd23a', buckle: '#ffffff', outlineC: '#2a1a00',
+      torso(b, g) { const { tx, ty, th, dir, cx } = g; if (dir === 'down') { b.pat(cx - 2, ty, ['..#.', '.#..', '####', '..#.', '.#..'], { '#': '#3ab8ff' }); b.vl(tx, ty, th - 1, '#ffd23a'); } if (dir === 'up') b.pat(cx - 2, ty + 1, ['..#.', '.##.', '.#..'], { '#': '#ffd23a' }); },
+      head(b, g) { const { hx, hy, dir } = g, Y = '#ffd23a', YD = '#c89a10', YL = '#fff2a0'; // золоте волосся хвилями, борода, обруч з блискавкою
+        b.hl(hx, hy + 1, 10, YD); b.p(hx + 4, hy + 1, '#3ab8ff'); b.p(hx + 5, hy + 1, '#ffffff');
+        if (dir === 'down') { b.vl(hx - 1, hy + 2, 6, Y); b.vl(hx + 10, hy + 2, 6, Y); b.hl(hx + 1, hy + 7, 8, Y); b.hl(hx + 1, hy + 8, 8, Y); b.hl(hx + 2, hy + 9, 6, Y); b.hl(hx + 3, hy + 10, 4, YD); b.p(hx + 4, hy + 11, YD); b.p(hx + 5, hy + 11, YD); b.hl(hx + 3, hy + 7, 4, '#e8a810'); b.p(hx + 3, hy + 8, YL); }
+        else if (dir === 'right') { b.vl(hx + 1, hy + 2, 7, Y); b.vl(hx, hy + 3, 6, YD); b.hl(hx + 5, hy + 7, 5, Y); b.hl(hx + 5, hy + 8, 5, Y); b.hl(hx + 6, hy + 9, 3, YD); }
+        else { b.rect(hx, hy + 2, 10, 7, Y); b.hl(hx, hy + 8, 10, YD); } },
+      front(b, g) { heldItem(b, g, (x, y, d) => { const s = d === 'right' ? 1 : x < g.cx ? -1 : 1; b.vl(x, y - 3, 7, '#7a4a22'); b.rect(x + (s > 0 ? 1 : -3), y - 4, 3, 3, '#c8ccd8'); b.hl(x + (s > 0 ? 1 : -3), y - 4, 3, '#ffffff'); b.p(x + (s > 0 ? 3 : -3), y - 3, '#3ab8ff'); }); } },
+    // ───────── ЗА ГРИВНІ ─────────
+    s_biznes: { hairStyle: 'short', hair: '#2a1e18', brows: true, shirt: '#4a4e5e', shirtS: '#363a48', sleeve: '#4a4e5e', pants: '#3a3e4c', shoes: '#141018',
+      torso(b, g) { const { ty, th, dir, cx } = g; if (dir === 'down') { b.p(cx - 2, ty, '#f4f4f0'); b.p(cx + 1, ty, '#f4f4f0'); b.vl(cx - 1, ty, th - 1, '#2f6fe8'); b.vl(cx, ty, th - 2, '#1f4fb8'); b.p(cx - 1, ty, '#f4f4f0'); } },
+      arms(b, g) { if (g.handR && g.frame < 4 && g.dir !== 'up') b.p(g.handR.x, g.handR.y - 1, '#ffd23a'); },
+      front(b, g) { heldItem(b, g, (x, y) => { b.rect(x - 2, y, 6, 4, '#5a3a22'); b.hl(x - 2, y, 6, '#7a5232'); b.hl(x - 1, y - 1, 3, '#3a2414'); b.p(x + 1, y + 1, '#ffd23a'); }); } },
+    s_banduryst: { hairStyle: 'bald', hair: '#3a2416', mustache: '#3a2416', shirt: '#f6f0e4', shirtS: '#d6ccbc', sleeve: '#1c1418', pants: '#c8302f', pantsS: '#a01c22', shoes: '#141018', belt: '#c8302f', buckle: '#ffd23a',
+      torso(b, g) { const { tx, ty, tw, th, dir, cx } = g, R = '#c8302f', K = '#1c1418'; b.vl(tx, ty, th - 1, K); b.vl(tx + tw - 1, ty, th - 1, K); if (dir === 'down') { for (let y = ty; y < ty + th - 1; y++) { b.p(cx - 1, y, (y & 1) ? R : K); b.p(cx, y, (y & 1) ? K : R); } } },
+      head(b, g) { const { hx, hy, dir } = g, H = '#3a2416'; if (dir === 'down') { b.p(hx + 5, hy - 1, H); b.p(hx + 6, hy, H); b.p(hx + 7, hy + 1, H); b.p(hx + 8, hy + 2, H); } else if (dir === 'right') { b.p(hx + 4, hy - 1, H); b.p(hx + 3, hy, H); b.p(hx + 2, hy + 1, H); } else { b.p(hx + 5, hy - 1, H); b.vl(hx + 5, hy, 4, H); } },
+      back(b, g) { const { cx, ty, dir } = g; if (dir === 'right') { b.ell(cx - 6, ty + 4, 3, 4, '#c88a3a'); return; } b.ell(cx + 4, ty + 4, 3.6, 4.6, '#c88a3a'); b.ell(cx + 4, ty + 4, 2.2, 3, '#e8b060'); b.p(cx + 4, ty + 4, '#3a2416'); b.line(cx + 3, ty, cx + 1, ty - 7, '#7a4a22'); for (let i = 0; i < 4; i++) b.p(cx + 2 + i, ty + 1 + i, '#ffffff', 0.7); } },
+    s_odesa: { hairStyle: 'short', hair: '#1c1418', brows: true, mustache: '#1c1418', shirt: '#f4f2ec', shirtS: '#d0ccc0', sleeve: '#f4f2ec', pants: '#f4f2ec', pantsS: '#d0ccc0', shoes: '#f4f2ec', outlineC: '#2a2030',
+      torso(b, g) { const { ty, th, dir, cx, tx, tw } = g; if (dir === 'down') { b.vl(cx - 1, ty, th - 1, '#1c1418'); b.vl(cx, ty, th - 1, '#1c1418'); b.hl(cx - 2, ty + 2, 4, '#ffd23a'); b.p(cx - 1, ty + 3, '#ffd23a'); b.p(tx + tw - 2, ty + 1, '#e83a3a'); } },
+      head(b, g) { wideHat(b, g, '#f4f2ec', '#c8c4b8', '#1c1418'); },
+      front(b, g) { heldItem(b, g, (x, y) => { b.vl(x, y, 6, '#1c1418'); b.p(x, y - 1, '#ffd23a'); b.p(x, y + 5, '#ffd23a'); }); } },
+    s_angel: { W: 24, hairStyle: 'short', hair: '#f0d890', eyeC: '#3a8ae8', blush: '#f0a090', shirt: '#f8f6f0', shirtS: '#d8d4c8', sleeve: '#f8f6f0', pants: '#f8f6f0', pantsS: '#d8d4c8', shoes: '#ffd23a', belt: '#ffd23a', outlineC: '#5a4a2a',
+      torso(b, g) { const { ty, th, dir, cx } = g; if (dir === 'down') { b.vl(cx - 1, ty, th - 1, '#ffd23a'); b.hl(cx - 2, ty, 4, '#ffd23a'); } },
+      head(b, g) { const { hx, hy } = g, Y = '#ffe680'; b.hl(hx + 2, hy - 3, 6, Y); b.p(hx + 1, hy - 2, Y); b.p(hx + 8, hy - 2, Y); b.hl(hx + 2, hy - 1, 6, '#e8c040'); },
+      back(b, g) { const { cx, ty, dir } = g, W = '#ffffff', WS = '#d8d0bc'; // крила
+        const wing = (x0, s) => { b.pat(x0, ty - 3, s > 0 ? ['..##.', '.###W', '####W', '.##W.', '..W..'] : ['.##..', 'W###.', 'W####', '.W##.', '..W..'], { '#': W, W: WS }); };
+        if (dir === 'right') { wing(cx - 9, -1); return; } wing(cx - 11, -1); wing(cx + 6, 1); },
+      front(b, g) { for (let y = g.ty + g.th; y < g.shoeY - 1; y++) for (let x = g.cx - 4; x < g.cx + 4; x++) if (b.a(x, y) || g.dir !== 'right') b.p(x, y, y === g.shoeY - 2 ? '#ffd23a' : '#f8f6f0'); } },
+    s_mil: { hairStyle: 'short', hair: '#2a1e18', brows: true, eyes: 'sun', shirt: '#ffd23a', shirtS: '#c89a10', sleeve: '#ffd23a', pants: '#e8b820', pantsS: '#b88a10', shoes: '#141018', outlineC: '#3a2400',
+      torso(b, g) { const { ty, th, dir, cx, tx, tw } = g; if (dir === 'down') { b.vl(cx - 1, ty, th - 1, '#1c1418'); b.p(cx - 2, ty, '#ffffff'); b.p(cx + 1, ty, '#ffffff'); b.hl(cx - 3, ty + 2, 6, '#e8ecf4'); b.p(cx - 1, ty + 3, '#7ae0ff'); b.p(cx, ty + 3, '#ffffff'); b.p(tx + 1, ty + 1, '#fff6c0'); } if (dir !== 'up') for (let y = ty; y < ty + th - 1; y += 2) b.p(tx + tw - 1, y, '#fff6c0'); },
+      head(b, g) { const { hx, hy } = g, Y = '#ffd23a', YL = '#fff6c0', YD = '#c89a10'; // корона
+        b.hl(hx + 1, hy - 1, 8, Y); b.hl(hx + 1, hy, 8, YD); [1, 3, 6, 8].forEach((c) => { b.p(hx + c, hy - 2, Y); }); b.p(hx + 4, hy - 3, YL); b.p(hx + 5, hy - 3, YL); b.p(hx + 4, hy - 2, Y); b.p(hx + 5, hy - 2, Y); b.p(hx + 4, hy - 1, '#e83a5a'); b.p(hx + 5, hy - 1, '#e83a5a'); },
+      front(b, g) { heldItem(b, g, (x, y) => { b.vl(x, y - 2, 9, '#ffd23a'); b.p(x, y - 3, '#ffffff'); b.p(x - 1, y - 2, '#ffd23a'); }); } },
+  };
+
+  // ═══════════════ 2. Каталог ═══════════════
+  const CASE_POOL = {
+    common: ['c_pyzhama', 'c_treniki', 'c_dachnyk', 'c_rybak', 'c_shkiryanka', 'c_havaj', 'c_halat', 'c_futbolist', 'c_budivelnyk', 'c_shaurma'],
+    rare: ['r_hipster', 'r_dj', 'r_lyzhnyk', 'r_pozhezhnyk', 'r_skater', 'r_hokeist', 'r_providnyk'],
+    epic: ['e_kosmonavt', 'e_lytsar', 'e_pirat', 'e_rok'],
+    legend: ['l_zhar', 'l_hurt', 'l_perun'],
+  };
+  const RAR_OF = {}; for (const r in CASE_POOL) for (const id of CASE_POOL[r]) RAR_OF[id] = r;
+  Object.assign(RAR_OF, { s_biznes: 'rare', s_banduryst: 'epic', s_odesa: 'epic', s_angel: 'legend', s_mil: 'legend' });
+  const ODDS = [['common', 58], ['rare', 28], ['epic', 10], ['legend', 4]];
+  const RAR = { common: ['ЗВИЧАЙНИЙ', '#b4abb2', '180,171,178'], rare: ['РІДКІСНИЙ', '#4aa3ff', '74,163,255'], epic: ['ЕПІЧНИЙ', '#c08af0', '192,138,240'], legend: ['ЛЕГЕНДАРНИЙ', '#ffc830', '255,200,48'] };
+  const REFUND = { common: 150, rare: 400, epic: 1000, legend: 3000 };
+  const PRICE = 2500;
+  const LEG_RGB = { l_zhar: '255,120,30', l_hurt: '150,220,255', l_perun: '170,200,255', s_angel: '255,250,215', s_mil: '255,205,50' };
+  const EPIC_FX = { e_kosmonavt: '#bfe8ff', e_lytsar: '#ffe9a0', e_pirat: '#ffd23a', e_rok: '#ff5a5a', s_banduryst: '#ffd23a', s_odesa: '#ffffff' };
+
+  try {
+    if (G.sprites && G.sprites.addSkin) for (const id in DEFS) G.sprites.addSkin(id, DEFS[id]);
+    if (G.outfit && G.outfit.addOwnLook) for (const id in DEFS) G.outfit.addOwnLook(id);
+  } catch (e) { console.error('cases skins', e); }
+  setTimeout(() => { try { if (G.pass && G.pass.addLegend) for (const id in LEG_RGB) G.pass.addLegend(id, LEG_RGB[id]); } catch (e) { /* */ } }, 0);
+
+  // ═══════════════ 3. Сховище кейсів ═══════════════
+  const LS = 'tck_cases';
+  let st = { n: 0, opened: 0, sinceE: 0, sinceL: 0 };
+  try { const r = JSON.parse(localStorage.getItem(LS) || 'null'); if (r) st = Object.assign(st, r); } catch (e) { /* */ }
+  const save = () => { try { localStorage.setItem(LS, JSON.stringify(st)); } catch (e) { /* */ } };
+  if (G.author && !st.authorGift) { st.authorGift = 1; st.n += 10; save(); } // посилання автора: 10 кейсів на тести
+  // ?boxreset — тільки для автора: знову «закрити» всі скіни з кейсів і дати 10 кейсів, щоб пооткривати з нуля
+  setTimeout(() => {
+    try {
+      if (!G.author || !/[?&]boxreset/.test(G._q0 || location.search) || !P() || !P()._data) return;
+      const D = P()._data(), ids = CASE_POOL.common.concat(CASE_POOL.rare, CASE_POOL.epic, CASE_POOL.legend);
+      D.unlocked = (D.unlocked || []).filter((id) => ids.indexOf(id) < 0);
+      if (ids.indexOf(D.equipped) >= 0) D.equipped = 'office';
+      if (D.seen && D.seen.skins) D.seen.skins = D.seen.skins.filter((id) => ids.indexOf(id) < 0);
+      st.n = 10; st.sinceE = 0; st.sinceL = 0; save();
+      P().equip && P().equip(D.equipped);
+      G._q0 = '';
+    } catch (e) { /* */ }
+  }, 50);
+  const sfx = (n, o) => { try { G.audio && G.audio.sfx && G.audio.sfx(n, o); } catch (e) { /* */ } };
+  const toast = (t, ms) => { try { G.ui && G.ui.toast && G.ui.toast(t, ms || 2400); } catch (e) { /* */ } };
+  const P = () => G.progress;
+  const owned = (id) => { const s = P() && P().skins ? P().skins.find((q) => q.id === id) : null; return !!(s && s.unlocked); };
+  const skinName = (id) => { const s = P() && P().skins ? P().skins.find((q) => q.id === id) : null; return s ? s.realName || s.name : id; };
+  const skinDesc = (id) => { const s = P() && P().skins ? P().skins.find((q) => q.id === id) : null; return s ? s.desc || '' : ''; };
+
+  function rollRar() {
+    if (st.sinceL >= 39) return 'legend';                                   // гарант: легендарний не пізніше 40-го кейса
+    if (st.sinceE >= 9) return Math.random() < 0.15 ? 'legend' : 'epic';    // епічний або кращий — хоча б раз на 10
+    let r = Math.random() * 100;
+    for (const o of ODDS) { if (r < o[1]) return o[0]; r -= o[1]; }
+    return 'common';
+  }
+  function open() {
+    if (st.n <= 0) return null;
+    const rar = rollRar(), pool = CASE_POOL[rar], fresh = pool.filter((id) => !owned(id));
+    const id = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
+    const dup = !fresh.length;
+    st.n--; st.opened++;
+    st.sinceE = (rar === 'epic' || rar === 'legend') ? 0 : st.sinceE + 1;
+    st.sinceL = rar === 'legend' ? 0 : st.sinceL + 1;
+    save();
+    let refund = 0;
+    if (dup) { refund = REFUND[rar]; P() && P().addMoney && P().addMoney(refund); }
+    else if (P() && P().grantSkin) { const ui = G.ui, su = ui && ui.skinUnlock; if (ui) ui.skinUnlock = null; try { P().grantSkin(id); } finally { if (ui) ui.skinUnlock = su; } }
+    return { id, rar, dup, refund };
+  }
+  function add(n) { st.n += n || 1; save(); }
+  function buy() { if (!P() || !P().spend || !P().spend(PRICE)) return false; add(1); return true; }
+
+  // ═══════════════ 4. Анімації легендарних і епічних у грі ═══════════════
+  const R = (x) => Math.round(x);
+  function px(ctx, col, x, y, w, h, a) { ctx.globalAlpha = a == null ? 1 : a; ctx.fillStyle = col; ctx.fillRect(R(x), R(y), w || 1, h || 1); }
+  function spark(ctx, col, x, y, s, a) { px(ctx, col, x, y, 1, 1, a); if (s > 1) { px(ctx, col, x - 1, y, 3, 1, a * 0.7); px(ctx, col, x, y - 1, 1, 3, a * 0.7); } }
+  // st: {parts:[], prints:[], t, lx, ly, mv, e:{…}} — стан ефектів на фігурі
+  function fxState(o) { return o._cfx || (o._cfx = { parts: [], prints: [], t: 0, lx: null, ly: null, mv: 0, acc: 0, arc: null, bolt: null, nb: 4 + Math.random() * 3 }); }
+  function fxUpdate(F, x, yb, dt) {
+    const mvx = F.lx == null ? 0 : x - F.lx, mvy = F.ly == null ? 0 : yb - F.ly; F.lx = x; F.ly = yb;
+    F.mv = Math.min(1, Math.hypot(mvx, mvy) / Math.max(0.001, dt) / 60); F.t += dt;
+    for (const q of F.parts) { q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += (q.g || 0) * dt; }
+    F.parts = F.parts.filter((q) => q.life > 0);
+    for (const q of F.prints) q.life -= dt;
+    F.prints = F.prints.filter((q) => q.life > 0);
+    if (F.parts.length > 70) F.parts.splice(0, F.parts.length - 70);
+  }
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  // back — позаду героя (сліди, крила), front — поверх (іскри, орбіти)
+  function fx(ctx, id, o, x, yb, phase, dt, menu) {
+    const F = fxState(o), t = G.realTime, yc = yb - 12;
+    ctx.save();
+    if (phase === 'back') {
+      fxUpdate(F, x, yb, dt); apStep(F, dt);
+      spawnFx(ctx, id, o, F, x, yb, 'back', dt, menu); atkFx(ctx, id, o, F, x, yb, 'back', dt, menu); ctx.globalAlpha = 1;
+      for (const q of F.prints) px(ctx, q.c, q.x, q.y, 2, 1, Math.min(0.7, q.life / 1.5) * 0.8);
+      if (id === 'l_zhar') { // полум'яні язики над крилами, що тремтять
+        const fl = Math.sin(t * (id === 'l_zhar' ? 9 : 5)) * 0.5 + 0.5, A = id === 'l_zhar' ? ['#ffe14a', '#ffb03a', '#ff6a1a'] : ['#ffffff', '#f0ece0', '#d8d0bc'];
+        for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
+          const len = 6 - i * 0.6, ang = -0.4 - fl * 0.7 + i * 0.22, bx = x + s * 3, by = yc - 4 + i * 1.2;
+          for (let k = 0; k < len; k++) px(ctx, A[Math.min(2, (k / 2) | 0)], bx + s * (Math.cos(ang) * k + 1), by - Math.sin(ang) * k * 0.9, 1, 1, id === 'l_zhar' ? 0.75 + 0.25 * Math.sin(t * 20 + k) : 0.95);
+        }
+      }
+      if (id === 'l_zhar' && F.mv > 0.2) { F.acc += dt; while (F.acc > 0.03) { F.acc -= 0.03; F.parts.push({ x: x + rnd(-3, 3), y: yb - rnd(0, 3), vx: rnd(-6, 6), vy: rnd(-20, -8), life: rnd(0.3, 0.6), max: 0.6, k: 'fire' }); } }
+      if ((id === 'l_hurt' || id === 's_mil') && F.mv > 0.2) { F.acc += dt; if (F.acc > 0.16) { F.acc = 0; F.prints.push({ x: x + (F.prints.length % 2 ? 1 : -3), y: yb, life: id === 'l_hurt' ? 2.6 : 1.6, c: id === 'l_hurt' ? '#d8f4ff' : '#ffd23a' }); } }
+      ctx.restore(); return;
+    }
+    // ── front ──
+    spawnFx(ctx, id, o, F, x, yb, 'front', dt, menu); atkFx(ctx, id, o, F, x, yb, 'front', dt, menu); apDraw(ctx, F); ctx.globalAlpha = 1;
+    if (id === 'l_zhar') {
+      if (Math.random() < 0.5) F.parts.push({ x: x + rnd(-6, 6), y: yc + rnd(-8, 8), vx: rnd(-4, 4), vy: rnd(-26, -12), life: rnd(0.4, 0.9), max: 0.9, k: 'ember' });
+      for (const q of F.parts) { const k = q.life / (q.max || 1); const c = k > 0.6 ? '#fff2a0' : k > 0.3 ? '#ffb03a' : '#e8501a'; px(ctx, c, q.x, q.y, q.k === 'fire' && k > 0.5 ? 2 : 1, 1, Math.min(1, k * 1.6)); }
+    } else if (id === 'l_hurt') {
+      for (let i = 0; i < 4; i++) { const a = t * 1.6 + i * Math.PI / 2, ox = Math.cos(a) * 11, oy = Math.sin(a) * 4; if (Math.sin(a) < 0 && !menu) continue; const fx0 = x + ox, fy = yc + oy - 2; px(ctx, '#ffffff', fx0, fy, 1, 1, 0.95); px(ctx, '#bfefff', fx0 - 1, fy, 1, 1, 0.8); px(ctx, '#bfefff', fx0 + 1, fy, 1, 1, 0.8); px(ctx, '#bfefff', fx0, fy - 1, 1, 1, 0.8); px(ctx, '#bfefff', fx0, fy + 1, 1, 1, 0.8); }
+      if (Math.random() < 0.25) F.parts.push({ x: x + rnd(-10, 10), y: yc - rnd(6, 14), vx: rnd(-3, 3), vy: rnd(6, 14), life: rnd(0.8, 1.4), max: 1.4, k: 'snow' });
+      for (const q of F.parts) px(ctx, '#ffffff', q.x, q.y, 1, 1, Math.min(1, q.life));
+    } else if (id === 'l_perun') {
+      F.ab = (F.ab || 0) - dt;
+      if (F.ab <= 0) { F.ab = rnd(0.25, 0.8); const pts = []; let a = rnd(0, 6.28); for (let i = 0; i < 5; i++) { pts.push([x + Math.cos(a) * rnd(5, 11), yc + Math.sin(a) * rnd(5, 12)]); a += rnd(0.5, 1.2); } F.arc = { pts, life: 0.14 }; }
+      if (F.arc) { F.arc.life -= dt; if (F.arc.life <= 0) F.arc = null; else { const P2 = F.arc.pts; for (let i = 0; i < P2.length - 1; i++) { const [ax, ay] = P2[i], [bx, by] = P2[i + 1]; const n = Math.ceil(Math.hypot(bx - ax, by - ay)); for (let k = 0; k <= n; k++) px(ctx, k % 3 ? '#bfe8ff' : '#ffffff', ax + (bx - ax) * k / n + rnd(-0.6, 0.6), ay + (by - ay) * k / n + rnd(-0.6, 0.6), 1, 1, 0.95); } } }
+      if (!menu) { F.nb -= dt; if (F.nb <= 0) { F.nb = rnd(5, 9); const bx = x + rnd(-40, 40); F.bolt = { x: bx, y: yb + rnd(-6, 6), life: 0.22, seg: Array.from({ length: 9 }, () => rnd(-5, 5)) }; } }
+      if (F.bolt) { const B = F.bolt; B.life -= dt; if (B.life <= 0) F.bolt = null; else { const top = B.y - 110, al = Math.min(1, B.life / 0.12); let px0 = B.x + B.seg[0], py0 = top; for (let i = 1; i < B.seg.length; i++) { const nx = B.x + B.seg[i], ny = top + (B.y - top) * i / (B.seg.length - 1); const n = Math.ceil(Math.hypot(nx - px0, ny - py0)); for (let k = 0; k <= n; k++) { px(ctx, '#ffffff', px0 + (nx - px0) * k / n, py0 + (ny - py0) * k / n, 2, 1, al); px(ctx, '#7ab8ff', px0 + (nx - px0) * k / n - 1, py0 + (ny - py0) * k / n, 1, 1, al * 0.6); } px0 = nx; py0 = ny; } ctx.globalAlpha = al * 0.35; ctx.fillStyle = '#bfe8ff'; ctx.beginPath(); ctx.ellipse(B.x, B.y, 14, 5, 0, 0, Math.PI * 2); ctx.fill(); } }
+    } else if (id === 's_angel') {
+      const hy = yb - 25; // сяйво німба пульсує
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t * 3); ctx.fillStyle = '#ffe680'; ctx.beginPath(); ctx.ellipse(x, hy, 6, 2.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
+      if (Math.random() < 0.04) F.parts.push({ x: x + rnd(-10, 10), y: yc - 8, vx: rnd(-4, 4), vy: rnd(5, 10), life: 2, max: 2, k: 'feather' });
+      for (const q of F.parts) { const w = Math.sin(t * 4 + q.x) * 1.5; px(ctx, '#ffffff', q.x + w, q.y, 2, 1, Math.min(1, q.life)); px(ctx, '#d8d0bc', q.x + w + 2, q.y, 1, 1, Math.min(1, q.life)); }
+    } else if (id === 's_mil') {
+      if (Math.random() < 0.06) F.parts.push({ x: x + rnd(-6, 6), y: yc - 6, vx: rnd(-14, 14), vy: rnd(-46, -32), g: 110, life: 0.9, max: 0.9, k: 'coin', ph: rnd(0, 6) });
+      for (const q of F.parts) { const w = Math.abs(Math.cos(t * 12 + q.ph)), al = Math.min(1, q.life * 2.5); px(ctx, '#ffd23a', q.x - w * 1.5, q.y - 1.5, Math.max(1, R(w * 3)), 3, al); px(ctx, '#fff6c0', q.x - w * 0.5, q.y - 1, 1, 1, al); }
+      const ph = (t * 0.9) % 1; if (ph < 0.25) spark(ctx, '#ffffff', x + Math.sin(t * 7) * 4, yc - 4 + Math.cos(t * 5) * 5, 2, Math.sin(ph / 0.25 * Math.PI));
+    } else if (EPIC_FX[id]) {
+      const ph = (t * 0.7 + (o._cfxSeed || (o._cfxSeed = Math.random()))) % 1;
+      if (ph < 0.3) spark(ctx, EPIC_FX[id], x + Math.sin(t * 3.1) * 6, yc - 3 + Math.cos(t * 2.3) * 6, 2, Math.sin(ph / 0.3 * Math.PI) * 0.9);
+    }
+    ctx.restore();
+  }
+  // ═══════════════ 4б. Поява (спавн) і удар — свої для кожного легендарного й епічного ═══════════════
+  const SP_DUR = { l_zhar: 1.5, l_hurt: 1.5, l_perun: 1.3, s_angel: 1.6, s_mil: 1.4 }, SP_HIDE = 0.32, ATK_DUR = 0.42;
+  const spDur = (id) => SP_DUR[id] || 1.1;
+  const hex2 = (c) => c; // кольори вже готові
+  function startSpawn(o) { o._cfxSp = { t: 0, done: false }; const F = fxState(o); F.ap = []; }
+  function startAtk(o, fx0, fy0, hits) { o._cfxAtk = { t: 0, fx: fx0 || 0, fy: fy0 || 1, hits: hits || 0, fired: false }; }
+  function apPush(F, q) { (F.ap || (F.ap = [])).push(q); if (F.ap.length > 140) F.ap.splice(0, F.ap.length - 140); }
+  function apStep(F, dt) { if (!F.ap) return; for (const q of F.ap) { q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += (q.g || 0) * dt; if (q.dr) { q.vx *= 1 - q.dr * dt; q.vy *= 1 - q.dr * dt; } } F.ap = F.ap.filter((q) => q.life > 0); }
+  function apDraw(ctx, F) {
+    if (!F.ap) return;
+    for (const q of F.ap) {
+      const k = q.life / q.max, a = Math.min(1, k * 2);
+      if (q.k === 'fire') { const c = k > 0.65 ? '#fff6c0' : k > 0.4 ? '#ffc23a' : k > 0.2 ? '#ff6a1a' : '#8a2a10'; px(ctx, c, q.x, q.y, k > 0.5 ? 2 : 1, k > 0.5 ? 2 : 1, a); }
+      else if (q.k === 'coin') { const w = Math.abs(Math.cos(G.realTime * 12 + q.ph)); px(ctx, '#ffd23a', q.x - w * 1.5, q.y - 1.5, Math.max(1, R(w * 3)), 3, a); px(ctx, '#fff6c0', q.x - w * 0.5, q.y - 1, 1, 1, a); }
+      else if (q.k === 'shard') { const L = 3; for (let i = 0; i < L; i++) px(ctx, i === 0 ? '#ffffff' : '#9adcff', q.x - q.vx / 60 * i, q.y - q.vy / 60 * i, 1, 1, a); }
+      else if (q.k === 'feather') { const w = Math.sin(G.realTime * 4 + q.ph) * 1.5; px(ctx, '#ffffff', q.x + w, q.y, 2, 1, a); px(ctx, '#e8dcb0', q.x + w + 2, q.y, 1, 1, a); }
+      else spark(ctx, q.c, q.x, q.y, q.s || 1, a);
+    }
+  }
+  // дуга-«розсік» у напрямку удару
+  function slash(ctx, x, y, ang, r, k, c1, c2, wid) {
+    const sweep = 2.2, a0 = ang - sweep / 2, a1 = a0 + sweep * Math.min(1, k * 2.2), al = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
+    for (let a = a0; a <= a1; a += 0.07) { const tail = (a1 - a) / sweep; for (let w = 0; w < (wid || 2); w++) px(ctx, w === 0 ? c1 : c2, x + Math.cos(a) * (r - w), y + Math.sin(a) * (r - w) * 0.75, 1, 1, al * Math.max(0.15, 1 - tail * 1.3)); }
+  }
+  function zig(ctx, ax, ay, bx, by, n, jit, c, c2, al) { // блискавка
+    let px0 = ax, py0 = ay;
+    for (let i = 1; i <= n; i++) { const tt = i / n, nx = ax + (bx - ax) * tt + (i < n ? rnd(-jit, jit) : 0), ny = ay + (by - ay) * tt + (i < n ? rnd(-jit, jit) : 0), m = Math.ceil(Math.hypot(nx - px0, ny - py0)); for (let k = 0; k <= m; k++) { px(ctx, c, px0 + (nx - px0) * k / m, py0 + (ny - py0) * k / m, 1, 1, al); if (c2) px(ctx, c2, px0 + (nx - px0) * k / m + 1, py0 + (ny - py0) * k / m, 1, 1, al * 0.5); } px0 = nx; py0 = ny; }
+  }
+  function ring(ctx, x, y, r, ry, c, al, lw) { ctx.globalAlpha = Math.max(0, al); ctx.strokeStyle = c; ctx.lineWidth = lw || 1; ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.5, r), Math.max(0.5, ry), 0, 0, Math.PI * 2); ctx.stroke(); }
+  function glow(ctx, x, y, r, rgb, al) { ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(x, y, 0, x, y, Math.max(1, r)); g.addColorStop(0, 'rgba(' + rgb + ',' + Math.max(0, al) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)'); ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.globalCompositeOperation = 'source-over'; }
+  const EPIC_RGB = { e_kosmonavt: '170,225,255', e_lytsar: '255,225,140', e_pirat: '255,205,60', e_rok: '255,90,90', s_banduryst: '255,205,60', s_odesa: '255,255,255' };
+  // phase: 'back' (земля, стовпи) або 'front' (частинки, удари). menu — у вітрині кейса (менша висота блискавок)
+  function spawnFx(ctx, id, o, F, x, yb, phase, dt, menu) {
+    const S = o._cfxSp; if (!S || S.done) return;
+    if (phase === 'back') { S.t += dt; if (S.t > spDur(id)) { S.done = true; return; } }
+    const t = S.t, D = spDur(id), k = t / D, yc = yb - 12, H = menu ? 46 : 90;
+    const once = (key) => { if (S[key]) return false; S[key] = 1; return true; };
+    if (id === 'l_zhar') {
+      if (phase === 'back') {
+        const pw = 10 * (1 - k) + 2, ph = H * Math.min(1, t / 0.25) * (1 - k * 0.6);
+        glow(ctx, x, yb - 6, 26 * (1 - k * 0.5), '255,120,30', 0.7 * (1 - k));
+        ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < ph; i += 2) { const w = pw * (0.6 + 0.4 * Math.sin(i * 0.4 + t * 30)); px(ctx, i < ph * 0.3 ? '#fff2a0' : i < ph * 0.7 ? '#ffb03a' : '#ff5a1a', x - w / 2, yb - i, w, 2, (1 - k) * 0.75); } ctx.globalCompositeOperation = 'source-over';
+        ring(ctx, x, yb, 4 + k * 26, 1.5 + k * 8, '#ffb03a', 1 - k, 2);
+      } else {
+        if (once('b')) for (let i = 0; i < 46; i++) { const a = rnd(0, 6.28), v = rnd(30, 90); apPush(F, { k: 'fire', x, y: yb - rnd(2, 10), vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5 - rnd(20, 60), dr: 2.5, life: rnd(0.5, 1.1), max: 1.1 }); }
+        if (t < 0.7 && Math.random() < 0.8) apPush(F, { k: 'fire', x: x + rnd(-4, 4), y: yb - rnd(0, 4), vx: rnd(-8, 8), vy: rnd(-70, -40), life: rnd(0.4, 0.8), max: 0.8 });
+        if (t > 0.25 && t < 0.9) { const kk = (t - 0.25) / 0.65, sp = 8 + kk * 14; for (const s of [-1, 1]) for (let i = 0; i < 8; i++) px(ctx, i < 3 ? '#fff2a0' : '#ff7a1a', x + s * (4 + i * sp / 8), yc - 6 - Math.sin(i / 8 * Math.PI) * 6 + i * 0.6, 2, 1, 1 - kk); } // великі крила, що розкриваються
+      }
+    } else if (id === 'l_hurt') {
+      if (phase === 'back') {
+        glow(ctx, x, yc, 24, '170,230,255', 0.55 * (1 - k));
+        for (let i = 0; i < 18; i++) { const r0 = Math.max(0, 1 - t / 0.55), a = t * 9 + i * 0.35, r = 4 + r0 * 26 + (i % 3) * 2, yy = yb - 2 - i * 1.6; if (r0 > 0) px(ctx, i % 2 ? '#ffffff' : '#bfefff', x + Math.cos(a) * r, yy + Math.sin(a) * r * 0.3, 1, 1, 0.9 * r0 + 0.1); }
+        if (t > 0.5) { const kk = (t - 0.5) / (D - 0.5); ring(ctx, x, yb, 6 + kk * 24, 2 + kk * 7, '#d8f4ff', 1 - kk, 2); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28, r = 6 + kk * 20; px(ctx, '#ffffff', x + Math.cos(a) * r, yb + Math.sin(a) * r * 0.3 - 1, 1, 2, 1 - kk); } }
+      } else {
+        if (t > 0.5 && once('b')) { for (let i = 0; i < 30; i++) { const a = rnd(0, 6.28), v = rnd(40, 110); apPush(F, { k: 'shard', x, y: yc, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, dr: 3, life: rnd(0.4, 0.8), max: 0.8 }); } for (let i = 0; i < 24; i++) apPush(F, { k: 's', c: '#ffffff', x: x + rnd(-20, 20), y: yc - rnd(10, 30), vx: rnd(-6, 6), vy: rnd(8, 18), life: rnd(1, 1.6), max: 1.6 }); }
+      }
+    } else if (id === 'l_perun') {
+      if (phase === 'back') {
+        if (t < 0.35) { const al = 1 - t / 0.35; glow(ctx, x, yb - 4, 40, '190,225,255', al); ctx.globalAlpha = al * 0.5; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(x, yb, 18, 6, 0, 0, Math.PI * 2); ctx.fill(); }
+        const kk = Math.min(1, t / 0.8); ring(ctx, x, yb, 4 + kk * 34, 1.5 + kk * 10, '#bfe8ff', 1 - kk, 2); ring(ctx, x, yb, 2 + kk * 20, 1 + kk * 6, '#ffffff', (1 - kk) * 0.8, 1);
+        for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28 + 0.3, r = 6 + kk * 22; px(ctx, '#3a4a6a', x + Math.cos(a) * r, yb + Math.sin(a) * r * 0.3, 2, 1, (1 - kk) * 0.8); } // тріщини
+      } else {
+        if (t < 0.3) { const al = t < 0.08 ? 1 : 1 - (t - 0.08) / 0.22; zig(ctx, x + rnd(-2, 2), yb - H * 1.3, x, yb - 2, 10, 5, '#ffffff', '#7ab8ff', al); zig(ctx, x + rnd(-3, 3), yb - H * 1.3, x, yb - 2, 8, 7, '#bfe8ff', null, al * 0.7); }
+        if (once('b')) { for (let i = 0; i < 34; i++) { const a = rnd(3.3, 6.1), v = rnd(40, 120); apPush(F, { k: 's', c: Math.random() < 0.5 ? '#ffffff' : '#9ad0ff', s: Math.random() < 0.3 ? 2 : 1, x, y: yb - 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 160, life: rnd(0.4, 0.9), max: 0.9 }); } if (!menu) { try { sfx('impact', { vol: 0.5, pitch: 0.7, x, y: yb }); } catch (e) { /* */ } } }
+        if (t > 0.3 && t < 1.1 && Math.random() < 0.35) { const a = rnd(0, 6.28); zig(ctx, x + Math.cos(a) * 4, yc + Math.sin(a) * 6, x + Math.cos(a) * 13, yc + Math.sin(a) * 12, 3, 2, '#bfe8ff', null, 0.9); }
+      }
+    } else if (id === 's_angel') {
+      if (phase === 'back') {
+        const al = t < 0.3 ? t / 0.3 : 1 - (t - 0.3) / (D - 0.3), bw = 14 * (1 - k * 0.5);
+        ctx.globalCompositeOperation = 'lighter'; const g = ctx.createLinearGradient(x - bw, 0, x + bw, 0); g.addColorStop(0, 'rgba(255,240,180,0)'); g.addColorStop(0.5, 'rgba(255,250,220,' + (0.75 * al) + ')'); g.addColorStop(1, 'rgba(255,240,180,0)'); ctx.fillStyle = g; ctx.globalAlpha = 1; ctx.fillRect(x - bw, yb - H * 1.4, bw * 2, H * 1.4); ctx.globalCompositeOperation = 'source-over';
+        ring(ctx, x, yb, 6 + k * 18, 2 + k * 5, '#fff2b0', 1 - k, 1);
+        const hy = yb - 25 - (1 - Math.min(1, t / 0.6)) * 30; ring(ctx, x, hy, 5, 2, '#ffe680', t < 0.6 ? 1 : 1 - (t - 0.6) / 0.3, 2); // німб спускається
+      } else {
+        if (once('b')) for (let i = 0; i < 14; i++) apPush(F, { k: 'feather', ph: rnd(0, 6), x: x + rnd(-18, 18), y: yb - rnd(20, 50), vx: rnd(-5, 5), vy: rnd(8, 16), life: rnd(1.2, 1.8), max: 1.8 });
+        if (t < 0.8 && Math.random() < 0.5) apPush(F, { k: 's', c: '#fff6c0', x: x + rnd(-8, 8), y: yb - rnd(0, 30), vx: 0, vy: rnd(-20, -8), life: 0.6, max: 0.6 });
+      }
+    } else if (id === 's_mil') {
+      if (phase === 'back') { glow(ctx, x, yc, 26, '255,205,50', 0.6 * (1 - k)); ring(ctx, x, yb, 5 + k * 22, 2 + k * 6, '#ffd23a', 1 - k, 2); }
+      else {
+        if (once('b')) for (let i = 0; i < 30; i++) { const a = rnd(-2.6, -0.5), v = rnd(50, 110); apPush(F, { k: 'coin', ph: rnd(0, 6), x, y: yb - 4, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 200, life: rnd(0.8, 1.3), max: 1.3 }); }
+        if (t < 0.9 && Math.random() < 0.3) spark(ctx, '#ffffff', x + rnd(-10, 10), yc + rnd(-10, 8), 2, 1);
+      }
+    } else { // епічні: кольоровий портал на землі й стовп іскор
+      const rgb = EPIC_RGB[id] || '255,255,255', col = EPIC_FX[id] || '#ffffff';
+      if (phase === 'back') {
+        const op = t < 0.3 ? t / 0.3 : 1 - (t - 0.3) / (D - 0.3);
+        glow(ctx, x, yb - 4, 22, rgb, 0.55 * op);
+        ctx.globalAlpha = 0.5 * op; ctx.fillStyle = '#0a0612'; ctx.beginPath(); ctx.ellipse(x, yb, 11 * op, 3.5 * op, 0, 0, Math.PI * 2); ctx.fill();
+        ring(ctx, x, yb, 12 * op, 4 * op, col, op, 2); ring(ctx, x, yb, 8 * op, 2.6 * op, '#ffffff', op * 0.6, 1);
+      } else if (t < 0.8 && Math.random() < 0.7) apPush(F, { k: 's', c: Math.random() < 0.4 ? '#ffffff' : col, x: x + rnd(-8, 8), y: yb - rnd(0, 4), vx: 0, vy: rnd(-60, -25), life: rnd(0.4, 0.7), max: 0.7 });
+    }
+  }
+  function atkFx(ctx, id, o, F, x, yb, phase, dt, menu) {
+    const A = o._cfxAtk; if (!A) return;
+    if (phase === 'back') { A.t += dt; if (A.t > ATK_DUR + 0.25) { o._cfxAtk = null; return; } return; }
+    const k = Math.min(1, A.t / ATK_DUR), yc = yb - 11, n = Math.hypot(A.fx, A.fy) || 1, fx0 = A.fx / n, fy0 = A.fy / n, ang = Math.atan2(fy0, fx0), hx = x + fx0 * 7, hy = yc + fy0 * 5, H = menu ? 46 : 90;
+    const first = !A.fired; A.fired = true;
+    if (id === 'l_zhar') {
+      if (first) for (let i = 0; i < 26; i++) { const a = ang + rnd(-0.45, 0.45), v = rnd(70, 150); apPush(F, { k: 'fire', x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.75, dr: 4, life: rnd(0.25, 0.5), max: 0.5 }); }
+      if (k < 1) { slash(ctx, x, yc, ang, 13, k, '#fff2a0', '#ff7a1a', 3); glow(ctx, hx + fx0 * 8, hy + fy0 * 6, 14, '255,130,40', 0.6 * (1 - k)); }
+    } else if (id === 'l_hurt') {
+      if (first) for (let i = 0; i < 16; i++) { const a = ang + rnd(-0.5, 0.5), v = rnd(90, 160); apPush(F, { k: 'shard', x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.75, dr: 5, life: rnd(0.25, 0.45), max: 0.45 }); }
+      if (k < 1) { slash(ctx, x, yc, ang, 12, k, '#ffffff', '#9adcff', 2); const ix = hx + fx0 * 14, iy = hy + fy0 * 10; ring(ctx, ix, iy, 2 + k * 9, 1 + k * 4, '#d8f4ff', 1 - k, 1); glow(ctx, ix, iy, 12, '170,230,255', 0.5 * (1 - k)); }
+    } else if (id === 'l_perun') {
+      const ix = hx + fx0 * 28, iy = hy + fy0 * 20;
+      if (k < 0.5) { const al = 1 - k * 2; zig(ctx, hx, hy, ix, iy, 8, 3, '#ffffff', '#7ab8ff', al); zig(ctx, hx, hy + 1, ix, iy + 1, 8, 3, '#ffffff', null, al * 0.8); zig(ctx, hx, hy, ix + rnd(-6, 6), iy + rnd(-8, 8), 5, 4, '#bfe8ff', null, al * 0.7); zig(ctx, hx + fx0 * 10, hy, hx + fx0 * 18 + rnd(-4, 4), hy + rnd(-10, 10), 3, 2, '#9ad0ff', null, al * 0.6); glow(ctx, ix, iy, 14, '190,225,255', al * 0.7); }
+      if (A.hits > 0 && k < 0.35) { const al = 1 - k / 0.35; zig(ctx, ix + rnd(-2, 2), iy - H, ix, iy, 9, 5, '#ffffff', '#7ab8ff', al); } // удар грому з неба по тому, кого вдарив
+      if (first) { for (let i = 0; i < 12; i++) { const a = rnd(0, 6.28), v = rnd(40, 90); apPush(F, { k: 's', c: '#bfe8ff', x: ix, y: iy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, dr: 4, life: 0.35, max: 0.35 }); } if (A.hits > 0 && !menu) { try { sfx('impact', { vol: 0.35, pitch: 0.8, x, y: yb }); } catch (e) { /* */ } } }
+    } else if (id === 's_angel') {
+      if (k < 1) { slash(ctx, x, yc, ang, 13, k, '#ffffff', '#ffe680', 3); glow(ctx, hx + fx0 * 6, hy + fy0 * 5, 14, '255,245,200', 0.5 * (1 - k)); }
+      if (first) for (let i = 0; i < 5; i++) apPush(F, { k: 'feather', ph: rnd(0, 6), x: hx + fx0 * 8, y: hy, vx: fx0 * rnd(20, 50) + rnd(-10, 10), vy: rnd(-20, 5), dr: 2, life: 1, max: 1 });
+    } else if (id === 's_mil') {
+      if (k < 1) slash(ctx, x, yc, ang, 12, k, '#fff6c0', '#ffd23a', 2);
+      if (first) for (let i = 0; i < 9; i++) { const a = ang + rnd(-0.7, 0.7), v = rnd(60, 110); apPush(F, { k: 'coin', ph: rnd(0, 6), x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 40, g: 220, life: 0.7, max: 0.7 }); }
+    } else if (EPIC_FX[id]) {
+      const col = EPIC_FX[id];
+      if (k < 1) slash(ctx, x, yc, ang, 11, k, '#ffffff', col, 2);
+      if (first) for (let i = 0; i < 8; i++) { const a = ang + rnd(-0.6, 0.6), v = rnd(50, 100); apPush(F, { k: 's', c: col, x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.75, dr: 4, life: 0.35, max: 0.35 }); }
+    }
+  }
+  const HAS_FX = Object.assign({ l_zhar: 1, l_hurt: 1, l_perun: 1, s_angel: 1, s_mil: 1 }, EPIC_FX);
+  // поверх легендарної аури з 76_pass: обгортаємо Player.draw ще раз
+  G.events && G.events.on && G.events.on('player:punch', (d) => { const p = G.player; if (p && HAS_FX[p.skin] && d) startAtk(p, d.fx, d.fy, d.hits); });
+  setTimeout(() => {
+    const PP = G.Player && G.Player.prototype; if (!PP || !PP.draw || PP._caseFx) return;
+    PP._caseFx = true;
+    const od = PP.draw;
+    PP.draw = function (ctx) {
+      const id = this.skin;
+      if (!HAS_FX[id] || this.hidden || this.inMetro) return od.call(this, ctx);
+      const x = this.x, yb = this.y + (this.h || 6) / 2, now = G.realTime, dt = Math.min(0.1, Math.max(0, now - (this._cfxT || now))); this._cfxT = now;
+      if (!this._cfxSp || this._cfxSkin !== id || (this._cfxPX != null && Math.hypot(x - this._cfxPX, yb - this._cfxPY) > 90)) startSpawn(this); // з'явився / перемістився
+      this._cfxSkin = id; this._cfxPX = x; this._cfxPY = yb;
+      try { fx(ctx, id, this, x, yb, 'back', dt); } catch (e) { /* */ }
+      const sp = this._cfxSp, r = sp && !sp.done && sp.t < SP_HIDE ? undefined : od.call(this, ctx);
+      try { fx(ctx, id, this, x, yb, 'front', dt); } catch (e) { /* */ }
+      return r;
+    };
+  }, 30);
+
+  // ═══════════════ 5. Скриня «Білий квиток» — піксель-арт: купол-кришка, сині дошки, золоті окуття, квиток на кришці ═══════════════
+  const CH = { W: 48, LH: 18, BH: 22 }, CS = 3;
+  let chestCache = null;
+  function chestParts() {
+    if (chestCache) return chestCache;
+    const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+    const O = '#0e0818';
+    const WD = ['#9cc0ff', '#5d8ef0', '#3c6bd6', '#2c55b4', '#21438f', '#173170', '#10224f']; // дерево: від світла до тіні
+    const GD = ['#fffbe0', '#ffe680', '#ffd23a', '#e8a91a', '#b87810', '#7a4a06'];         // золото
+    const W = CH.W, LH = CH.LH, BH = CH.BH;
+    const P = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w || 1, h || 1); };
+    const BANDS = [7, 37]; // ліві краї золотих смуг (ширина 4)
+    const band = (g, x, y0, y1) => { P(g, GD[2], x, y0, 4, y1 - y0); P(g, GD[1], x, y0, 1, y1 - y0); P(g, GD[0], x + 1, y0, 1, 1); P(g, GD[3], x + 2, y0, 1, y1 - y0); P(g, GD[4], x + 3, y0, 1, y1 - y0); };
+    const rivet = (g, x, y) => { P(g, GD[5], x, y, 2, 2); P(g, GD[0], x, y, 1, 1); };
+    // ── кришка-купол ──
+    const lid = mk(W, LH), l = lid.getContext('2d');
+    const top = (x) => Math.round(7 * (1 - Math.sqrt(Math.max(0, 1 - Math.pow((x - (W - 1) / 2) / (W / 2), 2)))));
+    for (let x = 0; x < W; x++) {
+      const t = top(x); P(l, O, x, t, 1, LH - t);
+      if (x === 0 || x === W - 1) continue;
+      for (let y = t + 1; y < LH - 1; y++) { const k = (y - t) / (LH - t), side = Math.abs(x - W / 2) / (W / 2); let c = k < 0.12 ? 1 : k < 0.45 ? 2 : k < 0.75 ? 3 : 4; if (side > 0.85) c++; P(l, WD[Math.min(6, c)], x, y, 1, 1); }
+      if (x > 1 && x < W - 2) P(l, WD[0], x, t + 1, 1, 1);                 // блік по верху купола
+      for (const yy of [t + 5, t + 9]) if (yy < LH - 4) { P(l, WD[5], x, yy, 1, 1); }  // щілини між дошками
+    }
+    for (const bx of BANDS) for (let k = 0; k < 4; k++) { const t = top(bx + k); P(l, [GD[1], GD[2], GD[3], GD[4]][k], bx + k, t + 1, 1, LH - t - 2); }
+    P(l, O, 0, LH - 4, W, 1); P(l, GD[2], 1, LH - 3, W - 2, 2); P(l, GD[1], 1, LH - 3, W - 2, 1); P(l, GD[4], 1, LH - 1, W - 2, 1); // золотий край
+    for (const bx of BANDS) { rivet(l, bx + 1, top(bx + 1) + 3); rivet(l, bx + 1, LH - 8); }
+    // білий квиток: синьо-жовта смуга, перфорація, вирізи з боків
+    const ex = 16, ey = 4, ew = 16, eh = 8;
+    P(l, O, ex - 1, ey - 1, ew + 2, eh + 2); P(l, '#f6f8ff', ex, ey, ew, eh); P(l, '#ffffff', ex, ey, ew, 1); P(l, '#c4cce2', ex, ey + eh - 1, ew, 1);
+    P(l, '#2f6fe8', ex, ey + 3, ew, 1); P(l, GD[2], ex, ey + 4, ew, 1);
+    P(l, O, ex - 1, ey + 3, 2, 2); P(l, O, ex + ew - 1, ey + 3, 2, 2);
+    for (let y = ey + 1; y < ey + eh - 1; y += 2) P(l, '#aab4cc', ex + 11, y, 1, 1);
+    P(l, '#8a94ae', ex + 2, ey + 1, 5, 1); P(l, '#8a94ae', ex + 2, ey + 6, 7, 1);
+    // ── корпус ──
+    const body = mk(W, BH), b = body.getContext('2d');
+    P(b, O, 0, 0, W, BH);
+    for (let y = 1; y < BH - 1; y++) { const k = y / BH; P(b, WD[k < 0.2 ? 4 : k < 0.55 ? 2 : k < 0.8 ? 3 : 4], 1, y, W - 2, 1); }
+    P(b, WD[6], 1, 1, W - 2, 2);                                         // тінь під кришкою
+    for (const yy of [8, 14]) { P(b, WD[5], 1, yy, W - 2, 1); P(b, WD[1], 1, yy + 1, W - 2, 1); } // дошки
+    for (let i = 0; i < 14; i++) { const x = 3 + ((i * 17) % (W - 6)), y = 4 + ((i * 5) % (BH - 8)); if (y !== 8 && y !== 14 && y !== 9 && y !== 15) P(b, WD[4], x, y, 3, 1); } // волокна
+    P(b, WD[1], 1, 3, 1, BH - 6); P(b, WD[5], W - 2, 3, 1, BH - 6);
+    for (const bx of BANDS) { band(b, bx, 1, BH - 3); rivet(b, bx + 1, 5); rivet(b, bx + 1, 12); }
+    P(b, GD[2], 1, BH - 4, W - 2, 3); P(b, GD[1], 1, BH - 4, W - 2, 1); P(b, GD[4], 1, BH - 2, W - 2, 1);   // нижній обідок
+    for (const cx2 of [1, W - 5]) { P(b, GD[2], cx2, BH - 7, 4, 6); P(b, GD[1], cx2, BH - 7, 4, 1); P(b, GD[4], cx2, BH - 2, 4, 1); rivet(b, cx2 + 1, BH - 5); } // кутики
+    // замок-щиток
+    const lx = (W >> 1) - 5;
+    P(b, O, lx - 1, 0, 12, 13); P(b, O, lx, 13, 10, 1); P(b, O, lx + 2, 14, 6, 1);
+    P(b, GD[2], lx, 0, 10, 12); P(b, GD[2], lx + 1, 12, 8, 1); P(b, GD[3], lx + 3, 13, 4, 1);
+    P(b, GD[1], lx, 0, 10, 1); P(b, GD[1], lx, 0, 1, 12); P(b, GD[0], lx + 1, 1, 2, 1); P(b, GD[4], lx + 9, 1, 1, 11); P(b, GD[4], lx + 1, 12, 8, 1);
+    P(b, O, lx + 4, 3, 2, 3); P(b, O, lx + 3, 4, 4, 1); P(b, O, lx + 4, 6, 2, 4); P(b, '#3a2606', lx + 5, 7, 1, 3); // замкова щілина
+    chestCache = { lid, body };
+    return chestCache;
+  }
+  // cx, by — центр і низ скрині; s — масштаб; open 0..1 — кришка піднімається й розчиняється; glow — колір світла; gk — сила; tt — час (відблиск); cracks — тріщини
+  function drawChest(ctx, cx, by, s, open, glow, gk, tt, cracks) {
+    const C2 = chestParts(), W = CH.W * s, bh = CH.BH * s, lh = CH.LH * s, x0 = Math.round(cx - W / 2), yb = Math.round(by - bh);
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.4; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, by + s, W * 0.56, 3.5 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    if (glow && gk > 0 && open <= 0) { // сяйво позаду
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(cx, yb, 2, cx, yb, W * 0.95); g.addColorStop(0, glow.replace('A', String(0.6 * gk))); g.addColorStop(1, glow.replace('A', '0'));
+      ctx.fillStyle = g; ctx.fillRect(cx - W, yb - W, W * 2, W * 2); ctx.globalCompositeOperation = 'source-over';
+    }
+    if (open > 0 && glow) { // стовп світла з відкритої скрині
+      ctx.globalCompositeOperation = 'lighter'; const g = ctx.createLinearGradient(0, yb, 0, yb - 70 * s); g.addColorStop(0, glow.replace('A', String(0.9 * Math.min(1, open * 2)))); g.addColorStop(1, glow.replace('A', '0')); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0 + 3 * s, yb); ctx.lineTo(x0 + W - 3 * s, yb); ctx.lineTo(cx + W * 0.8, yb - 70 * s); ctx.lineTo(cx - W * 0.8, yb - 70 * s); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.drawImage(C2.body, x0, yb, W, bh);
+    if (open > 0) { // нутро: темна щілина з золотим краєм
+      ctx.fillStyle = '#0e0818'; ctx.fillRect(x0, yb - 2 * s, W, 3 * s); ctx.fillStyle = '#05030a'; ctx.fillRect(x0 + s, yb - s, W - 2 * s, s);
+      if (glow) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = glow.replace('A', '0.9'); ctx.fillRect(x0 + 2 * s, yb - s, W - 4 * s, s); ctx.globalCompositeOperation = 'source-over'; }
+      const k = Math.min(1, open), e = 1 - Math.pow(1 - k, 2);
+      ctx.save(); ctx.globalAlpha = Math.max(0, 1 - k * 1.1); ctx.drawImage(C2.lid, x0, yb - lh - e * 16 * s, W, lh); ctx.restore();
+    } else ctx.drawImage(C2.lid, x0, yb - lh, W, lh);
+    if (open <= 0 && tt != null) { // відблиск, що пробігає по скрині
+      const ph = (tt * 0.4) % 1;
+      if (ph < 0.4) { ctx.save(); ctx.beginPath(); ctx.rect(x0 + s, yb - lh + s, W - 2 * s, bh + lh - 2 * s); ctx.clip(); ctx.globalCompositeOperation = 'lighter'; const sx = x0 - W * 0.3 + (ph / 0.4) * W * 1.6; ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.moveTo(sx, yb - lh); ctx.lineTo(sx + 6 * s, yb - lh); ctx.lineTo(sx - 10 * s, by); ctx.lineTo(sx - 16 * s, by); ctx.fill(); ctx.restore(); }
+    }
+    if (glow && cracks > 0) { // тріщини, з яких б'є світло
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = glow.replace('A', '0.95');
+      const CR = [[[3, 4], [5, 7], [4, 10], [6, 13]], [[44, 5], [42, 9], [43, 12], [41, 16]], [[19, 15], [22, 17], [21, 19]]];
+      for (let c = 0; c < Math.min(cracks, CR.length); c++) { const pts = CR[c]; for (let i = 0; i < pts.length - 1; i++) { const [ax, ay] = pts[i], [bx, by2] = pts[i + 1], n = Math.max(Math.abs(bx - ax), Math.abs(by2 - ay)); for (let k = 0; k <= n; k++) ctx.fillRect(x0 + Math.round((ax + (bx - ax) * k / n) * s), yb + Math.round((ay + (by2 - ay) * k / n) * s), s, s); } }
+      ctx.restore();
+    }
+    if (glow && gk > 0 && open <= 0) { // світло з-під кришки
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = glow.replace('A', String(0.95 * gk)); ctx.fillRect(x0 + 2 * s, yb - s, W - 4 * s, 2 * s);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.restore();
+  }
+
+  // ═══════════════ 6. Сцена «КЕЙСИ»: тапаєш по скрині (шик-шик-шик) → кришка відкривається → скін виходить зі світла ═══════════════
+  if (G.STATES.indexOf('cases') < 0) G.STATES.push('cases');
+  const U = () => G.ui.gfx, VW = () => G.cfg.VIEW_W, VH = () => G.cfg.VIEW_H;
+  const C = { ph: 'idle', t: 0, res: null, back: 'pass', msg: null, msgT: 0, burst: [], flash: 0, shake: 0, stage: 0, stages: 0, last: 0, taps: 0, tapT: 9, nextAtk: 0, view: null, vt: 0, auto: 0 };
+  const TIERS = ['common', 'rare', 'epic', 'legend'], TAPS = 1, BUILD = 0.32; // один тап → скриня сама «шик-шик-шик» тричі й відкривається
+  const OPEN_T = 1.5, LID_T = 0.35, RISE0 = 0.25, RISE1 = 0.9;
+  const RGBA = (rar) => 'rgba(' + RAR[rar][2] + ',A)';
+  const allIds = () => CASE_POOL.common.concat(CASE_POOL.rare, CASE_POOL.epic, CASE_POOL.legend);
+  function skinImg(id, dir, fr) { try { return G.sprites.get('player', { skin: id, dir: dir || 'down', frame: fr || 0 }); } catch (e) { return null; } }
+  const chestY = () => Math.round(VH() * 0.62);
+  const stripGeo = () => { const W = VW(), H = VH(), n = allIds().length, cw = Math.min(19, Math.floor((W - 20) / n)); return { n, cw, x0: Math.round(W / 2 - (n * cw) / 2), y: H - 30, h: 27 }; };
+  const btns = () => {
+    const W = VW(), H = VH(), cy = chestY();
+    return {
+      back: { x: 8, y: 6, w: 64, h: 17 },
+      open: { x: W / 2 - 128, y: cy + 10, w: 122, h: 22 },
+      buy: { x: W / 2 + 6, y: cy + 10, w: 122, h: 22 },
+      equip: { x: W / 2 - 186, y: H - 30, w: 116, h: 21 },
+      again: { x: W / 2 - 58, y: H - 30, w: 116, h: 21 },
+      done: { x: W / 2 + 70, y: H - 30, w: 116, h: 21 },
+      vClose: { x: W / 2 + 70, y: H - 30, w: 116, h: 21 },
+      vEquip: { x: W / 2 - 186, y: H - 30, w: 116, h: 21 },
+      vPrev: { x: 14, y: H * 0.36, w: 34, h: 34 },
+      vNext: { x: W - 48, y: H * 0.36, w: 34, h: 34 },
+    };
+  };
+  function burst(n, x, y, col, sp, up) { for (let i = 0; i < n; i++) { const a = up ? -Math.PI / 2 + (Math.random() - 0.5) * 1.6 : Math.random() * Math.PI * 2, v = (0.3 + Math.random()) * sp; C.burst.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - sp * 0.2, life: 0.7 + Math.random() * 1.0, c: col, s: Math.random() < 0.3 ? 2 : 1 }); } }
+  function startOpen() {
+    if (C.ph !== 'idle' && C.ph !== 'reveal') return;
+    if (st.n <= 0) { C.msg = 'Кейсів нема — отримай у пасі або купи'; C.msgT = 2.2; sfx('click'); return; }
+    const res = open(); if (!res) return;
+    C.res = res; C.ph = 'tap'; C.t = 1; C.burst = []; C.flash = 0; C.stage = 0; C.stages = TIERS.indexOf(res.rar); C.fake = null; C.taps = 0; C.tapT = 9; C.auto = 1;
+    tapChest(); // один тап по «ВІДКРИТИ» / по скрині — і вона одразу трясеться та відкривається
+  }
+  function tapChest() { // кожен тап — удар по скрині: стрибає, тріщить, світло з щілин сильнішає і може змінити колір
+    if (C.t < 0.35) return;
+    const W = VW(), cy = chestY(), yb = cy - CH.BH * CS;
+    C.taps++; C.tapT = 0; C.shake = 0.18 + C.taps * 0.06;
+    const k = C.taps >= TAPS ? C.stages : Math.floor(C.taps * C.stages / TAPS);
+    const up = k > C.stage; C.stage = k;
+    const col = RAR[TIERS[k]][1];
+    burst(10 + C.taps * 6 + (up ? 16 : 0), W / 2 + rnd(-60, 60), yb + rnd(-4, 6), col, 70 + C.taps * 20, true);
+    burst(6, W / 2 + rnd(-60, 60), yb, '#ffffff', 60, true);
+    sfx('click', { pitch: 0.7 + C.taps * 0.25, vol: 0.9 }); sfx('pickup', { pitch: 0.8 + C.taps * 0.2, vol: 0.5 });
+    if (up) { C.flash = 0.18 + k * 0.08; sfx('unlock', { vol: 0.6 }); if (k >= 2) sfx('bell', { vol: 0.5 }); }
+    if (C.taps >= TAPS) { C.ph = 'pop'; C.popT = 0; }
+  }
+  function popOpen() {
+    const r = C.res, W = VW(), cy = chestY(), yb = cy - CH.BH * CS;
+    C.ph = 'open'; C.t = 0; C.flash = r.rar === 'legend' ? 0.7 : r.rar === 'epic' ? 0.45 : 0.2; C.shake = r.rar === 'legend' ? 0.35 : 0.12;
+    burst(r.rar === 'legend' ? 90 : r.rar === 'epic' ? 55 : r.rar === 'rare' ? 35 : 18, W / 2, yb, RAR[r.rar][1], r.rar === 'legend' ? 170 : 120, true);
+    if (r.rar === 'legend') { burst(36, W / 2, yb, '#ffffff', 180, true); sfx('boss_intro', { vol: 0.8 }); }
+    sfx('door', { vol: 0.6, pitch: 0.8 }); sfx('power_on', { vol: 0.5 });
+  }
+  function reveal() {
+    const r = C.res;
+    C.ph = 'reveal'; C.t = 0; C.fake = {}; C.nextAtk = 1.7; if (HAS_FX[r.id]) startSpawn(C.fake);
+    if (r.rar === 'legend') { sfx('record'); C.flash = 0.4; } else if (r.rar === 'epic') sfx('record'); else sfx('pickup');
+  }
+  function openView(id) { C.view = id; C.vt = 0; C.vfake = {}; C.vAtk = 1.6; if (HAS_FX[id]) startSpawn(C.vfake); sfx('click'); }
+  G.scenes.cases = {
+    enter(data) { C.last = 0; C.ph = 'idle'; C.t = 0; C.res = null; C.burst = []; C.view = null; C.back = (data && data.back) || 'pass'; if (G.ui) G.ui.reset && G.ui.reset(); },
+    exit() {},
+    update(dt, realDt) {
+      const nowS = performance.now() / 1000, rd = Math.min(0.5, Math.max(0, nowS - (C.last || nowS))); C.last = nowS; void realDt; /* справжній час: однаково і на повільному телефоні */
+      C.t += rd; C.tapT += rd; C.vt += rd; if (C.msgT > 0) C.msgT -= rd; C.flash = Math.max(0, C.flash - rd * 1.8); C.shake = Math.max(0, C.shake - rd);
+      for (const q of C.burst) { q.life -= rd; q.x += q.vx * rd; q.y += q.vy * rd; q.vy += 120 * rd; q.vx *= 0.985; }
+      C.burst = C.burst.filter((q) => q.life > 0);
+      const I = G.input, m = I.mouse, B = btns(), inR = (r) => U().inRect(m.x, m.y, r);
+      if (C.view) { // перегляд скіна з полоски
+        const ids = allIds(), i = ids.indexOf(C.view);
+        if (I.pressed('pause')) { I.consume('pause'); C.view = null; sfx('click'); return; }
+        if (I.pressed('left')) { openView(ids[(i + ids.length - 1) % ids.length]); return; }
+        if (I.pressed('right')) { openView(ids[(i + 1) % ids.length]); return; }
+        if (m.clicked) {
+          if (inR(B.vClose)) { C.view = null; sfx('click'); return; }
+          if (inR(B.vPrev)) { openView(ids[(i + ids.length - 1) % ids.length]); return; }
+          if (inR(B.vNext)) { openView(ids[(i + 1) % ids.length]); return; }
+          if (inR(B.vEquip) && owned(C.view)) { if (P().equip(C.view)) { sfx('unlock'); C.msg = 'Одягнуто: ' + skinName(C.view); C.msgT = 2; } return; }
+        }
+        return;
+      }
+      if (C.ph === 'tap') {
+        if (!C.auto && C.t >= 0.35 && (m.clicked || I.pressed('confirm') || I.pressed('attack'))) { I.consume && (I.consume('confirm'), I.consume('attack')); C.auto = 1; C.autoT = 0; tapChest(); }
+        return;
+      }
+      if (C.ph === 'pop') { C.popT += rd; if (C.popT >= 0.45) popOpen();
+        return;
+      }
+      if (C.ph === 'open') { if (C.t >= OPEN_T + (C.res.rar === 'legend' ? 0.3 : 0)) reveal(); return; }
+      if (I.pressed('pause')) { I.consume('pause'); sfx('click'); if (C.ph === 'reveal') { C.ph = 'idle'; return; } G.setState(C.back); return; }
+      if (C.ph === 'idle') {
+        if (m.clicked) {
+          if (inR(B.back)) { sfx('click'); G.setState(C.back); return; }
+          if (inR(B.open)) { startOpen(); return; }
+          if (inR(B.buy)) { if (buy()) { sfx('unlock'); C.msg = 'Куплено кейс (−' + PRICE + ' грн)'; } else { sfx('click'); C.msg = 'Не вистачає ' + (PRICE - ((P() && P().money) || 0)) + ' грн'; } C.msgT = 2; return; }
+          const sg = stripGeo();
+          if (m.y >= sg.y && m.y < sg.y + sg.h && m.x >= sg.x0 && m.x < sg.x0 + sg.n * sg.cw) { openView(allIds()[Math.floor((m.x - sg.x0) / sg.cw)]); return; }
+          if (U().inRect(m.x, m.y, { x: VW() / 2 - 70, y: chestY() - 110, w: 140, h: 110 })) { startOpen(); return; }
+        }
+        if (I.pressed('confirm') || I.pressed('attack')) startOpen();
+        return;
+      }
+      if (C.ph === 'reveal' && C.t > 0.6) {
+        const r = C.res;
+        if (m.clicked) {
+          if (inR(B.equip) && !r.dup) { if (P() && P().equip && P().equip(r.id)) { sfx('unlock'); C.msg = 'Одягнуто: ' + skinName(r.id); C.msgT = 2; } return; }
+          if (inR(B.again)) { if (st.n > 0) startOpen(); else { sfx('click'); C.ph = 'idle'; } return; }
+          if (inR(B.done)) { sfx('click'); C.ph = 'idle'; return; }
+        }
+        if (I.pressed('confirm')) { if (st.n > 0) startOpen(); else C.ph = 'idle'; }
+      }
+    },
+    draw(ctx) {
+      const u = U(), W = VW(), H = VH(), t = G.realTime;
+      u.rect(ctx, '#160f22', 0, 0, W, H);
+      for (let y = 0; y < H; y += 6) u.rect(ctx, 'rgba(140,160,255,0.025)', 0, y, W, 3);
+      ctx.save();
+      if (C.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 8 * C.shake), Math.round((Math.random() - 0.5) * 8 * C.shake));
+      u.text(ctx, 'КЕЙС «БІЛИЙ КВИТОК»', W / 2, 9, { size: 11, align: 'center', color: '#fde98f', shadow: true });
+      u.text(ctx, ((P() && P().money) || 0).toLocaleString('uk-UA').replace(/\s/g, ' ') + ' грн', W - 10, 10, { size: 8, align: 'right', color: '#f7c948' });
+      if (C.ph === 'idle') drawIdle(ctx, u, W, H, t);
+      else if (C.ph === 'tap' || C.ph === 'pop' || C.ph === 'open') drawOpening(ctx, u, W, H, t);
+      else drawReveal(ctx, u, W, H, t);
+      for (const q of C.burst) { ctx.globalAlpha = Math.min(1, q.life); ctx.fillStyle = q.c; ctx.fillRect(Math.round(q.x), Math.round(q.y), q.s, q.s); }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      if (C.flash > 0) { ctx.globalAlpha = Math.min(0.8, C.flash); ctx.fillStyle = C.ph === 'tap' || C.ph === 'pop' ? RAR[TIERS[C.stage]][1] : (C.res && C.res.rar === 'legend' ? '#fff2b0' : '#ffffff'); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+      if (C.view) drawView(ctx, u, W, H, t);
+      if (C.msgT > 0 && C.msg) { ctx.globalAlpha = Math.min(1, C.msgT * 2); u.text(ctx, C.msg, W / 2, H - 46, { size: 8, align: 'center', color: '#93c25b', shadow: true }); ctx.globalAlpha = 1; }
+      G.ui.drawOverlay && G.ui.drawOverlay(ctx);
+    },
+  };
+  // м'які промені за скринею + блискітки довкола
+  function aura(ctx, W, cy, t, rgb, k) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; const cx = W / 2, y = cy - 40;
+    for (let i = 0; i < 10; i++) { const a = t * 0.25 + i * Math.PI / 5, w = 0.12; ctx.fillStyle = 'rgba(' + rgb + ',' + (0.07 * k) + ')'; ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx + Math.cos(a - w) * 150, y + Math.sin(a - w) * 150); ctx.lineTo(cx + Math.cos(a + w) * 150, y + Math.sin(a + w) * 150); ctx.fill(); }
+    const g = ctx.createRadialGradient(cx, y, 4, cx, y, 100); g.addColorStop(0, 'rgba(' + rgb + ',' + (0.3 * k) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)'); ctx.fillStyle = g; ctx.fillRect(cx - 110, y - 110, 220, 220);
+    for (let i = 0; i < 8; i++) { const ph = (t * 0.6 + i * 0.37) % 1, sx = cx + Math.sin(i * 2.4 + 1) * 95, sy = y + Math.cos(i * 1.7) * 55, a = Math.sin(ph * Math.PI) * k; spark(ctx, '#ffffff', sx, sy, 2, a); }
+    ctx.restore();
+  }
+  function drawIdle(ctx, u, W, H, t) {
+    const B = btns(), cy = chestY(), has = st.n > 0;
+    u.button(ctx, B.back, 'Назад', false, { size: 8 });
+    aura(ctx, W, cy, t, '120,170,255', has ? 1 : 0.35);
+    const bob = has ? Math.round(Math.sin(t * 2.4) * 2) : 0, wig = has && (t % 2.6) < 0.3 ? Math.sin(t * 50) * 0.04 : 0;
+    ctx.save(); ctx.translate(W / 2, cy + bob); ctx.rotate(wig); drawChest(ctx, 0, 0, 3, 0, has ? 'rgba(150,200,255,A)' : null, has ? 0.3 + 0.15 * Math.sin(t * 3) : 0, t); ctx.restore();
+    u.text(ctx, has ? 'У тебе кейсів: ' + st.n : 'Кейсів нема', W / 2, 30, { size: 9, align: 'center', color: has ? '#ffffff' : '#9a90a8', shadow: true });
+    u.button(ctx, B.open, has ? 'ВІДКРИТИ' : 'ВІДКРИТИ (0)', has && Math.sin(t * 5) > 0, { size: 9 });
+    u.button(ctx, B.buy, 'КУПИТИ · ' + PRICE + ' грн', false, { size: 8 });
+    let x = W / 2 - 150; const y = cy + 37;
+    for (const o of ODDS) { const R2 = RAR[o[0]]; u.rect(ctx, R2[1], x, y + 2, 5, 5); u.text(ctx, R2[0].toLowerCase() + ' ' + o[1] + '%', x + 8, y, { size: 7, color: R2[1] }); x += 75; }
+    const ids = allIds(), sg = stripGeo(), m = G.input.mouse;
+    u.text(ctx, 'Що може випасти (є: ' + ids.filter(owned).length + '/' + sg.n + ') — натисни, щоб оглянути', W / 2, sg.y - 11, { size: 7, align: 'center', color: '#cfc6dc' });
+    ids.forEach((id, i) => {
+      const img = skinImg(id), rc = RAR[RAR_OF[id]][1], have = owned(id), cx0 = sg.x0 + i * sg.cw, hov = m.y >= sg.y && m.y < sg.y + sg.h && m.x >= cx0 && m.x < cx0 + sg.cw;
+      u.rect(ctx, hov ? 'rgba(255,255,255,0.22)' : have ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.25)', cx0, sg.y, sg.cw - 1, 26); u.rect(ctx, rc, cx0, sg.y + 25, sg.cw - 1, 2);
+      if (img) { ctx.globalAlpha = have ? 1 : 0.55; ctx.drawImage(img, cx0 + Math.round((sg.cw - 1 - img.width) / 2), sg.y + 1); ctx.globalAlpha = 1; }
+    });
+  }
+  function drawOpening(ctx, u, W, H, t) {
+    const r = C.res, cy = chestY(), sc = CS, rar = C.ph === 'open' ? r.rar : TIERS[C.stage], col = RAR[rar], yb = cy - CH.BH * sc;
+    const k0 = C.ph === 'tap' ? 0.3 : C.ph === 'pop' ? 0.3 + 0.7 * Math.min(1, C.popT / 0.45) : 1;
+    aura(ctx, W, cy, t, col[2], k0);
+    if (C.ph === 'tap' || C.ph === 'pop') {
+      const land = Math.min(1, C.t / 0.3), dropY = land < 1 ? -(1 - land) * (1 - land) * 140 : 0;
+      const tk = Math.min(1, C.tapT / 0.28), hit = C.tapT < 0.28;
+      const sq = hit ? 1 - Math.sin(tk * Math.PI) * 0.1 : (C.t > 0.3 && C.t < 0.45 ? 1 - Math.sin((C.t - 0.3) / 0.15 * Math.PI) * 0.1 : 1);
+      const hop = hit ? -Math.sin(tk * Math.PI) * (6 + C.taps * 3) : 0, rot = hit ? Math.sin(tk * Math.PI * 3) * 0.06 * (C.taps % 2 ? 1 : -1) : Math.sin(t * 3) * 0.01;
+      const idleWig = C.ph === 'pop' ? Math.sin(t * 70) * (1.5 + C.popT * 10) : !hit && C.t > 0.6 && (C.t % 1.4) < 0.25 ? Math.sin(t * 45) * 1.2 : 0;
+      ctx.save(); ctx.translate(W / 2 + idleWig, cy + dropY + hop); ctx.rotate(rot); ctx.scale(1 / sq, sq);
+      drawChest(ctx, 0, 0, sc, 0, RGBA(rar), C.taps === 0 ? 0.15 : Math.min(1, 0.3 + C.taps * 0.25 + 0.1 * Math.sin(t * 9)), t, C.taps);
+      ctx.restore();
+      if (C.taps > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 2 + C.taps * 2; i++) { const a = -Math.PI / 2 + Math.sin(t * 1.3 + i * 2.1) * 1.1; ctx.fillStyle = 'rgba(' + col[2] + ',' + (0.08 + C.taps * 0.04) + ')'; ctx.beginPath(); ctx.moveTo(W / 2, yb + hop); ctx.lineTo(W / 2 + Math.cos(a - 0.05) * 150, yb + Math.sin(a - 0.05) * 150); ctx.lineTo(W / 2 + Math.cos(a + 0.05) * 150, yb + Math.sin(a + 0.05) * 150); ctx.fill(); } ctx.restore(); }
+      // підказка: точки-удари
+      const msg = C.t < 0.35 || C.auto ? '' : 'Тапни по скрині!';
+      u.text(ctx, msg, W / 2, 30, { size: 10, align: 'center', color: Math.sin(t * 6) > 0 ? '#ffffff' : '#fde98f', shadow: true });
+      if (false) for (let i = 0; i < TAPS; i++) { const on = i < C.taps; u.rect(ctx, '#120a1e', W / 2 - 25 + i * 18, cy + 14, 14, 6); u.rect(ctx, on ? col[1] : '#3a3050', W / 2 - 24 + i * 18, cy + 15, 12, 4); }
+    } else {
+      const lk = Math.min(1, C.t / LID_T), sink = Math.max(0, (C.t - RISE1) / (OPEN_T - RISE1)), se = sink * sink;
+      // скриня після того, як скін вийшов, тоне вниз і зникає
+      if (sink < 1) { ctx.save(); ctx.globalAlpha = 1 - se; ctx.translate(W / 2, cy + se * 40); drawChest(ctx, 0, 0, sc, 1 - Math.pow(1 - lk, 2), RGBA(r.rar), 1, t); ctx.restore(); }
+      // скін виходить зі світла з нутра скрині
+      const img = skinImg(r.id); if (!img) return;
+      const sA = 3, sB = 4, h = img.height, fyB = Math.round(H * 0.4) + Math.round(h * sB / 2);
+      let s2 = sA, fy = yb + h * sA + 6;
+      if (C.t >= RISE0) {
+        const k = Math.min(1, (C.t - RISE0) / (RISE1 - RISE0)), e = 1 - Math.pow(1 - k, 3);
+        if (C.t < RISE1) fy = yb + h * sA + 6 - e * (h * sA + 18);
+        else { const k2 = Math.min(1, (C.t - RISE1) / (OPEN_T - RISE1)), e2 = 1 - Math.pow(1 - k2, 3), f0 = yb - 12; s2 = sA + (sB - sA) * e2; fy = f0 + (fyB - f0) * e2; }
+      }
+      ctx.save(); ctx.imageSmoothingEnabled = false;
+      if (C.t < RISE1) { ctx.beginPath(); ctx.rect(0, 0, W, yb + 1); ctx.clip(); }
+      const wx = Math.round(W / 2 - img.width * s2 / 2), wy = Math.round(fy - h * s2);
+      ctx.drawImage(img, wx, wy, Math.round(img.width * s2), Math.round(h * s2));
+      if (C.t < RISE1 + 0.2) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.max(0, 1 - (C.t - RISE0) / (RISE1 + 0.2 - RISE0)) * 0.9; ctx.drawImage(img, wx, wy, Math.round(img.width * s2), Math.round(h * s2)); } // виходить «засвіченим»
+      ctx.restore();
+    }
+  }
+  function drawSkinShow(ctx, cx, cy, id, e, t, fake, sc) { // скін, що крутиться, з анімацією появи й удару
+    const DIRS = ['down', 'right', 'up', 'left'], dir = DIRS[Math.floor(e / 0.9) % 4], fr = Math.floor(e * 6) % 4, DV = { down: [0, 1], right: [1, 0], up: [0, -1], left: [-1, 0] };
+    const punching = fake._cfxAtk && fake._cfxAtk.t < 0.22;
+    const img = skinImg(id, dir, punching ? 4 : e > 1.2 ? fr : 0); if (!img) return null;
+    const fy = cy + Math.round(img.height * sc / 2) + Math.round(Math.sin(e * 2) * 2 * Math.min(1, e));
+    if (HAS_FX[id]) { ctx.save(); ctx.translate(cx, fy); ctx.scale(sc, sc); try { fx(ctx, id, fake, 0, 0, 'back', 1 / 60, true); } catch (er) { /* */ } ctx.restore(); }
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(img, Math.round(cx - img.width * sc / 2), fy - img.height * sc, img.width * sc, img.height * sc);
+    if (HAS_FX[id]) { ctx.save(); ctx.translate(cx, fy); ctx.scale(sc, sc); try { fx(ctx, id, fake, 0, 0, 'front', 1 / 60, true); } catch (er) { /* */ } ctx.restore(); }
+    return DV[dir];
+  }
+  function drawReveal(ctx, u, W, H, t) {
+    const r = C.res, R2 = RAR[r.rar], cx = W / 2, cy = Math.round(H * 0.4), e = C.t, B = btns();
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 150); g.addColorStop(0, 'rgba(' + R2[2] + ',' + (r.rar === 'common' ? 0.18 : 0.38) + ')'); g.addColorStop(1, 'rgba(' + R2[2] + ',0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (r.rar !== 'common') {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const n = r.rar === 'legend' ? 14 : r.rar === 'epic' ? 10 : 6;
+      for (let i = 0; i < n; i++) { const a = t * (r.rar === 'legend' ? 0.5 : 0.3) + i * Math.PI * 2 / n, w = 0.09; ctx.fillStyle = 'rgba(' + R2[2] + ',' + ((r.rar === 'rare' ? 0.08 : 0.16) + 0.06 * Math.sin(t * 3 + i)) + ')'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a - w) * 260, cy + Math.sin(a - w) * 260); ctx.lineTo(cx + Math.cos(a + w) * 260, cy + Math.sin(a + w) * 260); ctx.fill(); }
+      ctx.restore();
+    }
+    if (r.rar === 'legend') { if (G.pass && G.pass.legendFx) G.pass.legendFx(ctx, cx, cy, 80, t); if (Math.random() < 0.5) C.burst.push({ x: cx + (Math.random() - 0.5) * W, y: -4, vx: (Math.random() - 0.5) * 20, vy: 30 + Math.random() * 40, life: 3, c: Math.random() < 0.5 ? '#ffd23a' : '#fff6c0', s: 2 }); }
+    const fake = C.fake || (C.fake = {});
+    const dv = drawSkinShow(ctx, cx, cy, r.id, e, t, fake, 4);
+    if (dv && HAS_FX[r.id] && e >= C.nextAtk) { C.nextAtk = e + 1.8; startAtk(fake, dv[0], dv[1], 1); }
+    const ty = 26;
+    u.text(ctx, R2[0] + (r.rar === 'legend' ? '!' : ''), cx, ty, { size: r.rar === 'legend' ? 14 : 11, align: 'center', color: R2[1], shadow: true });
+    u.text(ctx, skinName(r.id), cx, H - 66, { size: 10, align: 'center', color: '#ffffff', shadow: true });
+    const d = skinDesc(r.id).replace(/^ЛЕГЕНДАРНИЙ\.\s*/, '');
+    u.text(ctx, d.length > 96 ? d.slice(0, 94) + '…' : d, cx, H - 52, { size: 7, align: 'center', color: '#cfc6dc', maxW: W - 40 });
+    u.text(ctx, r.dup ? 'Уже є — повернули ' + r.refund + ' грн' : 'НОВИЙ СКІН!', cx, ty + (r.rar === 'legend' ? 22 : 16), { size: 8, align: 'center', color: r.dup ? '#f7c948' : '#93c25b', shadow: true });
+    if (e > 0.6) {
+      const on = P() && P().equipped === r.id;
+      if (!r.dup) u.button(ctx, B.equip, on ? 'ОДЯГНУТО' : 'ОДЯГНУТИ', false, { size: 8 });
+      u.button(ctx, B.again, st.n > 0 ? 'ЩЕ ОДИН (' + st.n + ')' : 'ДО КЕЙСІВ', st.n > 0, { size: 8 });
+      u.button(ctx, B.done, 'ГОТОВО', false, { size: 8 });
+    }
+  }
+  function drawView(ctx, u, W, H, t) { // вікно огляду скіна
+    const id = C.view, rar = RAR_OF[id], R2 = RAR[rar], B = btns(), cx = W / 2, cy = Math.round(H * 0.4), have = owned(id);
+    ctx.fillStyle = 'rgba(10,6,18,0.92)'; ctx.fillRect(0, 0, W, H);
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 140); g.addColorStop(0, 'rgba(' + R2[2] + ',0.3)'); g.addColorStop(1, 'rgba(' + R2[2] + ',0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (rar === 'legend') { G.pass && G.pass.legendFx && G.pass.legendFx(ctx, cx, cy, 70, t); }
+    const fake = C.vfake || (C.vfake = {});
+    if (!have) ctx.globalAlpha = 1;
+    const dv = drawSkinShow(ctx, cx, cy, id, C.vt, t, fake, 4);
+    if (dv && HAS_FX[id] && C.vt >= C.vAtk) { C.vAtk = C.vt + 1.8; startAtk(fake, dv[0], dv[1], 1); }
+    u.text(ctx, R2[0], cx, 14, { size: 10, align: 'center', color: R2[1], shadow: true });
+    u.text(ctx, have ? 'Є в тебе' : 'Ще не випав', cx, 30, { size: 8, align: 'center', color: have ? '#93c25b' : '#9a90a8', shadow: true });
+    u.text(ctx, skinName(id), cx, H - 66, { size: 10, align: 'center', color: '#ffffff', shadow: true });
+    const d = skinDesc(id).replace(/^ЛЕГЕНДАРНИЙ\.\s*/, '');
+    u.text(ctx, d.length > 96 ? d.slice(0, 94) + '…' : d, cx, H - 52, { size: 7, align: 'center', color: '#cfc6dc', maxW: W - 40 });
+    if (HAS_FX[id]) u.text(ctx, 'Своя поява й удар у грі', cx, H - 40, { size: 7, align: 'center', color: R2[1] });
+    u.button(ctx, B.vPrev, '<', false, { size: 10 }); u.button(ctx, B.vNext, '>', false, { size: 10 });
+    if (have) u.button(ctx, B.vEquip, P().equipped === id ? 'ОДЯГНУТО' : 'ОДЯГНУТИ', false, { size: 8 });
+    u.button(ctx, B.vClose, 'ЗАКРИТИ', true, { size: 8 });
+  }
+
+  G.cases = {
+    get count() { return st.n; }, add, buy, open, price: PRICE, odds: ODDS, pool: CASE_POOL, rarOf: (id) => RAR_OF[id] || null, RAR,
+    drawChest, fx, hasFx: (id) => !!HAS_FX[id], ids: allIds,
+    _set(n) { st.n = n; save(); }, _C: C, _st: st, _start: () => startOpen(), _tap: () => tapChest(), _view: (id) => openView(id),
+  };
 })();
 
 
