@@ -24439,7 +24439,8 @@ G.RU = {
     const ev = { score, uah, combo: J.combo, mult, bonus };
     G.events.emit('combo:cash', ev);
     if (G.progress && typeof G.progress.addMoney === 'function') { try { G.progress.addMoney(uah); } catch (e) { console.error('addMoney', e); } }
-    J.banner = { t0: now(), dur: 2.4, text: 'ВТІК!', sub: (mult >= 2 ? 'КОМБО x' + mult + '   ' : '') + '+' + score + ' очок   +' + uah + ' грн' };
+    if (!(G.modes && G.modes.active)) J.banner = { t0: now(), dur: 2.4, text: 'ВТІК!', // у ВТЕЧІ погоні постійно — великий банер не мозолить очі (там лише «+очки» над героєм)
+      sub: (mult >= 2 ? 'КОМБО x' + mult + '   ' : '') + '+' + score + ' очок   +' + uah + ' грн' };
     J.chaseScore = 0; J.combo = 0; J.comboT = 0;
     return ev;
   };
@@ -26552,7 +26553,7 @@ G.RU = {
       // Round 16: тривога без жодного пішого переслідувача (бус так і не доїхав) — тихо, без «ВТІК!»
       if (!wasLive) { G.events.emit('chase:cancel', ev); return; }
       G.events.emit('chase:end', ev);
-      if (success && G.ui && G.ui.toast) G.ui.toast('Відірвався! Вдала втеча', 2500);
+      if (success && G.ui && G.ui.toast && !(G.modes && G.modes.active)) G.ui.toast('Відірвався! Вдала втеча', 2500); // у ВТЕЧІ — без тосту щоразу
     },
     setWanted(v) {
       v = U.clamp(v | 0, 0, 3);
@@ -43397,7 +43398,7 @@ G.RU = {
       if (A && A.sfx) G.after(ms + far * 1400, () => { if (S && S.ev.air_raid) A.sfx(name, { vol: Math.min(1.1, v), far, near: far < 0.15 }); }, {});
     };
     const roll = Math.random();
-    if (roll < 0.3 && !R.list.some((q) => q.kind === 'shahed' && !q.down)) { shahedEpisode(R, snd); return; } // шахед: гул мопеда, силует у небі, ППО — іноді збиває
+    if ((roll < 0.5 || !R.sh1) && R.list.filter((q) => q.kind === 'shahed' && !q.down && !q.gone).length < 3) { R.sh1 = true; shahedEpisode(R, snd); return; } // частіше й до трьох у небі: перший — одразу на початку тривоги // шахед: гул мопеда, силует у небі, ППО — іноді збиває
     if (roll < 0.6) {                                  // збиття: спалах, іскри, дим, потім глухий вибух
       const n = Math.random() < 0.3 ? 2 : 1;
       for (let i = 0; i < n; i++) {
@@ -43673,7 +43674,7 @@ G.RU = {
   // відкриває вогонь трасерами в його бік і збиває (спалах, вибух), інакше пролітає і гул стихає
   function shahedEpisode(R, snd, must) {
     const dirR = Math.random() < 0.5, SPAN = 9 + Math.random() * 3, lead = must ? 2.2 : 3.2;
-    const y = 0.1 + Math.random() * 0.28, vx = (dirR ? 1 : -1) * 1.25 / SPAN;
+    const y = 0.2 + Math.random() * 0.24, vx = (dirR ? 1 : -1) * 1.25 / SPAN;
     const x0 = (dirR ? -0.12 : 1.12) - vx * lead;
     const f = { kind: 'shahed', t: 0, x0, y, vx, life: lead + SPAN, dir: dirR ? 1 : -1 };
     if (must) { f.dive = lead + SPAN * 0.28; f.must = true; f.y = 0.12 + Math.random() * 0.1; }    // сценарний прильот (місія 13)
@@ -45145,7 +45146,7 @@ G.RU = {
     if (S.firstChase[S.wave] == null) S.firstChase[S.wave] = Math.round(S.waveT * 10) / 10;
   });
   G.events.on('chase:end', (d) => { if (S && d && d.success) S.heat *= HEAT.escape; });
-  G.events.on('combo:cash', (d) => { onCombo(d); if (S && d && d.score > 0 && !S.caught) addScore('combo', Math.round(d.score), G.player, 'ВТІК! +' + Math.round(d.score), '#93c25b'); });
+  G.events.on('combo:cash', (d) => { onCombo(d); if (S && d && d.score > 0 && !S.caught) addScore('combo', Math.round(d.score), G.player, '+' + Math.round(d.score), '#93c25b'); });
   G.events.on('combo:update', onCombo);
   G.events.on('combo:add', onCombo);
   G.events.on('juice:nearmiss', (d) => { if (!S || S.caught) return; S.nearMisses++; addScore('near', 40 * S.wave, d && d.x != null ? d : G.player, '+' + 40 * S.wave, '#fde98f'); });
