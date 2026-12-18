@@ -1,6 +1,6 @@
 'use strict';
 window.TCK_WORLD_VER = '5e94b5005c';
-window.TCK_LVIV_VER = '9301f8125d';
+window.TCK_LVIV_VER = 'c1febaea9a';
 /* ===== 00_core.js ===== */
 // 00_core.js — game-architect
 // Двигун: G, cfg, цикл з фіксованим кроком, масштаб, input, події, камера,
@@ -15844,9 +15844,9 @@ G.RU = {
           const tx = db.transaction('c', 'readwrite'), st = tx.objectStore('c'), kr = st.getAllKeys();
           kr.onsuccess = () => {
             const has = new Set();
-            if (0) // @chunkver-skip-line (старий рядок нижче лишається для хешу, але не виконується)
+            if (0) // @chunkver-skip-line @lvver-skip-line (старий рядок нижче лишається для хешу, але не виконується)
             for (const key of kr.result || []) { const s2 = String(key); if (s2.indexOf(CC.ver + '|') === 0) has.add(s2); else st.delete(key); } // стара версія — геть
-            { const cty = (k2) => (k2.indexOf('lviv-') === 0 ? 'lviv' : k2.indexOf('odesa-') === 0 ? 'odesa' : 'kyiv'), me = ODESA ? 'odesa' : LVIV ? 'lviv' : 'kyiv'; for (const key of kr.result || []) { const s2 = String(key); if (s2.indexOf(CC.ver + '|') === 0) has.add(s2); else if (cty(s2) === me) st.delete(key); } } // @chunkver-skip-line кожне місто тримає свою карту: перехід Київ ↔ Львів більше не стирає кеш іншого міста
+            { const cty = (k2) => (k2.indexOf('lviv-') === 0 ? 'lviv' : k2.indexOf('odesa-') === 0 ? 'odesa' : 'kyiv'), me = ODESA ? 'odesa' : LVIV ? 'lviv' : 'kyiv'; for (const key of kr.result || []) { const s2 = String(key); if (s2.indexOf(CC.ver + '|') === 0) has.add(s2); else if (cty(s2) === me) st.delete(key); } } // @chunkver-skip-line @lvver-skip-line кожне місто тримає свою карту: перехід Київ ↔ Львів більше не стирає кеш іншого міста
             CC.has = has; CC.db = db;
             setTimeout(bldPreload, 0);
           };
@@ -45526,6 +45526,16 @@ G.RU = {
     if (o.type === 'rescue') return o.ph === 1 ? S.goal : mk(o.x, o.y, 'КУМ');
     if (o.type === 'zone') return mk(o.x, o.y, 'ЗОНА');
     if (o.type === 'keys') return mk(o.x, o.y, o.ph ? 'КЛЮЧІ' : 'КЛЮЧНИК');
+    if (o.type === 'hide') { // «ПЕРЕЧЕКАЙ»: поки бачать — стрілка на найближчий сховок (раніше стрілки не було взагалі)
+      const p = G.player; if (!p || o.ph || p.hidden) { o.hs = null; return null; }
+      const now = G.realTime || 0;
+      if (!o.hs || now - (o.hsT || 0) > 1 || Math.hypot(o.hs.x - p.x, o.hs.y - p.y) < 10) {
+        o.hsT = now; o.hs = null;
+        const h = G.world && G.world.nearestHide ? G.world.nearestHide(p.x, p.y, 600) : null;
+        if (h) o.hs = mk(h.x, h.y, 'СХОВОК');
+      }
+      return o.hs;
+    }
     return null;
   }
   function objLine() {
@@ -45534,7 +45544,7 @@ G.RU = {
     if (o.type === 'parcel') return o.carrier ? 'НЕСИ ПОСИЛКУ: ' + (S.goal.short || 'точка') : 'ЗАБЕРИ ПОСИЛКУ';
     if (o.type === 'rescue') return o.ph === 1 ? 'ВЕДИ КУМА: ' + (S.goal.short || 'точка') : 'ВІДБИЙ КУМА';
     if (o.type === 'zone') return 'ЗОНА ' + s(o.prog);
-    if (o.type === 'hide') return (o.ph ? 'НЕ БАЧАТЬ ' : 'БАЧАТЬ! ') + s(o.prog);
+    if (o.type === 'hide') return (o.ph ? 'НЕ БАЧАТЬ ' : 'СХОВАЙСЯ! ') + s(o.prog);
     if (o.type === 'keys') return o.ph ? 'ХАПАЙ КЛЮЧІ!' : 'ВИРУБИ КЛЮЧНИКА';
     return '';
   }
