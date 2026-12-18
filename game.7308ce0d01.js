@@ -45402,7 +45402,8 @@ G.RU = {
       }, {});
     }
     if (p && !first) {
-      p.heal(p.maxHp * 0.3); // Round 20: передих між хвилями — +30% здоровʼя
+      p.heal(p.maxHp); p.invuln = Math.max(p.invuln || 0, 2); // передих між хвилями — повне здоровʼя (ТЦК у бусах тепер більше)
+      if (G.ui && G.ui.bubble) G.ui.bubble(p, '+ здоровʼя', 1400);
       if (stacks('shawarma')) p.heal(30 * stacks('shawarma'));
       if (stacks('radar')) p.addBuff('radar', 25);
       if (stacks('hood')) p.addBuff('disguise', 15);
@@ -45737,7 +45738,7 @@ G.RU = {
         let img = null; try { img = G.sprites.get('npc', { variant: 'man', skin: 2, dir: s.ph === 1 ? (s.left ? 'left' : 'right') : 'down', frame: s.ph === 1 && s.mv ? Math.floor(t * 8) % 4 : 0 }); } catch (e) { img = null; }
         if (img) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y + 2, 6, 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.drawImage(img, x - (img.width >> 1), y + 3 - img.height); }
         if (s.ph === 0) { // «Допоможіть!» + шкала звільнення
-          if (s.prog > 0 && s.need) { R(-11, y - 46, 22, 3, '#120a18'); R(-10, y - 45, Math.round(20 * Math.min(1, s.prog / s.need)), 1, '#93c25b'); }
+          if (s.prog > 0 && s.need) { R(-11, -46, 22, 3, '#120a18'); R(-10, -45, Math.round(20 * Math.min(1, s.prog / s.need)), 1, '#93c25b'); }
         }
       } else if (s.type === 'keys') {
         const oy = s.ph === 0 ? -48 + Math.round(Math.sin(t * 5) * 2) : -7 - Math.round(Math.abs(Math.sin(t * 5)) * 2);
@@ -46686,7 +46687,7 @@ G.RU = {
       if (pur && nb >= 2) { S.panicT = 1.5; if (G.audio.current !== 'panic') G.audio.music('panic'); }
       else if (S.panicT > 0) { S.panicT -= pur ? dt : 1; if (S.panicT <= 0 && G.audio.current === 'panic') G.audio.music(pur ? 'chase' : 'calm'); }
     }
-    if (S.obj) { objUpdate(dt, p); if (!S.cleared && S.obj && !S.late && S.waveT >= S.waveDur) goLate(); S.overtime = S.late; return; }
+    if (S.obj) { objUpdate(dt, p); if (S.objEnt && S.objEnt.alive) S.objEnt.sync(); /* кум/посилка рухаються — сутність за ними (інакше її відсікає камера і вона «зникає») */ if (!S.cleared && S.obj && !S.late && S.waveT >= S.waveDur) goLate(); S.overtime = S.late; return; }
     // точка евакуації
     if (S.goalAlt && !p.hidden && !p.riding && Math.hypot(p.x - S.goalAlt.x, p.y - S.goalAlt.y) < 28) { S.goal = S.goalAlt; S.goalAlt = null; S.altTaken = true; S.holdT = 0; S.holdIn = false; big('РИЗИК ×2!', 900, { color: '#f7c948', size: 18 }); }
     const g = S.goal;
