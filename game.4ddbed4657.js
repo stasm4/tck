@@ -38373,9 +38373,9 @@ G.RU = {
   // Преміум «Білого квитка» — ЛИШЕ за гроші (159 грн, оплата з'явиться у версії для Google Play). Поки оплати нема,
   // преміум не видається нічим: ні тестовим посиланням, ні з консолі. Хто отримав його раніше безкоштовно (тест-посилання),
   // втрачає преміум, улюбленців і скіни пасу; «накручений» тестом досвід скидається — рівні треба заробити завданнями.
-  const PAID = false;
+  // st.paid = 1 — преміум куплено через Google Play (перевіряється listPurchases у додатку)
   if (G.author) { st.prem = true; st.xp = Math.max(st.xp, LV_XP * MAXL); } // посилання автора: повний пас для тестів
-  else if (!PAID && (st.prem || st.xp > LV_XP * 29)) {
+  else if (!st.paid && (st.prem || st.xp > LV_XP * 29)) {
     st.prem = false; st.gotP = []; st.pets = []; st.pet = null;
     if (st.xp > LV_XP * 29) { st.xp = 0; st.got = []; }
     st.revoke = 1;
@@ -38385,6 +38385,38 @@ G.RU = {
   const sfx = (n) => { try { G.audio && G.audio.sfx && G.audio.sfx(n); } catch (e) { /* */ } };
   const toast = (t, ms) => { try { G.ui && G.ui.toast && G.ui.toast(t, ms || 2400); } catch (e) { /* */ } };
   const P = () => G.progress;
+
+  // ── оплата преміуму через Google Play (TWA + Digital Goods API, товар premium_pass) ──
+  const SKU = 'premium_pass', PLAY = 'https://play.google.com/billing';
+  const bill = { svc: null, price: null, busy: false };
+  const priceTxt = () => bill.price || (PREM_PRICE + ' грн');
+  function grantPrem() { if (st.prem && st.paid) return false; st.prem = true; st.paid = 1; st.revoke = 0; save(); return true; }
+  async function checkOwned() {
+    if (!bill.svc) return false;
+    try { const ps = await bill.svc.listPurchases(); if (ps && ps.some((x) => x.itemId === SKU)) { grantPrem(); return true; } } catch (e) { /* */ }
+    return false;
+  }
+  (async () => {
+    try {
+      if (G.author || !('getDigitalGoodsService' in window)) return;
+      const svc = await window.getDigitalGoodsService(PLAY); if (!svc) return;
+      bill.svc = svc;
+      try { const d = await svc.getDetails([SKU]); const pr = d && d[0] && d[0].price; if (pr) bill.price = (Math.round(+pr.value * 100) % 100 ? (+pr.value).toFixed(2) : Math.round(+pr.value)) + (pr.currency === 'UAH' ? ' грн' : ' ' + pr.currency); } catch (e) { /* */ }
+      await checkOwned();
+    } catch (e) { /* не в додатку з Google Play */ }
+  })();
+  async function buyPrem() {
+    if (!bill.svc || bill.busy) return;
+    bill.busy = true;
+    try {
+      const req = new PaymentRequest([{ supportedMethods: PLAY, data: { sku: SKU } }], { total: { label: 'Total', amount: { currency: 'UAH', value: '0' } } });
+      const res = await req.show();
+      await res.complete('success');
+      if (await checkOwned()) { S.pop = false; sfx('unlock'); toast('ПРЕМІУМ «БІЛИЙ КВИТОК» ВІДКРИТО! Забирай нагороди', 3500); }
+      else toast('Оплата обробляється — зайди в пас трохи пізніше', 3500);
+    } catch (e) { toast('Покупку скасовано', 1800); }
+    bill.busy = false;
+  }
 
   // ── нагороди за рівні ──
   // k: 'money' (n грн), 'acc' (id одягу), 'pet' (id улюбленця)
@@ -38953,7 +38985,7 @@ G.RU = {
     SEASON, MAXL, LV_XP, PETS, REW,
     get level() { return level(); }, get xp() { return st.xp; }, get cur() { return lvCur(); },
     get canClaim() { return canClaim(); }, get pet() { return st.pet; }, get pets() { return st.pets.slice(); }, PET_SC: (id) => (PETS[id] && PETS[id].cardSc) || 2, PET_MENU: (id) => ({ sc: (PETS[id] && PETS[id].menuSc) || 1, still: !!(PETS[id] && PETS[id].menuStill), fly: !!(PETS[id] && PETS[id].menuFly) }), PET_LVL: { patron: 1, cat: 10, pigeon: 20, petryk: 30 }, PET_FREE: { petryk: 1 },
-    got: (L, tr) => gotList(tr).indexOf(L) >= 0, get premium() { return !!st.prem; }, PREM_PRICE, FREE, PREM,
+    got: (L, tr) => gotList(tr).indexOf(L) >= 0, get premium() { return !!st.prem; }, get canBuy() { return !!bill.svc; }, buy: () => buyPrem(), PREM_PRICE, FREE, PREM,
     setPet(id) { st.pet = id && st.pets.indexOf(id) >= 0 ? id : null; save(); },
     claim, claimAll, weekly, addXp, drawPet, petRaw, petImg, daysLeft, weekDaysLeft, rewName,
     _reset() { st = { s: SEASON.id, xp: 0, got: [], gotP: [], prem: false, wk: { key: '', list: [] }, pets: [], pet: null }; save(); },
@@ -39103,7 +39135,7 @@ G.RU = {
       u.rect(ctx, 'rgba(255,255,255,' + (0.2 + 0.2 * sh) + ')', r.x + 1, r.y + 1, r.w - 2, 7);
       const sx = (S.t * 90) % (r.w + 40) - 20; if (sx > 0 && sx < r.w - 8) u.rect(ctx, 'rgba(255,255,255,0.45)', r.x + sx, r.y + 2, 5, r.h - 4);
       u.icon(ctx, 'star', r.x + 6, r.y + 6);
-      u.text(ctx, 'ПРЕМІУМ · ' + PREM_PRICE + ' грн', r.x + r.w / 2 + 6, r.y + 6, { size: 8, align: 'center', color: '#3a1a00' });
+      u.text(ctx, 'ПРЕМІУМ · ' + priceTxt(), r.x + r.w / 2 + 6, r.y + 6, { size: 8, align: 'center', color: '#3a1a00' });
     }
   }
   // Round 60: завдання — удвічі більший шрифт (просили: легше читати); щоденні й тижневі — дві вкладки на всю ширину
@@ -39148,9 +39180,17 @@ G.RU = {
     const L = ['• пес Патрон уже на 1-му рівні, кіт і папуга', '• 4 яскраві скіни: Козак Мамай, Кіберкозак,', '   Капітан Слава, Мольфар', '• корона, вишиванка, до 1000 грн за рівень', '• ЛЕГЕНДАРНИЙ скін на 30-му рівні'];
     L.forEach((t, i) => u.text(ctx, t, x + 20, y + 30 + i * 13, { size: 8, color: i === 4 ? '#ffe070' : '#e8dcc8' }));
     const sk = skinImg('cat_ryzhyk'); if (sk) { ctx.imageSmoothingEnabled = false; ctx.drawImage(sk, x + w - 64, y + 26, sk.width * 2.4, sk.height * 2.4); u.text(ctx, 'ЛЕГЕНДАРНИЙ', x + w - 40, y + 102, { size: 7, align: 'center', color: '#ffe070' }); }
-    u.text(ctx, PREM_PRICE + ' грн · купити можна буде у версії для Google Play', W / 2, y + h - 30, { size: 8, align: 'center', color: '#93c25b' });
-    u.text(ctx, G.touch && G.touch.active ? 'Торкнись, щоб закрити' : 'Клік або Esc — закрити', W / 2, y + h - 14, { size: 7, align: 'center', color: '#8c8494' });
+    if (bill.svc) {
+      const b = buyR(), pl = 0.5 + 0.5 * Math.sin(G.realTime * 5);
+      u.rect(ctx, '#120a18', b.x - 1, b.y - 1, b.w + 2, b.h + 2); u.rect(ctx, bill.busy ? '#6a6a6a' : pl > 0.5 ? '#6fb04a' : '#5a9a3c', b.x, b.y, b.w, b.h);
+      u.text(ctx, bill.busy ? 'ЗАЧЕКАЙ…' : 'КУПИТИ · ' + priceTxt(), b.x + b.w / 2, b.y + 6, { size: 9, align: 'center', color: '#fff8e0' });
+      u.text(ctx, G.touch && G.touch.active ? 'Торкнись поза кнопкою — закрити' : 'Esc — закрити', W / 2, y + h + 6, { size: 7, align: 'center', color: '#8c8494' });
+    } else {
+      u.text(ctx, priceTxt() + ' · купити можна в додатку з Google Play', W / 2, y + h - 30, { size: 8, align: 'center', color: '#93c25b' });
+      u.text(ctx, G.touch && G.touch.active ? 'Торкнись, щоб закрити' : 'Клік або Esc — закрити', W / 2, y + h - 14, { size: 7, align: 'center', color: '#8c8494' });
+    }
   }
+  const buyR = () => { const W = VW(), H = VH(), y = Math.round(H / 2 - 75); return { x: Math.round(W / 2 - 80), y: y + 150 - 34, w: 160, h: 22 }; };
   function clickCard(L, tr) {
     const r = (tr === 'p' ? PREM : FREE)[L]; if (!r) return;
     if (gotList(tr).indexOf(L) >= 0) { if (r.k === 'pet') { G.pass.setPet(st.pet === r.id ? null : r.id); sfx('click'); toast(st.pet ? PETS[r.id].name + ' тепер з тобою' : 'Улюбленець відпочиває вдома', 1800); } return; }
@@ -39160,7 +39200,7 @@ G.RU = {
   }
   G.scenes.pass = {
     enter() {
-      S.t = 0; S.drag = null; S.pop = false; S.free = false; S.wheel = 0; ensureWeek();
+      S.t = 0; S.drag = null; S.pop = false; S.free = false; S.wheel = 0; ensureWeek(); if (!st.prem) checkOwned();
       let L = Math.min(MAXL, level() + 1), row = 'f';
       for (let i = 1; i <= level(); i++) { if (st.got.indexOf(i) < 0) { L = i; row = 'f'; break; } if (st.prem && st.gotP.indexOf(i) < 0) { L = i; row = 'p'; break; } }
       S.sel = L; S.row = row; focusOn(L); if (G.ui) G.ui.reset();
@@ -39169,7 +39209,7 @@ G.RU = {
     update(dt, realDt) {
       S.t += realDt || dt;
       const I = G.input, m = I.mouse, rd = realDt || dt, inR = (r) => U().inRect(m.x, m.y, r);
-      if (S.pop) { if (m.clicked || I.pressed('pause') || I.pressed('confirm')) { I.consume('pause'); S.pop = false; sfx('click'); } return; }
+      if (S.pop) { if (bill.svc && m.clicked && inR(buyR())) { sfx('click'); buyPrem(); return; } if (bill.busy) return; if (m.clicked || I.pressed('pause') || I.pressed('confirm')) { I.consume('pause'); S.pop = false; sfx('click'); } return; }
       if (I.pressed('pause')) { I.consume('pause'); sfx('click'); G.setState('menu'); return; }
       if (m.clicked) {
         if (inR(backR())) { sfx('click'); G.setState('menu'); return; }
@@ -42457,7 +42497,7 @@ G.RU = {
         const vk = vkSpot(), q = vk ? vk.q : escapeSpot() || poi('home');
         S.arresting = false;
         p.caught = false; p.hidden = false; p.invuln = Math.max(p.invuln || 0, 3);
-        if (vk) { try { G.addEntity(new VkSign(vk.d.x, vk.d.y)); } catch (e) { console.warn('vk sign', e); } }
+        if (vk && !(G.entities || []).some((e) => e instanceof VkSign && e.alive !== false)) { try { G.addEntity(new VkSign(vk.d.x, vk.d.y)); } catch (e) { console.warn('vk sign', e); } }
         if (q) { p.x = q.x; p.y = q.y; p.vx = p.vy = 0; p.dir = 'down'; if (G.camera && G.camera.follow) G.camera.follow(p, true); }
         // улюбленець не лишається там, де героя спакували (поза кадром він не рухається) — поруч із героєм
         for (const e of G.entities) if (e.kind === 'pet' && e.alive && q) { e.x = q.x - 14; e.y = q.y + 5; e.st = 'follow'; e.tg = null; }
@@ -44340,6 +44380,8 @@ G.RU = {
   // ── слухачі ──
   G.events.on('run:start', () => {
     restoreSight();
+    // військкомат стоїть у Києві завжди (вивіска над тими самими дверима, що й у місії «Військкомат»)
+    if (G.city === 'kyiv') G.after(50, () => { try { const vk = vkSpot(); if (vk && !(G.entities || []).some((e) => e instanceof VkSign && e.alive !== false)) G.addEntity(new VkSign(vk.d.x, vk.d.y)); } catch (e) { /* */ } }, {});
     S = freshState();
     // місія може починатися не з дому (Частина 2, місія 1 — з лісу) і з малим здоров'ям
     const mm = G.run && G.run.mission, pl = G.player;
