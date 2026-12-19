@@ -38690,6 +38690,10 @@ G.RU = {
     { id: 'w_daily', kind: 'daily', need: 3, text: 'Зіграй щоденну втечу 3 рази', off: true },
     { id: 'w_esc', kind: 'escRun', need: 3, abs: true, text: 'Втечи 3 рази за один забіг' },
     { id: 'w_combo', kind: 'combo', need: 5, abs: true, text: 'Зроби комбо ×5' },
+    { id: 'w_punch', kind: 'punch', need: 30, text: 'Влуч кулаком 30 разів' },
+    { id: 'w_lost', kind: 'lost', need: 15, text: 'Відірвись від погоні 15 разів' },
+    { id: 'w_dodge', kind: 'dodge', need: 15, text: 'Ухились від ТЦК 15 разів' },
+    { id: 'w_scoot', kind: 'scoot', need: 5, text: 'Покатайся на самокаті 5 разів' },
   ];
   const WEEK_BY = {}; for (const w of WEEK) WEEK_BY[w.id] = w;
   function hash(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; }
@@ -39141,34 +39145,78 @@ G.RU = {
   // Round 60: завдання — удвічі більший шрифт (просили: легше читати); щоденні й тижневі — дві вкладки на всю ширину
   const TROW = 27;
   const subR = (i) => ({ x: 14 + i * 128, y: 81, w: 122, h: 17 });
+  // Round 61: завдання — картки: іконка, жирна назва, товста смужка прогресу з лічильником, плашка нагороди
+  function taskIcon(t) {
+    const s = (t.text || '').toLowerCase(), k = t.kind || '';
+    if (k === 'ko' || /нокаут|удар|бійк/.test(s)) return 'fist';
+    if (k === 'vault' || /лавк|перестриб/.test(s)) return 'run';
+    if (k === 'dash' || /ривк/.test(s)) return 'dash';
+    if (k === 'hide' || /сховай/.test(s)) return 'hood';
+    if (k === 'slip' || /банан/.test(s)) return 'banana';
+    if (k === 'survive' || /протримай/.test(s)) return 'clock';
+    if (k === 'star3' || /★|зір/.test(s)) return 'star';
+    if (k === 'throw' || /кинь/.test(s)) return 'bolt';
+    if (k === 'mission' || /місі/.test(s)) return 'clip';
+    if (k === 'punch' || /кулак/.test(s)) return 'fist';
+    if (k === 'lost' || /відірвись/.test(s)) return 'dash';
+    if (k === 'dodge' || /ухились/.test(s)) return 'eye';
+    if (k === 'scoot' || /самокат/.test(s)) return 'run';
+    if (k === 'wave' || /хвил|втеч/.test(s)) return 'tck';
+    if (/грн|гроші|заробі|монет/.test(s)) return 'coin';
+    if (/автобус|бус/.test(s)) return 'bus';
+    return 'run';
+  }
   function taskRow(ctx, x, y, w, t, xp, h) {
-    const u = U(); h = h || TROW;
-    u.rect(ctx, '#120a18', x - 1, y - 1, w + 2, h + 2); u.rect(ctx, t.done ? 'rgba(40,64,40,0.96)' : 'rgba(44,32,58,0.96)', x, y, w, h);
-    const cy = y + Math.round(h / 2);
-    if (t.done) u.icon(ctx, 'check', x + 6, cy - 4); else { u.rect(ctx, '#8c8494', x + 6, cy - 5, 9, 9); u.rect(ctx, '#2c203a', x + 7, cy - 4, 7, 7); }
-    // [текст + смужка] [прогрес] [+досвід]
-    const rw = u.measure('+' + xp, 14, { bold: false }) + 10, pr = t.prog || (t.cur + '/' + t.need), pw = Math.max(44, u.measure(pr, 10) + 12);
-    const tw = w - 21 - rw - pw;
-    let tx = t.text; while (tx.length > 6 && u.measure(tx, 14, { bold: false }) > tw) tx = tx.slice(0, -2) + '…';
-    u.text(ctx, tx, x + 21, y + 1, { size: 14, bold: false, color: t.done ? '#b8e8a0' : '#ffffff' });
-    const k = Math.min(1, t.cur / t.need);
-    u.rect(ctx, '#1a1222', x + 21, y + h - 4, tw, 3); u.rect(ctx, t.done ? '#93c25b' : '#7fd0ff', x + 21, y + h - 4, Math.round(tw * k), 3);
-    u.text(ctx, pr, x + w - rw - pw / 2, cy - 5, { size: 10, align: 'center', color: t.done ? '#b8e8a0' : '#e8dcc8' });
-    u.text(ctx, '+' + xp, x + w - 6, cy - 9, { size: 14, bold: false, align: 'right', color: '#7fd0ff' });
+    const u = U(), done = !!t.done, k = Math.min(1, t.cur / t.need);
+    const acc = done ? '#93c25b' : k > 0 ? '#7fd0ff' : '#6a5a82';
+    // тінь, рамка, фон із світлішою верхньою смугою, кольорова планка ліворуч
+    u.rect(ctx, 'rgba(0,0,0,0.35)', x + 2, y + 3, w, h);
+    u.rect(ctx, '#120a18', x - 1, y - 1, w + 2, h + 2);
+    u.rect(ctx, done ? '#24382a' : '#2c2140', x, y, w, h);
+    u.rect(ctx, done ? 'rgba(147,194,91,0.12)' : 'rgba(255,255,255,0.05)', x, y, w, Math.round(h / 2));
+    u.rect(ctx, acc, x, y, 3, h);
+    // іконка в квадратній плитці
+    const cm = h < 34, pad = cm ? 3 : 5, ts = h - pad * 2, ix = x + 8, iy = y + pad;
+    u.rect(ctx, '#120a18', ix - 1, iy - 1, ts + 2, ts + 2); u.rect(ctx, done ? '#3a5a32' : '#433460', ix, iy, ts, ts);
+    u.rect(ctx, 'rgba(255,255,255,0.08)', ix, iy, ts, 2);
+    const inm = done ? 'check' : taskIcon(t), isz = u.iconSize ? u.iconSize(inm) : { w: 7, h: 7 };
+    let isc = 3; while (isc > 1 && Math.max(isz.w, isz.h) * isc > ts - 4) isc--;
+    u.icon(ctx, inm, ix + Math.round((ts - isz.w * isc) / 2), iy + Math.round((ts - isz.h * isc) / 2), isc);
+    // плашка нагороди праворуч
+    const rw = cm ? 50 : 66, rh2 = cm ? h - 6 : 22, rx = x + w - rw - 6, ry = y + Math.round((h - rh2) / 2);
+    u.rect(ctx, '#120a18', rx - 1, ry - 1, rw + 2, rh2 + 2); u.rect(ctx, done ? '#4f8a36' : '#1e4a6a', rx, ry, rw, rh2); u.rect(ctx, 'rgba(255,255,255,0.13)', rx, ry, rw, 3);
+    if (done) u.text(ctx, 'ГОТОВО', rx + rw / 2, ry + Math.round(rh2 / 2) - 4, { size: 8, align: 'center', color: '#eaffd8', shadow: true });
+    else if (cm) u.text(ctx, '+' + xp, rx + rw / 2, ry + Math.round(rh2 / 2) - 5, { size: 10, align: 'center', color: '#bfe9ff', shadow: true });
+    else if (t.reward) { u.text(ctx, '+' + xp + ' досвіду', rx + rw / 2, ry + 3, { size: 7, align: 'center', color: '#bfe9ff' }); u.text(ctx, '+' + t.reward + ' грн', rx + rw / 2, ry + 12, { size: 7, align: 'center', color: '#f7c948' }); }
+    else { u.text(ctx, '+' + xp, rx + rw / 2, ry + 2, { size: 10, align: 'center', color: '#bfe9ff', shadow: true }); u.text(ctx, 'досвіду', rx + rw / 2, ry + 13, { size: 7, align: 'center', color: '#8fc7e4' }); }
+    // назва, лічильник і смужка прогресу
+    const tx0 = ix + ts + 8, tw = rx - 9 - tx0, pr = t.prog || (t.cur + '/' + t.need);
+    const big = h >= 40, fs = big ? 14 : 10, fo = { size: fs, bold: true };
+    const prw = cm ? u.measure(pr, 8) + 8 : 0;
+    let tx = t.text; while (tx.length > 6 && u.measure(tx, fs, fo) > tw - prw) tx = tx.slice(0, -2) + '…';
+    const bh = cm ? 5 : 9, by = cm ? y + h - bh - 4 : y + Math.round(h / 2) + (big ? 6 : 3);
+    const tyy = cm ? y + 3 : y + Math.round(h / 2) - (big ? 17 : 11);
+    u.text(ctx, tx, tx0, tyy, { size: fs, bold: true, color: done ? '#c8f0a8' : '#fbf6ea', shadow: true });
+    u.rect(ctx, '#120a18', tx0 - 1, by - 1, tw + 2, bh + 2); u.rect(ctx, '#1a1222', tx0, by, tw, bh);
+    if (k > 0) { const fw = Math.max(2, Math.round(tw * k)); u.rect(ctx, done ? '#6fb04a' : '#3f8fc8', tx0, by, fw, bh); u.rect(ctx, 'rgba(255,255,255,0.25)', tx0, by, fw, cm ? 1 : 2); }
+    if (cm) u.text(ctx, pr, tx0 + tw, tyy + 1, { size: 8, align: 'right', color: done ? '#c8f0a8' : '#e8dcc8' });
+    else u.text(ctx, pr, tx0 + tw - 4, by + 1, { size: 7, align: 'right', color: '#ffffff', outline: '#120a18' });
   }
   function drawTasks(ctx) {
-    const u = U(), W = VW(), x0 = 14, w = W - 28, y0 = 102;
+    const u = U(), W = VW(), H = VH(), x0 = 14, w = W - 28, y0 = 103;
     const ds = (P() && P().challenges) ? P().challenges() : [], wk = weekly();
     const cnt = (L) => L.filter((t) => t.done).length + '/' + L.length;
-    ['ЩОДЕННІ ' + cnt(ds), 'ТИЖНЕВІ ' + cnt(wk)].forEach((lab, i) => {
+    ['ЩОДЕННІ  ' + cnt(ds), 'ТИЖНЕВІ  ' + cnt(wk)].forEach((lab, i) => {
       const r = subR(i), on = (S.tt || 0) === i;
       u.rect(ctx, '#120a18', r.x - 1, r.y - 1, r.w + 2, r.h + 2); u.rect(ctx, on ? '#f7c948' : 'rgba(40,30,52,0.95)', r.x, r.y, r.w, r.h);
-      u.text(ctx, lab, r.x + r.w / 2, r.y + 4, { size: 10, align: 'center', color: on ? '#3a1a00' : '#e8dcc8' });
+      if (on) u.rect(ctx, '#ffe58a', r.x, r.y, r.w, 5);
+      u.text(ctx, lab, r.x + r.w / 2, r.y + 5, { size: 8, align: 'center', color: on ? '#3a1a00' : '#b4abb2' });
     });
-    const info = (S.tt || 0) === 0 ? 'нові щодня · усі три — ще +' + XP.dailyAll : 'нові через ' + weekDaysLeft() + ' дн.';
-    u.text(ctx, info, W - 14, 85, { size: 10, align: 'right', color: '#b4abb2' });
-    if ((S.tt || 0) === 0) ds.forEach((t, i) => taskRow(ctx, x0, y0 + i * 36, w, t, XP.daily, 32));
-    else wk.forEach((t, i) => taskRow(ctx, x0, y0 + i * 28, w, t, XP.weekly, 27));
+    const info = (S.tt || 0) === 0 ? 'нові щодня · за всі три ще +' + XP.dailyAll : 'нові через ' + weekDaysLeft() + ' дн.';
+    u.text(ctx, info, W - 14, 86, { size: 8, align: 'right', color: '#8fc7e4' });
+    const L = (S.tt || 0) === 0 ? ds : wk, xp = (S.tt || 0) === 0 ? XP.daily : XP.weekly;
+    const gap = L.length > 3 ? 3 : 5, avail = H - 30 - y0, rh = Math.max(20, Math.min(44, Math.floor((avail - gap * (L.length - 1)) / Math.max(1, L.length))));
+    L.forEach((t, i) => taskRow(ctx, x0, y0 + i * (rh + gap), w, t, xp, rh));
   }
   function drawPop(ctx) {
     if (!S.pop) return;
@@ -39506,6 +39554,10 @@ G.RU = {
     { id: 'daily', kind: 'daily', need: 1, reward: 30, text: 'Зіграй щоденну втечу', off: true },
     { id: 'star3', kind: 'star3', need: 1, reward: 60, text: 'Отримай 3 ★ у місії', off: true },
     { id: 'throw5', kind: 'throw', need: 3, reward: 30, text: 'Кинь 3 предмети' },
+    { id: 'punch5', kind: 'punch', need: 5, reward: 35, text: 'Влуч кулаком 5 разів' },
+    { id: 'lost3', kind: 'lost', need: 3, reward: 45, text: 'Відірвись від погоні 3 рази' },
+    { id: 'dodge3', kind: 'dodge', need: 3, reward: 40, text: 'Ухились від ТЦК 3 рази' },
+    { id: 'scoot1', kind: 'scoot', need: 1, reward: 35, text: 'Покатайся на самокаті' },
   ];
   const CHAL_BY_ID = {};
   for (const c of CHAL) CHAL_BY_ID[c.id] = c;
@@ -40267,6 +40319,11 @@ G.RU = {
       G.events.on('player:dash', () => { D.counters.dashes++; if (inPlayRun()) chalEvent('dash'); });
       const onVault = () => { D.counters.vaults++; if (inPlayRun()) chalEvent('vault'); else persist(); };
       G.events.on('player:vault', onVault);
+      // Round 61: нові види завдань
+      G.events.on('player:punch', (d) => { if (inPlayRun() && d && d.hits > 0) chalEvent('punch'); });
+      G.events.on('tck:lost', () => { if (inPlayRun()) chalEvent('lost'); });
+      G.events.on('player:dodge', () => { if (inPlayRun()) chalEvent('dodge'); });
+      G.events.on('scoot:start', () => { if (inPlayRun()) chalEvent('scoot'); });
       const onCombo = (d) => {
         d = d || {};
         const m = Math.floor(+(d.mult != null ? d.mult : d.combo != null ? d.combo : d.x != null ? d.x : d.count) || 0);
