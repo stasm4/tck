@@ -1,6 +1,7 @@
 'use strict';
 window.TCK_WORLD_VER = '5e94b5005c';
-window.TCK_LVIV_VER = 'c1febaea9a';
+window.TCK_LVIV_VER = '9e0dd04183';
+window.TCK_ODESA_VER = 'a488863b';
 /* ===== 00_core.js ===== */
 // 00_core.js — game-architect
 // Двигун: G, cfg, цикл з фіксованим кроком, масштаб, input, події, камера,
@@ -27,6 +28,7 @@ window.TCK_LVIV_VER = 'c1febaea9a';
   };
   try { if (/[?&#]winter=0\b/.test(String(window.location && window.location.search || '') + String(window.location && window.location.hash || ''))) G.cfg.WINTER = false; } catch (e) { /* */ }
 
+  try { const se = localStorage.getItem('tck_season'); if (se === 'spring' || se === 'summer' || se === 'autumn') { G.cfg.WINTER = false; G.cfg.SEASON = se; } } catch (e) { /* */ } // пора року ВТЕЧІ (99_main) @chunkver-skip-line @lvver-skip-line
   try { G._q0 = window.location.search; } catch (e) { G._q0 = ''; } // @chunkver-skip-line @lvver-skip-line
   // ── посилання автора (для тестів, лише на цьому пристрої) ──
   // ?author=КЛЮЧ — режим автора: усі місії пройдені, усе куплено, пас «Білий квиток» повний (преміум + 30 рівнів)
@@ -39,6 +41,7 @@ window.TCK_LVIV_VER = 'c1febaea9a';
       document.cookie = 'tck_nick=;path=/;max-age=0'; clean = true; G._bootMsg = 'fresh';
       localStorage.setItem('tck_wipe', String(Date.now())); // інші відкриті вкладки з грою перезавантажаться (інакше запишуть старе назад)
     }
+    if (q.get('author') === AK) { if (q.get('bosses') === '0') localStorage.setItem('tck_author_nb', 'new'); else localStorage.removeItem('tck_author_nb'); } // &bosses=0 — усе відкрито, КРІМ скінів босів @chunkver-skip-line @lvver-skip-line
     if (q.get('author') === AK) { localStorage.setItem('tck_author', '1'); clean = true; G._bootMsg = 'author'; localStorage.setItem('tck_wipe', String(Date.now())); }
     if (clean && history.replaceState) history.replaceState(null, '', window.location.pathname);
     // інша вкладка стерла/змінила збереження — ця перезавантажується, щоб не перезаписати його старими даними
@@ -703,6 +706,9 @@ window.TCK_LVIV_VER = 'c1febaea9a';
     } catch (e) { _mob = false; }
     return _mob;
   };
+  // телефони: без важких шарів на весь екран (туман у 2 шари, марево, спалахи), частинок менше. 1 — iPhone, 2 — Android
+  let _lite = null;
+  G.fxLite = function () { if (_lite === null) { _lite = !G.isMobile() ? 0 : /Android/i.test(String(navigator.userAgent || '')) ? 2 : 1; } return _lite; };
   G.gfx = (function () {
     const LV = ['min', 'low', 'medium', 'high', 'ultra'];
     // maxScale — межа множника буфера екрана (×логічні 480×270); light — 2 повне світло, 1 без дорогих режимів
@@ -746,7 +752,7 @@ window.TCK_LVIV_VER = 'c1febaea9a';
         if (ios) return 'medium';
         if (hwc <= 2 || mem <= 1) return (touch || small) ? 'min' : 'medium';
         // Round 35: сенсорні пристрої стартують обережно — монітор підніме якість, якщо кадри встигають
-        if (touch || small) return (hwc <= 4 || mem <= 2) ? 'min' : (hwc >= 8 && mem >= 6) ? 'medium' : 'low';
+        if (touch || small) return (hwc <= 4 || mem <= 2) ? 'min' : 'low'; // Android: починаємо з «низької», монітор підніме до «середньої», якщо кадри встигають
         return 'high';
       } catch (e) { return 'high'; }
     };
@@ -757,11 +763,13 @@ window.TCK_LVIV_VER = 'c1febaea9a';
       Q.forced = m ? m[1] : null;
       const sv = G.save.get('gfx');
       Q.override = sv && PRESET[sv.q] ? sv.q : null;
+      if (G.isMobile() && (Q.override === 'ultra' || Q.override === 'high')) Q.override = null; // телефон: «ультра»/«висока» перевантажують відеочип (24–28 к/с на iPhone 13) — авто
       Q.auto = Q.detect();
       apply(Q.forced || Q.override || Q.auto);
     };
     // null — авто; 'high'|'medium'|'low' — вручну (зберігається)
     Q.setOverride = function (level) {
+      if (G.isMobile() && (level === 'ultra' || level === 'high')) level = null;
       Q.override = PRESET[level] ? level : null;
       G.save.set('gfx', { q: Q.override });
       M.blocked = {}; M.drops = {}; M.hold = 1500; resetWin();
@@ -773,12 +781,15 @@ window.TCK_LVIV_VER = 'c1febaea9a';
       if (Q.forced || Q.override || G.state !== 'play' || !(frameMs > 0) || frameMs > 200) { resetWin(); return; }
       M.clock += frameMs;
       if (M.hold > 0) { M.hold -= frameMs; return; }
-      M.t += frameMs; M.sf += frameMs; M.n++;
+      M.t += frameMs; M.sf += frameMs; M.n++; M.w3 = (M.w3 || 0) + (workMs || 0);
       M.ut += frameMs; M.uf += frameMs; M.uw += workMs || 0; M.un++;
       const i = LV.indexOf(G.quality);
       if (M.t >= 3000) {
-        const avg = M.sf / M.n; M.t = M.sf = M.n = 0;
-        if (avg > (G.isMobile() ? 18.5 : 20) && i > 0) { const d = M.drops[G.quality] = (M.drops[G.quality] || 0) + 1; M.blocked[G.quality] = d >= 2 ? Infinity : M.clock + 60000; Q.auto = LV[i - 1]; apply(Q.auto); M.hold = 2000; resetWin(); return; }
+        const avg = M.sf / M.n, wk = (M.w3 || 0) / M.n; M.t = M.sf = M.n = 0; M.w3 = 0;
+        // знизили якість, а кадри ті самі й роботи мало — частоту обмежує сам телефон (енергозбереження): повертаємо якість і більше не знижуємо
+        if (M.lastDrop) { const L = M.lastDrop; M.lastDrop = null; if (avg > L.avg * 0.92 && avg < 45 && wk < 15) { M.ext = true; Q.auto = L.from; apply(L.from); M.hold = 2000; resetWin(); return; } }
+        if (M.ext && avg < 45 && wk < 20) return;
+        if (avg > (G.isMobile() ? 18.5 : 20) && i > 0) { M.lastDrop = { avg, from: G.quality }; const d = M.drops[G.quality] = (M.drops[G.quality] || 0) + 1; M.blocked[G.quality] = d >= 2 ? Infinity : M.clock + 60000; Q.auto = LV[i - 1]; apply(Q.auto); M.hold = 2000; resetWin(); return; }
       }
       if (M.ut >= 10000) {
         const af = M.uf / M.un, aw = M.uw / M.un;
@@ -1313,7 +1324,7 @@ window.TCK_LVIV_VER = 'c1febaea9a';
       P.lines = [
         'FPS ' + Math.round(1000 * n / (ts - P._t)) + '  кадр ' + f(P._iv) + 'мс  гірший ' + Math.round(P._max) + 'мс  екран дає ~' + capHz + ' к/с' + (capHz && capHz <= 35 && work < 20 && !(G.gfx && G.gfx.p && G.gfx.p.fps30) ? '  ← ліміт браузера (енергозбереження?)' : ''),
         'гра ' + f(P._tk) + '  малюв ' + f(P._rd) + '  карта ' + f(P._wm) + ' мс/кадр',
-        'ривки>60мс за 10с: ' + P.spikes.length + '  чанки зараз: ' + dS + (dS ? ' (' + Math.round(dMs) + 'мс)' : '') + '  кеш ' + ccN,
+        'ривки>60мс за 10с: ' + P.spikes.length + '  чанки зараз: ' + dS + (dS ? ' (' + Math.round(dMs) + 'мс)' : '') + '  кеш ' + ccN + (G.chunkWorker ? (G.chunkWorker.ready ? '  потік ' + G.chunkWorker.done + ' по ' + Math.round(G.chunkWorker.ms / Math.max(1, G.chunkWorker.done)) + 'мс, старт ' + G.chunkWorker.bootMs : '  потік: ' + (G.chunkWorker.off ? 'ні ' + G.chunkWorker.why : 'стартує')) : ''),
         (G.quality || '?') + (G.swr ? ' CPU' : G.swrIOS ? ' iCPU' : ' GPU') + ' x' + G.scale + ' ' + G.cfg.VIEW_W + 'x' + G.cfg.VIEW_H + ' екр ' + (G.screen ? G.screen.width + 'x' + G.screen.height : '?') + ' dpr ' + (window.devicePixelRatio || 1),
         'М: ' + top('r:'),
         'Г: ' + top('t:') + '  виклики ' + Math.round(P.di / n) + '/' + Math.round(P.fr / n),
@@ -10523,6 +10534,7 @@ G.RU = {
   let wanted = null;       // трек, який має грати (назва; 'calm'/'chase' — логічні, див. resolve)
   let playing = null;      // round 14: реальний трек, що грає зараз (після resolve)
   let ctxCheckT = 0, lastSwitch = -99;
+  let near = 1;
   let duck = 1;
   let vol = { music: 0.7, sfx: 0.8 };
   let failed = false;
@@ -11571,6 +11583,14 @@ G.RU = {
     v.add(n, f, g);
     return d + 0.1;
   };
+  // грім: тріск і довгий низький гуркіт
+  R.thunder = (v, t) => {
+    const d = 2.8, n = noise(t, d + 0.1), f = filt('lowpass', 900, 0.6), g = gain(0);
+    f.frequency.exponentialRampToValueAtTime(110, t + d * 0.7);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.55, t + 0.04); g.gain.linearRampToValueAtTime(0.22, t + 0.35); g.gain.linearRampToValueAtTime(0.42, t + 0.6); g.gain.linearRampToValueAtTime(0.18, t + 1.2); g.gain.linearRampToValueAtTime(0.26, t + 1.5); g.gain.linearRampToValueAtTime(0, t + d);
+    chain(n, f, g, v.out); v.add(n, f, g);
+    return d + 0.1;
+  };
   // кроки по снігу: хрусткі «кррх», повільно (кульгає)
   R.snow_steps = (v, t, o) => {
     const cnt = o.n || 5, gap = o.gap || 0.55;
@@ -11641,11 +11661,6 @@ G.RU = {
     dr.frequency.setValueAtTime(KEY / 2, t); dr.frequency.linearRampToValueAtTime(KEY * 0.75, t + HIT - 0.05);
     dg.gain.setValueAtTime(0, t); dg.gain.linearRampToValueAtTime(0.5, t + HIT - 0.1); dg.gain.linearRampToValueAtTime(0, t + HIT - 0.03);
     chain(dr, dg, out); dr.stop(t + HIT); v.add(dr, dg);
-    // тиха тривога «ві-у» (два тони) під наростанням
-    const al = osc('triangle', 660, t), alf = filt('lowpass', 1800, 0.7), alg = gain(0);
-    for (let k = 0; k < 6; k++) al.frequency.setValueAtTime(k % 2 ? 880 : 660, t + k * 0.15);
-    alg.gain.setValueAtTime(0, t); alg.gain.linearRampToValueAtTime(0.07, t + 0.2); alg.gain.linearRampToValueAtTime(0, t + 0.9);
-    chain(al, alf, alg, out); al.stop(t + 0.92); v.add(al, alf, alg);
     // 2) УДАР
     const th = t + HIT;
     const sub = osc('sine', 62, th), sg = gain(0);
@@ -12052,6 +12067,12 @@ G.RU = {
       chain(n1, lp1, g1, out); chain(n2, bp2, g2, sw, out); chain(n3, hp3, g3, out);
       return { out, srcs: [n1, n2, n3, l2], nodes: [out, n1, lp1, g1, n2, bp2, g2, sw, l2, l2g, n3, hp3, g3], killAt: 0 };
     }
+    if (name === 'rain') { // дощ: рівний шелест + глухий шум по дахах
+      const t = now(), out = gain(0); out.connect(sfxBus);
+      const n1 = noise(t), hp = filt('highpass', 1800, 0.5), lp1 = filt('lowpass', 7500, 0.5), g1 = gain(0.16), n2 = noise(t), bp = filt('bandpass', 520, 0.5), g2 = gain(0.14);
+      chain(n1, hp, lp1, g1, out); chain(n2, bp, g2, out);
+      return { out, srcs: [n1, n2], nodes: [out, n1, hp, lp1, g1, n2, bp, g2], killAt: 0 };
+    }
     if (name !== 'generator') return null;
     const t = now();
     const out = gain(0);
@@ -12081,7 +12102,7 @@ G.RU = {
   function applyVolumes(t, musicFade) {
     if (!ac) return;
     // під час сирени музика повністю приглушена — чути лише тривогу
-    rampTo(musicBus.gain, sirenUntil > 0 ? 0 : 0.55 * vol.music * duck, t, musicFade || 0.08);
+    rampTo(musicBus.gain, sirenUntil > 0 ? 0 : 0.55 * vol.music * duck * near, t, musicFade || 0.08);
     rampTo(sfxBus.gain, vol.sfx, t, 0.05);
   }
 
@@ -12215,6 +12236,9 @@ G.RU = {
     resolve(name) { return resolve(name); },
     _DEFS: DEFS,             // для тестів/пульта
     SFX: Object.keys(R),
+    _syn: { R, osc, noise, gain, filt, chain }, // для 20b_spawn_sounds
+    // вуличний музикант поруч: k = 1 — далеко (звичайна музика), 0 — впритул (чути лише його). Кроки, удари й решта звуків — без змін
+    musicNear(k) { k = Math.max(0, Math.min(1, k)); if (Math.abs(k - near) < 0.015 && (k === near || (k > 0 && k < 1))) return; near = k; if (ac) applyVolumes(now(), 0.25); },
 
     get silent() { return isSilent() || !!pendingSilence; },
     get volume() { return { music: vol.music, sfx: vol.sfx }; },
@@ -12291,7 +12315,7 @@ G.RU = {
         comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4;
         comp.attack.value = 0.004; comp.release.value = 0.2;
         master = gain(0.85);
-        musicBus = gain(0.55 * vol.music * duck);
+        musicBus = gain(0.55 * vol.music * duck * near);
         sfxBus = gain(vol.sfx);
         musicBus.connect(master); sfxBus.connect(master); master.connect(comp); comp.connect(ac.destination);
         const len = Math.floor(ac.sampleRate * 1);
@@ -12438,6 +12462,91 @@ G.RU = {
 })();
 
 
+/* ===== 20b_spawn_sounds.js ===== */
+// 20b_spawn_sounds.js — власні звуки появи скінів: 'sp_<id скіна>'. Усе синтезується, моменти збігаються з анімацією (97_cases, 91_bossloot).
+(function () {
+  const G = window.G, S = G.audio && G.audio._syn; if (!S) return;
+  const { R, osc, noise, gain, filt, chain } = S;
+  const N = (s) => { const m = /^([A-G])([#b]?)(\d)$/.exec(s), b = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (m[3] - 4) * 12; return 440 * Math.pow(2, (b - 9) / 12); };
+  const f_ = (x) => (typeof x === 'string' ? N(x) : x);
+  // тон: [хвиля, частота, від, тривалість, гучність], o: to — куди з'їжджає, a — атака, hold — рівна частина, lp — фільтр, vib — вібрато [Гц, частка]
+  function tone(v, t, w, f, at, d, vol, o) {
+    o = o || {}; const T0 = t + at, F = f_(f), os = osc(w, F, T0), g = gain(0), a = o.a || 0.006, h = o.hold || 0;
+    if (o.to) os.frequency.exponentialRampToValueAtTime(Math.max(20, f_(o.to)), T0 + (o.tt || d));
+    g.gain.setValueAtTime(0, T0); g.gain.linearRampToValueAtTime(vol, T0 + a); if (h) g.gain.setValueAtTime(vol, T0 + a + h);
+    g.gain.exponentialRampToValueAtTime(0.0002, T0 + Math.max(a + h + 0.02, d)); os.stop(T0 + d + 0.05);
+    if (o.vib) { const l = osc('sine', o.vib[0], T0), lg = gain(F * o.vib[1]); chain(l, lg, os.frequency); l.stop(T0 + d + 0.05); v.add(l, lg); }
+    if (o.lp) { const q = filt('lowpass', o.lp, o.q || 0.7); chain(os, q, g, v.out); v.add(q); } else chain(os, g, v.out);
+    v.add(os, g); return at + d;
+  }
+  // шум: смуга f → to
+  function air(v, t, type, f, to, at, d, vol, o) {
+    o = o || {}; const T0 = t + at, n = noise(T0, d + 0.05), q = filt(type, f, o.q || 1), g = gain(0), a = o.a || 0.01;
+    q.frequency.setValueAtTime(f, T0); if (to) q.frequency.exponentialRampToValueAtTime(to, T0 + d);
+    g.gain.setValueAtTime(0, T0); g.gain.linearRampToValueAtTime(vol, T0 + a); g.gain.exponentialRampToValueAtTime(0.0002, T0 + d);
+    chain(n, q, g, v.out); v.add(n, q, g); return at + d;
+  }
+  const ping = (v, t, f, at, vol, d) => { tone(v, t, 'sine', f, at, d || 0.6, vol); tone(v, t, 'sine', f_(f) * 2.76, at, (d || 0.6) * 0.45, vol * 0.35); }; // дзвіночок
+  const pluck = (v, t, f, at, vol, d) => { tone(v, t, 'triangle', f, at, d || 0.7, vol, { a: 0.003 }); tone(v, t, 'sawtooth', f, at, (d || 0.7) * 0.4, vol * 0.4, { a: 0.002, lp: 2600 }); }; // струна
+  const brass = (v, t, f, at, d, vol) => { for (const k of [0.997, 1.003]) tone(v, t, 'sawtooth', f_(f) * k, at, d, vol * 0.5, { a: 0.03, hold: d * 0.55, lp: 1900 }); };
+  const pad = (v, t, L, at, d, vol, w) => { for (const f of L) tone(v, t, w || 'triangle', f, at, d, vol, { a: Math.min(0.35, d * 0.3), hold: d * 0.25, lp: 2200, vib: [5, 0.004] }); };
+  const thud = (v, t, at, vol, f) => { tone(v, t, 'sine', f || 130, at, 0.22, vol, { to: 45 }); air(v, t, 'lowpass', 900, 200, at, 0.08, vol * 0.5); };
+  const seq = (L, st, fn) => L.forEach((f, i) => { if (f) fn(f, i * st); });
+  const rn = (a, b) => a + Math.random() * (b - a);
+
+  const D = {
+    // ── легендарні ──
+    l_zhar(v, t) { air(v, t, 'bandpass', 260, 1900, 0, 0.55, 0.34, { a: 0.3, q: 0.8 }); for (let i = 0; i < 14; i++) air(v, t, 'highpass', rn(2500, 5000), 0, 0.1 + i * 0.085 + rn(0, 0.05), 0.03, 0.12, { a: 0.002 }); // полум'я і тріск
+      tone(v, t, 'sine', 820, 0.34, 0.75, 0.13, { to: 1750, tt: 0.28, a: 0.04, vib: [9, 0.03] }); tone(v, t, 'triangle', 1640, 0.36, 0.5, 0.04, { to: 2900, tt: 0.25, a: 0.04 }); pad(v, t, ['E3', 'B3', 'E4', 'G#4'], 0.32, 1.3, 0.055); return 1.7; }, // крик жар-птиці
+    l_hurt(v, t) { air(v, t, 'bandpass', 500, 2400, 0, 0.8, 0.26, { a: 0.35, q: 3 }); air(v, t, 'bandpass', 1500, 600, 0.35, 1.1, 0.12, { a: 0.2, q: 5 }); seq(['B6', 'G6', 'E6', 'D6', 'B5'], 0.09, (f, a) => ping(v, t, f, a, 0.05, 0.5)); // завірюха, крижинки
+      for (let i = 0; i < 9; i++) ping(v, t, rn(1900, 4600), 0.5 + rn(0, 0.22), 0.05, 0.35); pad(v, t, ['E4', 'B4', 'F#5'], 0.5, 1.2, 0.04, 'sine'); return 1.8; },
+    l_perun(v, t) { for (let i = 0; i < 6; i++) tone(v, t, 'sawtooth', 90 + i * 24, i * 0.045, 0.06, 0.05 + i * 0.01, { lp: 1600 }); tone(v, t, 'sawtooth', 3200, 0.27, 0.22, 0.13, { to: 90, lp: 5200 }); air(v, t, 'highpass', 1800, 700, 0.27, 0.26, 0.4, { a: 0.002 }); // заряд → розряд
+      air(v, t, 'lowpass', 420, 90, 0.3, 1.5, 0.5, { a: 0.03 }); tone(v, t, 'sine', 70, 0.29, 0.9, 0.3, { to: 34 }); brass(v, t, 'D3', 0.42, 0.8, 0.09); brass(v, t, 'A3', 0.42, 0.8, 0.07); return 1.8; },
+    s_angel(v, t) { seq(['C5', 'E5', 'G5', 'B5', 'C6', 'E6', 'G6'], 0.075, (f, a) => pluck(v, t, f, a, 0.085, 0.9)); pad(v, t, ['C4', 'E4', 'G4', 'B4', 'D5'], 0.15, 1.8, 0.05); pad(v, t, ['C5', 'G5'], 0.35, 1.5, 0.03, 'sine'); // арфа і хор
+      for (let i = 0; i < 3; i++) air(v, t, 'bandpass', 700, 350, 0.5 + i * 0.17, 0.16, 0.13, { a: 0.05 }); ping(v, t, 'C7', 0.95, 0.05, 1); return 2; }, // помахи крил
+    s_mil(v, t) { for (let i = 0; i < 16; i++) { const a = 0.05 + i * 0.055 + rn(0, 0.02), k = rn(0.94, 1.07); tone(v, t, 'sine', 1976 * k, a, 0.07, 0.05); tone(v, t, 'sine', 2637 * k, a + 0.045, 0.22, 0.055); } // дощ монет
+      air(v, t, 'highpass', 3500, 0, 0.42, 0.05, 0.2); air(v, t, 'bandpass', 900, 500, 0.47, 0.09, 0.2); ping(v, t, 'E6', 0.52, 0.12, 0.9); ping(v, t, 'B6', 0.54, 0.08, 0.9); seq(['E4', 'G#4', 'B4', 'E5'], 0.07, (f, a) => brass(v, t, f, 0.6 + a, 0.35, 0.06)); return 1.6; }, // «ка-чинг!»
+    boss_kushch(v, t) { for (let i = 0; i < 6; i++) tone(v, t, 'sawtooth', 70 + i * 16, i * 0.11, 0.1, 0.09, { to: 105 + i * 24, lp: 700 }); for (let i = 0; i < 8; i++) air(v, t, 'bandpass', rn(2500, 5000), 0, 0.1 + i * 0.08, 0.07, 0.1, { a: 0.02 }); // росте й скрипить
+      tone(v, t, 'sine', 190, 0.75, 0.2, 0.26, { to: 760 }); air(v, t, 'bandpass', 1800, 5200, 0.76, 0.6, 0.26, { a: 0.01 }); seq(['G5', 'C6', 'E6'], 0.06, (f, a) => tone(v, t, 'triangle', f, 0.85 + a, 0.3, 0.07)); return 1.6; },
+    boss_vodiy(v, t) { tone(v, t, 'sawtooth', 46, 0, 0.75, 0.2, { to: 92, tt: 0.45, a: 0.15, hold: 0.35, lp: 420 }); tone(v, t, 'square', 23, 0, 0.7, 0.12, { to: 44, a: 0.15, lp: 260 }); tone(v, t, 'triangle', 1500, 0.42, 0.26, 0.05, { to: 1150, a: 0.05, vib: [32, 0.03] }); // мотор, писк гальм
+      air(v, t, 'bandpass', 700, 1700, 0.74, 0.2, 0.2, { a: 0.05 }); thud(v, t, 0.95, 0.16, 170); for (const a of [1.35, 1.5]) { tone(v, t, 'square', 'F4', a, 0.1, 0.05, { lp: 1500 }); tone(v, t, 'square', 'A4', a, 0.1, 0.05, { lp: 1500 }); } tone(v, t, 'sawtooth', 60, 1.45, 0.8, 0.13, { to: 130, a: 0.1, lp: 420 }); return 2.3; },
+    boss_bocman(v, t) { air(v, t, 'lowpass', 160, 1500, 0, 0.98, 0.42, { a: 0.75 }); tone(v, t, 'triangle', 'D3', 0.08, 1.15, 0.17, { a: 0.18, hold: 0.55, vib: [4.5, 0.01], lp: 900 }); tone(v, t, 'triangle', 'A3', 0.3, 0.95, 0.1, { a: 0.15, hold: 0.4, lp: 1100 }); // ріг-мушля, вода здіймається
+      air(v, t, 'bandpass', 2600, 420, 0.95, 0.95, 0.4, { a: 0.01, q: 0.6 }); tone(v, t, 'sine', 95, 0.95, 0.5, 0.3, { to: 38 }); for (let i = 0; i < 7; i++) tone(v, t, 'sine', rn(500, 900), 1.15 + i * 0.09, 0.07, 0.05, { to: rn(1100, 1700) }); return 2.1; },
+    boss_general(v, t) { for (let i = 0; i < 26; i++) air(v, t, 'bandpass', 1900, 0, i * 0.045, 0.045, 0.05 + i * 0.005, { a: 0.002 }); seq(['G4', 0, 'G4', 'C5', 0, 'E5', 'G5'], 0.12, (f, a) => brass(v, t, f, 1.15 + a, 0.26, 0.1)); for (const f of ['C4', 'E4', 'G4', 'C5']) brass(v, t, f, 2.0, 0.8, 0.055); thud(v, t, 2.0, 0.25, 110); return 2.9; }, // дріб і фанфари
+    boss_robot(v, t) { for (let i = 0; i < 7; i++) { tone(v, t, 'square', 180 + (i * 97) % 260, i * 0.17, 0.12, 0.045, { to: 320 + (i * 61) % 300, lp: 1800 }); air(v, t, 'highpass', 3000, 0, i * 0.17 + 0.12, 0.03, 0.17, { a: 0.001 }); } // сервоприводи й клацання
+      tone(v, t, 'sawtooth', 55, 1.2, 0.6, 0.14, { to: 220, a: 0.1, lp: 1200 }); seq(['A5', 'E5', 'A5', 'C#6'], 0.09, (f, a) => tone(v, t, 'square', f, 1.6 + a, 0.12, 0.045, { lp: 3500 })); return 2.2; },
+    president(v, t) { pad(v, t, ['C3', 'G3', 'C4', 'E4'], 0, 1.5, 0.07); air(v, t, 'bandpass', 300, 1300, 0, 1.0, 0.13, { a: 0.7 }); seq(['G4', 'C5', 'E5', 'G5'], 0.13, (f, a) => brass(v, t, f, 0.9 + a, 0.3, 0.085)); pad(v, t, ['C4', 'G4', 'C5', 'E5', 'G5'], 1.42, 1.3, 0.05); ping(v, t, 'C6', 1.42, 0.09, 1.3); ping(v, t, 'G6', 1.5, 0.05, 1.1); return 2.8; },
+    mykolai(v, t) { for (let i = 0; i < 10; i++) for (const f of [3100, 4150, 5230]) tone(v, t, 'sine', f * rn(0.99, 1.01), i * 0.12, 0.07, i % 2 ? 0.018 : 0.034); seq(['E5', 'E5', 'E5', 0, 'E5', 'G5', 'C5', 'D5', 'E5'], 0.13, (f, a) => { ping(v, t, f_(f) * 2, a + 0.1, 0.07, 0.5); }); pad(v, t, ['C4', 'E4', 'G4', 'C5'], 1.0, 1.2, 0.045); return 2.3; }, // бубонці саней
+    // ── епічні ──
+    e_kosmonavt(v, t) { tone(v, t, 'sine', 240, 0, 0.5, 0.13, { to: 1500, a: 0.05, vib: [22, 0.06] }); air(v, t, 'bandpass', 4200, 900, 0.35, 0.4, 0.12, { a: 0.05, q: 4 }); seq(['A5', 'D6', 'A6'], 0.09, (f, a) => tone(v, t, 'sine', f, 0.5 + a, 0.2, 0.08)); return 1.1; },
+    e_lytsar(v, t) { air(v, t, 'highpass', 2800, 6500, 0, 0.24, 0.17, { a: 0.12 }); for (const f of [2210, 3140, 4870]) tone(v, t, 'sine', f, 0.22, 0.9, 0.04); seq(['D4', 'A4', 'D5'], 0.1, (f, a) => brass(v, t, f, 0.36 + a, 0.34, 0.09)); return 1.2; }, // меч із піхов
+    e_pirat(v, t) { [['D4', 'F4', 'A4'], ['C4', 'E4', 'G4'], ['D4', 'F4', 'A4', 'D5']].forEach((L, i) => { for (const f of L) tone(v, t, 'pulse25', f, i * 0.2, i === 2 ? 0.5 : 0.17, 0.035, { a: 0.02, hold: i === 2 ? 0.25 : 0.08, lp: 2400, vib: [6, 0.006] }); }); air(v, t, 'lowpass', 500, 1400, 0, 0.8, 0.11, { a: 0.4 }); return 1.1; },
+    e_rok(v, t) { [['E2', 0], ['G2', 0.17], ['A2', 0.34]].forEach(([f, a], i) => { for (const m of [1, 1.5, 2, 2.01]) tone(v, t, 'sawtooth', f_(f) * m, a, i === 2 ? 0.8 : 0.16, 0.055, { a: 0.003, hold: i === 2 ? 0.35 : 0.09, lp: 2700, q: 2 }); }); for (const a of [0, 0.17, 0.34]) { thud(v, t, a, 0.17, 140); } return 1.2; }, // рок-риф
+    s_banduryst(v, t) { seq(['G3', 'D4', 'G4', 'Bb4', 'D5', 'G5', 'Bb5'], 0.05, (f, a) => pluck(v, t, f, a, 0.1, 1)); seq(['D5', 'Eb5', 'D5', 'C5', 'Bb4'], 0.1, (f, a) => pluck(v, t, f, 0.45 + a, 0.09, 0.6)); return 1.5; },
+    s_odesa(v, t) { for (const a of [0, 0.24]) tone(v, t, 'triangle', 900, a, 0.2, 0.07, { to: 1500, tt: 0.08, a: 0.02, vib: [14, 0.05] }); air(v, t, 'lowpass', 400, 1300, 0.1, 0.9, 0.17, { a: 0.4 }); seq(['A4', 'C5', 'E5', 'A5'], 0.08, (f, a) => pluck(v, t, f, 0.45 + a, 0.085, 0.6)); return 1.2; }, // чайка, хвиля, гітара
+    // ── трофеї босів (поява 0.42–0.45 с) ──
+    boss_oseledets(v, t) { tone(v, t, 'sine', 1300, 0, 0.42, 0.07, { to: 320, a: 0.03 }); thud(v, t, 0.42, 0.36, 120); for (const f of [410, 660, 1130]) tone(v, t, 'triangle', f, 0.42, 0.6, 0.06); return 1.1; },
+    boss_buhh(v, t) { for (let i = 0; i < 8; i++) air(v, t, 'bandpass', rn(2200, 4200), 0, i * 0.055, 0.05, 0.16, { a: 0.006 }); seq(['C6', 'C6', 'E6'], 0.06, (f, a) => tone(v, t, 'square', f, 0.12 + a, 0.04, 0.025)); thud(v, t, 0.48, 0.26, 190); return 0.9; },
+    boss_shchyt(v, t) { air(v, t, 'bandpass', 1500, 400, 0, 0.42, 0.13, { a: 0.3 }); thud(v, t, 0.42, 0.26, 110); for (const f of [523, 787, 1240, 1890]) tone(v, t, 'sine', f, 0.42, 1, 0.055); return 1.4; },
+    boss_likar(v, t) { for (const a of [0, 0.32]) { tone(v, t, 'sine', 75, a, 0.12, 0.3, { to: 48 }); tone(v, t, 'sine', 62, a + 0.12, 0.12, 0.2, { to: 42 }); } for (const a of [0.45, 0.62]) tone(v, t, 'sine', 'B5', a, 0.09, 0.08, { hold: 0.05 }); tone(v, t, 'sine', 'E6', 0.79, 0.35, 0.08); return 1.2; },
+    boss_lystonosha(v, t) { for (let i = 0; i < 8; i++) ping(v, t, i % 2 ? 2350 : 2490, i * 0.045, 0.045, 0.25); for (let i = 0; i < 5; i++) air(v, t, 'bandpass', 3000, 0, 0.4 + i * 0.05, 0.05, 0.13); ping(v, t, 2490, 0.7, 0.06, 0.6); return 1.2; }, // велосипедний дзвінок
+    boss_pampuh(v, t) { air(v, t, 'bandpass', 2600, 5200, 0, 0.5, 0.15, { a: 0.2, q: 2 }); for (let i = 0; i < 5; i++) tone(v, t, 'sine', 300 + i * 50, 0.1 + i * 0.07, 0.07, 0.08, { to: 520 + i * 60 }); ping(v, t, 'G6', 0.5, 0.07, 0.4); ping(v, t, 'C7', 0.6, 0.06, 0.5); return 1.1; },
+    boss_pakhlava(v, t) { seq(['D4', 'Eb4', 'F#4', 'G4', 'A4', 'G4', 'F#4', 'D5'], 0.075, (f, a) => pluck(v, t, f, a, 0.1, 0.5)); pad(v, t, ['D3', 'A3'], 0, 1.1, 0.06); return 1.2; },
+    boss_tolik(v, t) { for (let i = 0; i < 12; i++) tone(v, t, 'sine', rn(260, 520) + i * 25, i * 0.05, 0.08, 0.09, { to: rn(800, 1500) }); air(v, t, 'bandpass', 1600, 500, 0.45, 0.45, 0.22, { q: 0.7 }); return 1; },
+    boss_sonya(v, t) { for (let i = 0; i < 5; i++) air(v, t, 'bandpass', 600, 280, i * 0.1, 0.1, 0.18, { a: 0.03 }); for (const a of [0.4, 0.62]) tone(v, t, 'pulse25', 620, a, 0.2, 0.05, { to: 830, tt: 0.07, a: 0.02, lp: 1900, vib: [26, 0.05] }); return 1; },
+    boss_kefal(v, t) { air(v, t, 'lowpass', 300, 1700, 0, 0.44, 0.23, { a: 0.35 }); air(v, t, 'bandpass', 2300, 500, 0.44, 0.5, 0.26, { q: 0.6 }); for (const a of [0.7, 0.8, 0.88]) { tone(v, t, 'sine', 330, a, 0.05, 0.13, { to: 150 }); air(v, t, 'bandpass', 1400, 0, a, 0.03, 0.13); } return 1.1; },
+    boss_fima(v, t) { seq(['E4', 'G#4', 'A4', 'B4', 'C5', 'B4', 'E5'], 0.07, (f, a) => tone(v, t, 'pulse25', f, a, a > 0.4 ? 0.6 : 0.1, 0.05, { a: 0.01, hold: a > 0.4 ? 0.25 : 0.04, lp: 1700, vib: [6, 0.012] })); for (const a of [0, 0.14, 0.28, 0.42]) air(v, t, 'highpass', 4200, 0, a, 0.05, 0.09); return 1.2; },
+    boss_roza(v, t) { seq(['G5', 'B5', 'D6', 'G6'], 0.06, (f, a) => pluck(v, t, f, a, 0.07, 0.6)); for (const [f, a] of [['G5', 0.42], ['D5', 0.58], ['G5', 0.74], ['B5', 0.74]]) ping(v, t, f, a, 0.09, 0.9); return 1.6; }, // весільні дзвіночки
+    boss_kapel(v, t) { seq(['C4', 'E4', 'G4', 'C5'], 0.1, (f, a) => brass(v, t, f, a, 0.14, 0.1)); for (const f of ['C4', 'E4', 'G4', 'C5', 'E5']) brass(v, t, f, 0.45, 0.6, 0.05); air(v, t, 'highpass', 5000, 0, 0.45, 0.7, 0.12, { a: 0.003 }); return 1.2; },
+  };
+  const LOUD = { boss_general: 1.5, boss_sonya: 2.6, boss_lystonosha: 2.2, boss_pampuh: 1.9, boss_tolik: 1.8, boss_fima: 1.9, boss_kefal: 1.6, e_pirat: 1.8, s_odesa: 1.6 }; // вирівняно за замірами
+  for (const id in D) R['sp_' + id] = (v, t) => D[id](v, t);
+  G.audio.spawnSounds = Object.keys(D);
+  // звук появи скіна: true — є власний
+  G.audio.spawnSfx = (id, o) => { if (!D[id]) return false; G.audio.sfx('sp_' + id, Object.assign({}, o || {}, { vol: ((o && o.vol) || 0.75) * (LOUD[id] || 1) })); return true; };
+})();
+
+
 /* ===== 30_world.js ===== */
 // 30_world.js — world-builder (World v3)
 // Мапа Києва 240×180 тайлів, згенерована кодом з фіксованого seed кварталами з шаблонів:
@@ -12472,12 +12581,14 @@ G.RU = {
   const VX = [34, 64, 100, 134, 168, 200];        // ліві колонки вертикальних доріг (VX[5] — набережна)
   const HY = [24, 56, 90, 124, 152];              // верхні рядки горизонтальних доріг (HY[1] — проспект)
   const LV0 = (() => { try { return window.localStorage.getItem('tck_city') === 'lviv'; } catch (e) { return false; } })(); if (LV0) { VX.splice(0, 6, 28, 56, 100, 140, 172, 200); HY.splice(0, 5, 20, 64, 98, 128, 154); } // @chunkver-skip-line
+  const OD0 = (() => { try { return window.localStorage.getItem('tck_city') === 'odesa'; } catch (e) { return false; } })(); if (OD0) { VX.splice(0, 6, 28, 58, 90, 122, 150, 178); HY.splice(0, 5, 22, 52, 84, 114, 140); } // @odesa-line (Одеса: ширше море на сході, пляж Аркадія на півдні)
   const AVW = 6;                                  // ширина тротуарів проспекту
   const RIVER_X0 = 212, RIVER_X1 = 233;           // Дніпро (стовпці води), далі — лівий берег
   const VSEG = [[[0, H - 1]], [[0, H - 1]], [[0, HY[1] + 3], [HY[2], H - 1]], [[0, H - 1]], [[0, H - 1]], [[0, H - 1]]]; // VC перериває парк
   const HSEG = HY.map((hy, i) => (i === 3 ? [0, W - 1] : [0, VX[5] + RW - 1])); // через річку — лише міст HY[3]
   if ((() => { try { return window.localStorage.getItem('tck_city') === 'odesa'; } catch (e) { return false; } })()) HSEG[3] = [0, VX[5] + RW - 1]; // @chunkver-skip-line
   if (LV0) VSEG.splice(0, 6, [[HY[0], H - 1]], [[HY[0], HY[0] + 3], [HY[1], H - 1]], [[HY[0], HY[0] + 3], [HY[2], H - 1]], [[HY[0], H - 1]], [[0, H - 1]], [[0, H - 1]]); // @chunkver-skip-line
+  if (OD0) { const e = HY[4] + RW - 1; VSEG.splice(0, 6, [[0, e]], [[0, e]], [[0, HY[1] + 3], [HY[2], e]], [[0, e]], [[0, e]], [[0, e]]); } // @odesa-line
   const COLS = [], ROWS = [];
   COLS.push([0, VX[0] - 1]); for (let i = 1; i < VX.length; i++) COLS.push([VX[i - 1] + RW, VX[i] - 1]); COLS.push([VX[VX.length - 1] + RW, W - 1]);
   ROWS.push([0, HY[0] - 1]); for (let i = 1; i < HY.length; i++) ROWS.push([HY[i - 1] + RW, HY[i] - 1]); ROWS.push([HY[HY.length - 1] + RW, H - 1]);
@@ -13743,7 +13854,9 @@ G.RU = {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (tAt(x, y) === GRASS && (x < tx0 - 1 || x > tx0 + 28)) set(x, y, YARD);
     if (top) {
       // будівля вокзалу фасадом на південь і площа перед нею
-      const bw = 24, bx = x0 + Math.max(2, ((x1 - x0 + 1 - bw) >> 1)), by = ty1 + 1;
+      const bw = 24, bx = x0 + Math.max(2, ((x1 - x0 + 1 - bw) >> 1)), by = ty1 + 4;
+      // широкий перехід між кінцями перонів і вокзалом (раніше була 1 клітинка — гравець чіплявся за упори й стіну)
+      for (let y = ty1 + 1; y < by; y++) for (let x = x0; x <= x1; x++) set(x, y, PLAZA);
       const v = bld('vokzal', bx, by, bw, 9, { doors: [6, 10, 13, 17], fh: 5, name: 'vokzal' }); v.lv = 'vokzal';
       for (let x = x0; x <= x1; x++) for (let y = by + 9; y <= y1; y++) set(x, y, PLAZA);
       for (let y = by; y < by + 9; y++) { for (let x = x0; x < bx; x++) set(x, y, PLAZA); for (let x = bx + bw; x <= x1; x++) set(x, y, PLAZA); }
@@ -13980,8 +14093,169 @@ G.RU = {
     }
     if (m === PLAZA || (m === ROAD && lvCob[i])) lvGround(m, wx, wy, tx, ty, i); // бруківка, як у старих містах
   }
+  // @odesa-begin (Одеса 2.0: свій план — море на сході, пляж Аркадія на півдні, Опера, Пасаж, Дерибасівська)
+  function od2Plan() {
+    for (const k of Object.keys(PLAN)) delete PLAN[k];
+    Object.assign(PLAN, {
+      '0,0': ['od_home'], '1,0': ['od_yard'], '2,0': ['market'], '3,0': ['oldtown', { shops: 0.8 }], '4,0': ['oldtown', { shops: 0.7 }], '5,0': ['od_port'],
+      '0,1': ['od_yard', { shops: 0.4 }], '1,1': ['oldtown', { shops: 0.9 }], '2,1': ['od_passage'], '3,1': ['od_opera'], '4,1': ['oldtown', { brand: 'mcsmak', shops: 0.9 }], '5,1': ['od_stairs'],
+      '0,2': ['od_km7'], '1,2': ['oldtown', { brand: 'np', shops: 0.6 }], '2,2': ['park'], '4,2': ['church'], '5,2': ['oldtown', { brand: 'np', shops: 0.7 }],
+      '0,3': ['atb'], '1,3': ['od_yard'], '2,3': ['oldtown', { shops: 0.7 }], '3,3': ['construction'], '4,3': ['od_yard'], '5,3': ['oldtown', { shops: 0.5 }],
+      '0,4': ['od_yard', { shops: 0.3 }], '1,4': ['oldtown', { shops: 0.5 }], '2,4': ['od_yard'], '3,4': ['od_alley'], '4,4': ['towers', { zhk: true, name: 'ЖК «Аркадія Плаза»' }], '5,4': ['oldtown', { shops: 0.6 }],
+    });
+    for (let c = 0; c < 6; c++) PLAN[c + ',5'] = ['od_beach']; // заглушки: od2Blocks замінює весь ряд одним пляжем
+    Object.assign(TPL, { oldtown: LV.oldtown, od_sea: OD.sea2, od_stairs: OD.stairs, od_port: OD.port, od_opera: OD.opera, od_passage: OD.passage, od_alley: OD.alley, od_beach: OD.beach, od_home: OD.home, od_yard: OD.yard, od_km7: OD.km7 });
+  }
+  // море на сході — до проспекту над пляжем; знизу на всю ширину — пляж Аркадія
+  function od2Blocks(list) {
+    for (let k = list.length - 1; k >= 0; k--) if (list[k].r === ROWS.length - 1 || list[k].plan[0] === 'od_sea') list.splice(k, 1);
+    const ec = COLS.length - 1, by = ROWS[ROWS.length - 1][0];
+    list.push({ c: ec, r: 0, x0: COLS[ec][0], y0: 0, x1: W - 1, y1: by - 1, plan: ['od_sea'] });
+    list.push({ c: 0, r: ROWS.length - 1, x0: 0, y0: by, x1: W - 1, y1: H - 1, plan: ['od_beach'] });
+  }
+  // Одеська опера: велика площа, театр у центрі, клумби, фонтан, ліхтарі
+  OD.opera = function (I) {
+    fillR(I.x0, I.y0, I.x1, I.y1, PLAZA);
+    const cx = (I.x0 + I.x1) >> 1, ow = 20, bx = cx - 10, oy = I.y0 + 1;
+    const op = prop('od_opera', bx, oy, ow, 8, { opaque: true });
+    addSign('Одеська опера', (cx + 0.5) * T, (oy + 2) * T, 'name', { p: op });
+    const fy = oy + 10;
+    if (fy + 3 <= I.y1) prop('fountain', cx - 1, fy, 3, 3);
+    for (const dx of [-8, 6]) if (fy + 1 <= I.y1) prop('flowerbed', cx + dx, fy + 1, 2, 1, { solid: false });
+    markPath(I.x0, oy + 8, I.x1, oy + 9);
+    hideNear('trash', prop('trash', I.x0 + 1, fy + 2, 1, 1));
+    addZone('opera', I.x0, I.y0, I.x1, I.y1, [px(cx), px(oy + 9)], { label: 'Одеська опера' });
+  };
+  // Дерибасівська: Пасаж, «12-й стілець», літні кафе під парасолями
+  OD.passage = function (I) {
+    fillR(I.x0, I.y0, I.x1, I.y1, PLAZA);
+    const cx = (I.x0 + I.x1) >> 1, py = I.y0 + 1;
+    const pa = prop('od_passage', cx - 7, py, 14, 6, { opaque: true });
+    addSign('Пасаж', (cx + 0.5) * T, (py + 1) * T, 'name', { p: pa });
+    const ch = prop('od_chair', I.x0 + 2, py + 8, 2, 2);
+    addSign('12-й стілець', (I.x0 + 3) * T, (py + 8) * T, 'name', { p: ch });
+    for (let x = cx - 3; x + 1 <= I.x1 - 1; x += 5) for (let y = py + 9; y + 1 <= I.y1 - 4; y += 5) if (areaFree(x, y, 2, 2, 0)) prop('od_cafe', x, y, 2, 2);
+    markPath(I.x0, py + 6, I.x1, py + 7);
+    for (let x = I.x0 + 1; x <= I.x1 - 1; x += 6) if (groundFree(x, I.y1)) tree(x, I.y1, 'chestnut');
+    addZone('street', I.x0, I.y0, I.x1, I.y1, [px(cx), px(py + 7)], { label: 'Дерибасівська' });
+    addZone('passage', cx - 7, py, cx + 6, py + 6, [px(cx), px(py + 7)], { label: 'Пасаж' });
+  };
+  // Аркадійська алея: бульвар з кафе і ліхтарями вниз до моря
+  OD.alley = function (I) {
+    fillR(I.x0, I.y0, I.x1, I.y1, GRASS);
+    const cx = (I.x0 + I.x1) >> 1;
+    fillR(cx - 3, I.y0, cx + 3, I.y1, PLAZA); markPath(cx - 2, I.y0, cx + 2, I.y1);
+    for (let y = I.y0 + 1; y <= I.y1 - 1; y += 3) { if (groundFree(cx - 5, y)) tree(cx - 5, y, 'linden'); if (groundFree(cx + 5, y)) tree(cx + 5, y, 'linden'); }
+    for (let y = I.y0 + 2; y + 1 <= I.y1 - 1; y += 5) { if (areaFree(I.x0 + 1, y, 2, 2, 0)) prop('od_cafe', I.x0 + 1, y, 2, 2); if (areaFree(I.x1 - 2, y, 2, 2, 0)) prop('od_cafe', I.x1 - 2, y, 2, 2); }
+    hideNear('kiosk', prop('kiosk', cx + 4, I.y0 + 1, 2, 2, { opaque: true, type: 'icecream' }));
+    addZone('alley', I.x0, I.y0, I.x1, I.y1, [px(cx), px(I.y1)], { label: 'Аркадійська алея' });
+  };
+  // пляж Аркадія: променад з кафе, арка, пісок з парасолями й лежаками, рятувальні вежі, море
+  OD.beach = function (I, o, B) {
+    const x0 = B.x0, x1 = B.x1, y0 = B.y0, y1 = B.y1, py0 = I.y0, py1 = I.y0 + 4;
+    fillR(x0, py0, x1, py1, PLAZA); markPath(x0, py0 + 1, x1, py0 + 3);
+    const shoreY = (x) => py1 + 12 + Math.round(Math.sin(x * 0.13) * 1.4 + Math.sin(x * 0.041) * 1.6);
+    for (let x = x0; x <= x1; x++) {
+      const sy = shoreY(x);
+      set(x, py1 + 1, FENCE, 5);
+      for (let y = py1 + 2; y <= y1; y++) set(x, y, y <= sy ? SAND : WATER);
+    }
+    const ax = (COLS[3][0] + COLS[3][1]) >> 1; // спуск з аркою «Аркадія» навпроти алеї
+    for (let y = py1 + 1; y <= py1 + 2; y++) for (let x = ax - 2; x <= ax + 3; x++) set(x, y, PLAZA);
+    markPath(ax - 1, py1, ax + 2, py1 + 4);
+    prop('od_arch', ax - 2, py1 - 1, 6, 2, { solid: false });
+    for (let x = x0 + 4; x <= x1 - 4; x += 12) { if (Math.abs(x - ax) < 6) continue; if (areaFree(x, py0 + 3, 2, 1, 0)) prop('bench', x, py0 + 3, 2, 1); if (R.chance(0.45) && areaFree(x + 5, py0, 2, 2, 0)) prop('od_cafe', x + 5, py0, 2, 2); }
+    for (let x = x0 + 2; x <= x1 - 3; x += 5) for (const yy of [py1 + 3, py1 + 6, py1 + 9]) {
+      if (Math.abs(x - ax) < 4 || R.chance(0.18)) continue;
+      const xx = x + (yy === py1 + 6 ? 2 : 0);
+      if (xx + 1 <= x1 && shoreY(xx) > yy + 2 && areaFree(xx, yy, 2, 2, 0)) prop('od_umb', xx, yy, 2, 2);
+    }
+    for (let x = x0 + 22; x <= x1 - 6; x += 54) { const ty = shoreY(x) - 2; if (areaFree(x, ty, 2, 2, 0)) prop('od_tower', x, ty, 2, 2, { opaque: true }); }
+    addZone('beach', x0, py1 + 2, x1, shoreY(x0), [px(ax), px(py1 + 6)], { label: 'Пляж Аркадія' });
+    addZone('arcadia', x0, py0, x1, py1, [px(ax), px(py0 + 2)], { label: 'Аркадія' });
+    addSign('Аркадія', (ax + 1) * T, (py1 - 1) * T, 'name');
+  };
+  OD.sea2 = function (I, o, B) {
+    OD.sea(I, o, B);
+    const sx = B.x0 + 20, sy = HY[2] + 8;
+    for (let y = sy; y < sy + 4; y++) for (let x = sx - 1; x < sx + 11; x++) if (tAt(x, y) !== WATER) return;
+    prop('od_ship', sx, sy, 10, 3, { solid: false });
+  };
+  // Одеса, ліва частина: «дім» у дворику, одеські дворики з білизною й голубником, ринок «7-й кілометр» з контейнерів
+  OD.home = function (I, o, B) {
+    fillR(I.x0, I.y0, I.x1, I.y1, YARD);
+    const hw = Math.min(18, I.x1 - I.x0 - 6);
+    const home = kamB(I.x0 + 1, I.y0, hw, 8, 's', { doors: [3, hw >> 1, hw - 4], entrance: true, color: 3, name: 'home', fh: 5, sign: ['Дворик «На Молдаванці»', 'ДВОРИК'], signFg: '#ffd98a' });
+    const cw = I.x1 - (I.x0 + hw + 2) + 1;
+    if (cw >= 4) kamB(I.x0 + hw + 2, I.y0, cw, 9, 's', { doors: [cw >> 1], name: 'corner', fh: 3, sign: ['Біля Тьоті Сари', 'ФОРШМАК'] });
+    const py = I.y0 + 10;
+    fillR(I.x0 + 1, py, I.x1 - 1, I.y1 - 2, PLAZA);
+    prop('od_laundry2', I.x0 + 2, py, 5, 1, { solid: false });
+    prop('od_pergola', I.x0 + 3, py + 3, 4, 3, { opaque: true });
+    prop('od_cat', I.x0 + 9, py + 3, 1, 1, { solid: false }); prop('od_pump', I.x0 + 11, py + 1, 1, 1);
+    prop('od_dove', I.x1 - 4, py + 4, 2, 2, { opaque: true });
+    prop('bench', I.x0 + 9, py + 6, 2, 1);
+    for (let x = I.x0; x <= I.x1; x++) if ((x - I.x0) % 9 > 2) set(x, I.y1, FENCE, 1); else markPath(x, I.y1 - 1, x, I.y1);
+    [[I.x0 + 13, py + 1], [I.x0 + 1, I.y1 - 3], [I.x1 - 2, py + 1], [I.x0 + 15, I.y1 - 3]].forEach((q) => { if (groundFree(q[0], q[1])) tree(q[0], q[1], 'linden'); });
+    hideNear('trash', prop('trash', I.x0 + 17, py, 1, 1));
+    const door = home.doors[1];
+    reserveR(door.x - 1, door.fy, door.x + 1, door.fy + 2);
+    sp.player = { x: px(door.fx), y: (door.fy + 1) * T + 1 };
+    addZone('home', B.x0, B.y0, B.x1, B.y1, [sp.player.x, sp.player.y], { door: { x: px(door.fx), y: px(door.fy) }, label: 'Дворик' });
+  };
+  // одеський дворик: кам'яниці з двох боків, усередині — виноградна альтанка з доміно, білизна, клумби, акації, коти, колонка
+  OD.yard = function (I, o) {
+    o = o || {};
+    fillR(I.x0, I.y0, I.x1, I.y1, YARD);
+    const mid = (I.x0 + I.x1) >> 1, hS = 5, hN = 5, yS = I.y1 - hS + 1, yN = I.y0;
+    if (o.brand) { const bw = Math.min(10, mid - 1 - I.x0 - 4); lvBrand(o.brand, I.x0, yS, bw, hS); kamRow(yS, hS, I.x0 + bw, mid - 1, 's', o); }
+    else kamRow(yS, hS, I.x0, mid - 1, 's', o);
+    kamRow(yS, hS, mid + 2, I.x1, 's', o);
+    fillR(mid, yS, mid + 1, I.y1, PLAZA); markPath(mid, yS - 1, mid + 1, I.y1);
+    kamRow(yN, hN, I.x0, mid - 6, 'n', { shops: 0 }); kamRow(yN, hN, mid - 3, I.x1, 'n', { shops: 0 });
+    fillR(mid - 5, yN, mid - 4, yN + hN - 1, PLAZA); markPath(mid - 5, yN, mid - 4, yN + hN);
+    const x0 = I.x0 + 1, x1 = I.x1 - 1, y0 = yN + hN, y1 = yS - 1;
+    if (y1 - y0 < 6) { addZone('odyard', I.x0, I.y0, I.x1, I.y1, null, { label: 'Одеський дворик' }); return; }
+    fillR(x0, y0, x1, y1, PLAZA);
+    fillR(x0, y0, x0 + 2, y1, GRASS); fillR(x1 - 2, y0, x1, y1, GRASS);           // газони з квітами вздовж стін
+    markPath(mid - 5, y0, mid - 4, y0 + 1); markPath(mid, y1 - 1, mid + 1, y1);
+    const ay = ((y0 + y1) >> 1) - 1, pref = R.chance(0.5) ? [mid + 3, x0 + 4, mid - 9] : [x0 + 4, mid + 3, mid - 9];
+    for (const ax of pref) if (ax + 3 <= x1 - 3 && areaFree(ax, ay, 4, 3, 0)) { prop('od_pergola', ax, ay, 4, 3, { opaque: true }); if (areaFree(ax, ay + 3, 2, 1, 0)) prop('bench', ax, ay + 3, 2, 1); break; }
+    for (const lx of [x0 + 3, mid + 2]) if (lx + 4 <= x1 - 3 && areaFree(lx, y0, 5, 1, 0)) prop('od_laundry2', lx, y0, 5, 1, { solid: false });
+    for (const fx of [mid - 8, mid + 4]) if (areaFree(fx, y1 - 1, 2, 1, 0)) prop('flowerbed', fx, y1 - 1, 2, 1, { solid: false });
+    tree(x0 + 1, y0 + 2, 'linden'); tree(x1 - 1, y1 - 1, 'linden');
+    if (areaFree(x0, y1 - 1, 2, 1, 0)) prop('flowerbed', x0, y1 - 1, 2, 1, { solid: false });
+    if (areaFree(x1 - 1, y0 + 1, 2, 1, 0) || areaFree(x1 - 2, y0 + 1, 2, 1, 0)) prop('flowerbed', x1 - 2, y0 + 1, 2, 1, { solid: false });
+    curI = { x0: x0 + 3, y0: y0 + 1, x1: x1 - 3, y1: y1 - 1 };
+    placeRandom(2, 1, 1, 40, (x, y) => prop('bench', x, y, 2, 1));
+    placeRandom(1, 1, 1, 40, (x, y) => prop('od_pump', x, y, 1, 1));
+    for (let k = 0; k < 2; k++) placeRandom(1, 1, 1, 40, (x, y) => prop('od_cat', x, y, 1, 1, { solid: false }));
+    placeRandom(2, 2, 1, 40, (x, y) => prop('od_dove', x, y, 2, 2, { opaque: true }));
+    placeRandom(5, 1, 1, 40, (x, y) => prop('od_laundry2', x, y, 5, 1, { solid: false }), (x, y) => y <= y0 + 4);
+    placeRandom(2, 2, 1, 40, (x, y) => prop('od_cafe', x, y, 2, 2));
+    placeRandom(2, 1, 1, 40, (x, y) => { const c = parkedCar(x, y, false); if (c) c.dir = R.chance(0.5) ? 'left' : 'right'; });
+    placeRandom(1, 1, 1, 30, (x, y) => hideNear('trash', prop('trash', x, y, 1, 1)));
+    curI = I;
+    addZone('odyard', I.x0, I.y0, I.x1, I.y1, null, { label: 'Одеський дворик' });
+  };
+  OD.km7 = function (I) {
+    fillR(I.x0, I.y0, I.x1, I.y1, PLAZA);
+    const CC = ['red', 'blue', 'green', 'orange', 'gray'];
+    for (let y = I.y0 + 2; y + 1 <= I.y1 - 2; y += 4) {
+      for (let x = I.x0 + 1; x + 2 <= I.x1 - 1; x += 4) {
+        if (R.chance(0.12)) continue;
+        const c = prop('od_cont', x, y, 3, 1, { opaque: true }); c.color = CC[R.int(0, CC.length - 1)]; c.type = 'one';
+      }
+      markPath(I.x0, y + 2, I.x1, y + 3);
+    }
+    for (let k = 0; k < 3; k++) placeRandom(2, 2, 1, 30, (x, y) => hideNear('kiosk', prop('kiosk', x, y, 2, 2, { opaque: true, type: R.pick(['shawarma', 'coffee', 'press']) })));
+    addSign('7-й кілометр', ((I.x0 + I.x1) >> 1) * T, (I.y0 + 1) * T, 'name');
+    addZone('km7', I.x0, I.y0, I.x1, I.y1, null, { label: 'Ринок «7-й кілометр»' });
+  };
+  // @odesa-end
   if (LVIV) lvPlan();
   if (ODESA) odPlan();
+  if (ODESA) od2Plan(); // @odesa-line
   // @chunkver-skip-end
   const blocks = [];
   const isRoadT = (x, y) => inb(x, y) && (type[idx(x, y)] === ROAD || type[idx(x, y)] === CROSS);
@@ -14001,6 +14275,7 @@ G.RU = {
     list.push({ c: ec, r: 4, x0: COLS[ec][0], y0: HY[3] + RW, x1: W - 1, y1: H - 1, plan: ['embankment'] });
     if (LVIV) for (const B of list) if (B.plan[0] === 'embankment') B.plan = ['rails']; // @chunkver-skip-line
     if (ODESA) odBlocks(list); // @chunkver-skip-line
+    if (ODESA) od2Blocks(list); // @odesa-line
     for (const B of list) {
       const { x0, y0, x1, y1 } = B;
       const mx = (x0 + x1) >> 1, my = (y0 + y1) >> 1;
@@ -14888,6 +15163,7 @@ G.RU = {
         }
       }
     });
+    if (!ODESA) // @odesa-begin (у морі латаття нема) // @odesa-end
     if (!WINTER) cells(ox, oy, S, 16, 6, (cx, cy) => {
       const x = cx * 16 + Math.floor(h2(cx, cy, 171) * 12), y = cy * 16 + Math.floor(h2(cx, cy, 172) * 12);
       if (gPx(x, y) !== WATER || x >= (RIVER_X0 - 1) * T || depthAt(x, y) < 1.6 || h2(cx, cy, 173) > 0.3) return;
@@ -15687,6 +15963,7 @@ G.RU = {
     // 2) пласкі деталі і живопліт
     stampChunk(d, ox, oy, CPX);
     yield;
+    if (G.seasonPx) { G.seasonPx(d, CPX, ox, oy); yield; } // @chunkver-skip-line @lvver-skip-line @odesa-line осінь / весна (85b_season)
     g.putImageData(img, 0, 0);
     // 3) паркани, стовбури
     for (let ty = ty0 - 1; ty <= ty1 + 1; ty++) for (let tx = tx0 - 1; tx <= tx1 + 1; tx++) {
@@ -15778,11 +16055,13 @@ G.RU = {
         if (cx < 0 || cy < 0 || cx >= NCX || cy >= NCY) continue;
         if (rr > 0 && cy > q.cy0 - rr && cy < q.cy1 + rr && cx > q.cx0 - rr && cx < q.cx1 + rr) continue; // лише край кільця
         const k = cy * NCX + cx;
+        if (G.chunkWorker && G.chunkWorker.has(k)) continue; // @chunkver-skip-line @lvver-skip-line @odesa-line
         if (!gChunks[k]) { if (!ccWant('g', k)) return { kind: 'g', k }; }
         else if (oChunks[k] === undefined) { if (!ccWant('o', k)) return { kind: 'o', k }; }
       }
       for (const b of buildings) {
         if (b._warm) continue;
+        if (G.chunkWorker && G.chunkWorker.hasB(b)) continue; // @chunkver-skip-line @lvver-skip-line @odesa-line
         const c = b._cells || (b._cells = bldCells(b));
         if (c.x1 >= q.cx0 - rr && c.x0 <= q.cx1 + rr && c.y1 >= q.cy0 - rr && c.y0 <= q.cy1 + rr) return { kind: 'b', b };
       }
@@ -15832,6 +16111,7 @@ G.RU = {
   const CC = { db: null, has: null, busy: {}, bt: {}, n: 0, off: false, ver: '', idle: null, idleK: 0 };
   function ccVer() { return (LVIV ? 'lviv-' + (window.TCK_LVIV_VER || 'dev') + '|' : '') + (window.TCK_WORLD_VER || 'dev') + '|' + (WINTER ? 'w' : 's') + '|' + (G.lang || 'uk'); }
   function ccKey(kind, k) { return CC.ver + '|' + kind + k; }
+  if (!WINTER && G.cfg.SEASON) { const v1 = ccVer; ccVer = () => v1() + '|' + G.cfg.SEASON + '1'; } // @chunkver-skip-line @lvver-skip-line @odesa-line пора року — свій кеш
   (function ccOpen() {
     try {
       if (typeof indexedDB === 'undefined' || typeof createImageBitmap !== 'function') { CC.off = true; return; }
@@ -15841,13 +16121,15 @@ G.RU = {
       rq.onsuccess = () => {
         const db = rq.result; CC.ver = ccVer();
         if (ODESA) CC.ver = 'odesa-' + (window.TCK_LVIV_VER || 'dev') + '|' + CC.ver; // @chunkver-skip-line
+        if (ODESA) { const v0 = ccVer, pre = 'odesa-' + (window.TCK_ODESA_VER || 'dev') + '|'; CC.ver = pre + v0(); ccVer = () => pre + v0(); } // @chunkver-skip-line @lvver-skip-line @odesa-line (Одеса: своя версія кешу)
+        const fam = CC.ver.split('|').slice(0, CC.ver.split('|').lastIndexOf(WINTER ? 'w' : 's')).join('|') + '|', famKeep = (k2) => k2.indexOf(fam + 'w|') === 0 || (WINTER && k2.indexOf(fam + 's|') === 0); // @chunkver-skip-line @lvver-skip-line @odesa-line зимова карта лишається в кеші під час ВТЕЧІ влітку
         try {
           const tx = db.transaction('c', 'readwrite'), st = tx.objectStore('c'), kr = st.getAllKeys();
           kr.onsuccess = () => {
             const has = new Set();
             if (0) // @chunkver-skip-line @lvver-skip-line (старий рядок нижче лишається для хешу, але не виконується)
             for (const key of kr.result || []) { const s2 = String(key); if (s2.indexOf(CC.ver + '|') === 0) has.add(s2); else st.delete(key); } // стара версія — геть
-            { const cty = (k2) => (k2.indexOf('lviv-') === 0 ? 'lviv' : k2.indexOf('odesa-') === 0 ? 'odesa' : 'kyiv'), me = ODESA ? 'odesa' : LVIV ? 'lviv' : 'kyiv'; for (const key of kr.result || []) { const s2 = String(key); if (s2.indexOf(CC.ver + '|') === 0) has.add(s2); else if (cty(s2) === me) st.delete(key); } } // @chunkver-skip-line @lvver-skip-line кожне місто тримає свою карту: перехід Київ ↔ Львів більше не стирає кеш іншого міста
+            { const cty = (k2) => (k2.indexOf('lviv-') === 0 ? 'lviv' : k2.indexOf('odesa-') === 0 ? 'odesa' : 'kyiv'), me = ODESA ? 'odesa' : LVIV ? 'lviv' : 'kyiv'; for (const key of kr.result || []) { const s2 = String(key); if (s2.indexOf(CC.ver + '|') === 0) has.add(s2); else if (cty(s2) === me && !famKeep(s2)) st.delete(key); } } // @chunkver-skip-line @lvver-skip-line кожне місто тримає свою карту: перехід Київ ↔ Львів більше не стирає кеш іншого міста
             CC.has = has; CC.db = db;
             setTimeout(bldPreload, 0);
           };
@@ -15971,6 +16253,7 @@ G.RU = {
     } while (performance.now() - t0 < budget);
   }
   function idleWarm(budget) {
+    if (G.chunkWorker && G.chunkWorker.idle()) return; // @chunkver-skip-line @lvver-skip-line @odesa-line
     const t0 = performance.now();
     if (CC.off || !CC.db || !CC.has || CC.ver !== ccVer()) { if (CC.off) idleBuildings(t0, budget); return; }
     if (!ccOrder) { ccOrder = []; for (let k = 0; k < NCX * NCY; k++) ccOrder.push(k); const spp = sp && sp.player, mx = spp ? spp.x / CPX : NCX / 2, my = spp ? spp.y / CPX : NCY / 2; ccOrder.sort((a, b) => Math.hypot(a % NCX - mx, ((a / NCX) | 0) - my) - Math.hypot(b % NCX - mx, ((b / NCX) | 0) - my)); }
@@ -15998,6 +16281,13 @@ G.RU = {
     const r = { x: x - 480, y: y - 320, w: 960, h: 640 };
     warmStep(chunkRange(r), budget);
   }
+  // скільки ще не готово навколо точки (кадр + кільце чанків): чанки землі/крон і будинки — для екрана появи у ВТЕЧІ (94b_arrive) // @chunkver-skip-line @lvver-skip-line @odesa-line
+  function warmLeft(x, y) { // @chunkver-skip-line @lvver-skip-line @odesa-line
+    const vw = G.cfg.VIEW_W, vh = G.cfg.VIEW_H, q = chunkRange({ x: x - vw / 2, y: y - vh / 2, w: vw, h: vh }); let left = 0, tot = 0; // @chunkver-skip-line @lvver-skip-line @odesa-line
+    for (let cy = Math.max(0, q.cy0 - 1); cy <= Math.min(NCY - 1, q.cy1 + 1); cy++) for (let cx = Math.max(0, q.cx0 - 1); cx <= Math.min(NCX - 1, q.cx1 + 1); cx++) { const k = cy * NCX + cx; tot++; if (!gChunks[k] || oChunks[k] === undefined) left++; } // @chunkver-skip-line @lvver-skip-line @odesa-line
+    for (const b of buildings) { const c = b._cells || (b._cells = bldCells(b)); if (c.x1 >= q.cx0 - 1 && c.x0 <= q.cx1 + 1 && c.y1 >= q.cy0 - 1 && c.y0 <= q.cy1 + 1) { tot++; if (!b._warm) left++; } } // @chunkver-skip-line @lvver-skip-line @odesa-line
+    return { left, tot }; // @chunkver-skip-line @lvver-skip-line @odesa-line
+  } // @chunkver-skip-line @lvver-skip-line @odesa-line
   // ?chunkbench=1: заміри побудови чанків (лише для діагностики на телефоні/Safari)
   function bench(n) {
     const now = () => performance.now(), L = [], k0 = ((NCY >> 1) * NCX + (NCX >> 1));
@@ -16020,6 +16310,7 @@ G.RU = {
     return L;
   }
   function warmStep(q, budget) {
+    if (G.chunkWorker && G.chunkWorker.step(q)) { if (!warmJob && !G.arriveHold) { syncLeft = 0; return; } } // @chunkver-skip-line @lvver-skip-line @odesa-line карту будує окремий потік (98_chunkworker)
     const now = () => performance.now();
     const t0 = now();
     syncLeft = 1;
@@ -16557,6 +16848,8 @@ G.RU = {
     },
     reset() { for (const n of nodes) if (n.lit) n.t = (n.id * 3.7) % CYCLE; updateLights(0); },
   // @chunkver-skip-begin (build.py: цей код не впливає на пікселі чанків — не скидає їх кеш у гравців)
+    _wk: { job: () => (warmJob ? (warmJob.k >= 0 ? warmJob.k : -1) : -1), spawn: () => sp && sp.player, gChunks, oChunks, buildings, bldCells, winLights, shpK, shpB, CC, ccKey, ccWant, ver: () => ccVer(), shpSave, ensurePrep, bldSprite: (b) => bldSprite(b), ground: buildGroundChunk, overlay: buildOverlayChunk, NCX, NCY, CPX, CH }, // @chunkver-skip-line @lvver-skip-line @odesa-line
+    warmLeft, // @chunkver-skip-line @lvver-skip-line @odesa-line
     idleWarm, preWarm, _cc: CC, bench,
     lv: LVIV ? { HY: HY.slice(), VX: VX.slice(), RW } : null,
 
@@ -16569,7 +16862,7 @@ G.RU = {
         const k = cy * NCX + cx;
         if (!gChunks[k]) {
           // чанк саме вантажиться з кешу (≤0.6 с) — пласка заливка кольором землі замість зависання на побудові
-          if ((ccWant('g', k) && ccPending('g', k)) || lowGfx()) { ctx.fillStyle = WINTER ? '#e6ecf4' : '#5d8a3c'; ctx.fillRect(cx * CPX, cy * CPX, CPX, CPX); continue; }
+          if ((ccWant('g', k) && ccPending('g', k)) || lowGfx()) { ctx.fillStyle = WINTER ? '#e6ecf4' : G.cfg.SEASON === 'autumn' ? '#8d7a34' : '#5d8a3c'; ctx.fillRect(cx * CPX, cy * CPX, CPX, CPX); continue; }
           const ts0 = performance.now();
           if (warmJob && warmJob.k === k) finishWarmJob(); else { gChunks[k] = buildGroundChunk(cx, cy); ccSave('g', k, gChunks[k]); }
           if (G.perf) { G.perf.sync++; G.perf.syncMs += performance.now() - ts0; }
@@ -16804,8 +17097,9 @@ G.RU = {
   function sun() {
     // Львів, грудень: сонце сідає о 16:25, світає о 7:50. Освітлення в місії «застигає» на годині старту —
     // інакше за 1 реальну хв (=1 ігрова година) день різко перетікав у ніч посеред місії
-    const mi = G.city === 'lviv' && G.run && G.run.mission, lv = !!mi;
-    const RISE = lv ? 7 * 60 + 50 : RISE0, SET = lv ? 16 * 60 + 25 : SET0;
+    const m0 = G.run && G.run.mission, mi = G.city === 'lviv' && m0, esc = !!(m0 && m0.mode === 'escape' && G._escEnv), lv = !!mi && !esc; // ВТЕЧА: час іде, схід і захід — за порою року
+    const SR = esc ? { winter: [470, 985], autumn: [420, 1070], spring: [370, 1155], summer: [300, 1260] }[G._escEnv.season] : null;
+    const RISE = SR ? SR[0] : lv ? 7 * 60 + 50 : RISE0, SET = SR ? SR[1] : lv ? 16 * 60 + 25 : SET0;
     const tm = lv && typeof mi.start === 'number' ? mi.start : G.time == null ? G.cfg.START_MIN : G.time;
     const m = ((tm % 1440) + 1440) % 1440;
     const s = (m - RISE) / (SET - RISE);
@@ -17220,6 +17514,8 @@ G.RU = {
   function bldWins(b) {
     let e = bwCache.get(b);
     if (e) return e;
+    if (b._winE && LQ() >= 0) { e = Object.assign({}, b._winE, { key: -1, lay: null, lastT: null, _st: null, _fr: -1 }); if (e.hasGl) e.gl = b._glow || b._gbmp || null; bwCache.set(b, e); return e; } // розібрано у воркері або минулого забігу
+    if (G.chunkWorker && G.chunkWorker.ready && !b._warm && !b.damaged) return NO_WINS; // вікна саме рахує воркер — не гальмуємо кадр
     if (LQ() < 0) return NO_WINS; // Round 65: «мінімальна» — без розбору вікон (на слабкому планшеті ~40 мс на будинок)
     if (budget <= 0) return NO_WINS;   // не більше 2 нових будівель за кадр (без ривків при вході в новий квартал)
     budget--;
@@ -18178,6 +18474,7 @@ G.RU = {
     extraLamps() { return allLamps(); },
     // round 15: вікна будівлі з її спрайта (для налагодження): {wins:[{x,y,w,h,baked}], doors, shops, signs, x, y, W, H}
     windowsOf(b) { return bldWins(b); },
+    windowsRaw(b) { const sv = budget; budget = 1; try { return bldWins(b); } finally { budget = sv; } },
     // фонова підготовка (30_world warmStep): розібрати вікна будинку заздалегідь, поза лімітом «2 нових за кадр»
     prepWindows(b) {
       if (!L.enabled || bwCache.has(b) || LQ() < 0) return false;
@@ -18189,6 +18486,7 @@ G.RU = {
     tick() { const S = sun(); L.night = S.night; L.phase = S.phase; L.blackout = 1 - powerLevel(0); return S; },
   };
   if (G.events) G.events.on('run:start', () => { L.fires = [];
+    for (const [b, e] of bwCache) if (!b._winE && !b.damaged && e.apts) { b._winE = e; e.hasGl = !!e.gl; } // новий забіг не розбирає вікна наново
     gens = null; bwCache.clear(); L.tick();
     try { for (const l of allLamps()) if (l.virt === 'park') G.addEntity(new ParkLamp(l)); } catch (e) { console.error('park lamps', e); }
   });
@@ -20067,6 +20365,392 @@ G.RU = {
       cache.set(key, c);
       return c;
     },
+  };
+})();
+
+
+/* ===== 39_odesa_art.js ===== */
+// 39_odesa_art.js — нові одеські пам'ятки для карти «Одеса» (ВТЕЧА): Опера, Пасаж, «12-й стілець», пляж Аркадія.
+// Додає свої види пропів до G.odArt.prop (38_odesa). У хеші кешу Києва/Львова не входить (у Одеси свій TCK_ODESA_VER).
+(function () {
+  const G = window.G;
+  const A = G.kyivArt;
+  if (!A || !G.odArt) return;
+  const Pix = A.Pix, INK = '#1a0e20';
+  const WIN = !!G.cfg.WINTER;
+  const hs = (x, y, s) => A.hsh ? A.hsh(x, y, s) : ((Math.sin(x * 12.9898 + y * 78.233 + s) * 43758.5453) % 1 + 1) % 1;
+
+  // ── Одеська опера (20×8 тайлів → 320×214): віденське бароко — овальний мідний дах, лоджія з арками, кутові ротонди, Мельпомена ──
+  function opera() {
+    const w = 320, h = 214, b = new Pix(w, h), base = h - 2;
+    const ST = '#efdfba', STL = '#fff4d8', STD = '#cdb889', STS = '#a99566', RF = WIN ? '#e4ecf2' : '#4f7a70', RFL = WIN ? '#ffffff' : '#78a89a', RFD = WIN ? '#9fb2c2' : '#34564e', GO = '#e8c04a', GL = '#fff0a0', WI = '#2e2a3c', WL = '#ffd27a', BR = '#6e5a3a', BRL = '#a08a5c';
+    // великий овальний дах з ребрами (за фасадом)
+    b.ell(160, 86, 128, 46, RFD); b.ell(160, 84, 124, 42, RF); b.ell(150, 72, 80, 20, RFL, 0.45);
+    for (let k = -5; k <= 5; k++) b.line(160 + k * 6, 44, 160 + k * 24, 118, RFD, 0.55);
+    b.hl(40, 118, 240, RFD);
+    // кутові ротонди-підкова
+    for (const s2 of [0, 1]) {
+      const cx = s2 ? 286 : 34;
+      b.r(cx - 26, 96, 52, base - 8 - 96, ST); b.vl(cx - 26, 96, base - 104, STL); b.vl(cx + 25, 96, base - 104, STD);
+      b.ell(cx, 96, 26, 8, ST); b.hl(cx - 26, 104, 52, STD); b.hl(cx - 26, 150, 52, STD);
+      b.ell(cx, 74, 18, 22, RF); b.ell(cx - 4, 68, 8, 12, RFL, 0.7); b.r(cx - 18, 88, 36, 8, ST); b.hl(cx - 18, 88, 36, STD);
+      for (let i = -2; i <= 2; i++) { b.r(cx + i * 7 - 2, 90, 3, 5, WI); }
+      b.vl(cx, 46, 8, GO); b.ell(cx, 46, 2, 2, GL); // шпиль
+      for (let i = -1; i <= 1; i++) { const wx = cx + i * 15 - 4; b.r(wx, 112, 8, 28, WI); b.ell(wx + 4, 112, 4, 4, WI); b.r(wx + 1, 114, 2, 10, WL, 0.55); b.hl(wx - 2, 141, 12, STL); b.r(wx - 1, 106, 10, 2, STD); }
+      for (let i = -1; i <= 1; i++) { const wx = cx + i * 15 - 5; b.r(wx, 160, 10, base - 10 - 160, WI); b.ell(wx + 5, 160, 5, 5, WI); }
+      for (let y = 154; y < base - 8; y += 5) b.hl(cx - 26, y, 52, STD, 0.5);
+    }
+    // центральний корпус
+    b.r(60, 104, 200, base - 8 - 104, ST); b.hl(60, 104, 200, STL);
+    // руст на першому поверсі з арками
+    for (let y = 154; y < base - 8; y += 5) b.hl(60, y, 200, STD, 0.6);
+    for (let x = 66; x < 256; x += 18) { b.r(x, 160, 11, base - 10 - 160, WI); b.ell(x + 5.5, 160, 5.5, 5, WI); b.r(x + 2, 164, 3, 20, WL, 0.4); }
+    b.hl(60, 152, 200, STD); b.hl(60, 151, 200, STL);
+    // бічні вікна бельетажу з фронтончиками
+    for (const x0 of [66, 220]) for (let k = 0; k < 2; k++) { const wx = x0 + k * 18; b.r(wx, 116, 10, 28, WI); b.ell(wx + 5, 116, 5, 4, WI); b.r(wx + 2, 118, 2, 12, WL, 0.55); for (let i = 0; i < 4; i++) b.hl(wx - 1 + i, 110 - i, 12 - i * 2, STD); b.hl(wx - 2, 145, 14, STL); }
+    // лоджія: 5 високих арок між парними колонами
+    b.r(108, 108, 104, 44, STL);
+    for (let k = 0; k < 5; k++) { const ax = 114 + k * 19; b.r(ax, 118, 13, 32, WI); b.ell(ax + 6.5, 118, 6.5, 6, WI); b.r(ax + 2, 122, 3, 26, WL, 0.35); }
+    for (let k = 0; k <= 5; k++) { const cx = 110 + k * 19; b.r(cx, 112, 3, 40, '#fffaf0'); b.vl(cx + 2, 112, 40, STD); b.r(cx - 1, 110, 5, 2, GO); }
+    // карниз і балюстрада
+    b.r(56, 98, 208, 6, STD); b.hl(56, 98, 208, STL); b.hl(56, 103, 208, STS);
+    for (let x = 60; x < 260; x += 4) b.r(x, 93, 2, 5, STL); b.hl(58, 92, 204, STD);
+    // аттик з напівкруглим фронтоном і годинником
+    b.r(116, 76, 88, 22, ST); b.hl(116, 76, 88, STL); b.ell(160, 78, 44, 16, ST); b.ell(160, 78, 44, 16, STD, 0.25); b.ell(160, 80, 38, 12, ST);
+    b.ell(160, 84, 8, 8, GO); b.ell(160, 84, 6, 6, '#fff6d8'); b.line(160, 84, 160, 80, '#3a3040'); b.line(160, 84, 163, 85, '#3a3040');
+    for (const dx of [-30, 30]) { b.ell(160 + dx, 88, 6, 5, STS); b.r(160 + dx - 2, 78, 4, 10, STS); } // скульптури-путті
+    // Мельпомена на колісниці з пантерами (бронза)
+    b.r(140, 52, 40, 10, BR); b.hl(140, 52, 40, BRL); b.ell(146, 58, 8, 5, BR); b.ell(174, 58, 8, 5, BR); b.ell(141, 52, 4, 3, BRL); b.ell(179, 52, 4, 3, BRL);
+    b.r(155, 30, 10, 22, BR); b.vl(156, 30, 22, BRL); b.ell(160, 27, 4, 4, BR); b.r(165, 22, 2, 14, GO); b.ell(166, 21, 2, 2, GL);
+    // ліхтарі й сходи
+    for (let i = 0; i < 4; i++) b.r(96 - i * 4, base - 8 + i * 2, 128 + i * 8, 2, i & 1 ? '#d8d0c0' : '#c4bcaa');
+    for (const lx of [92, 228]) { b.vl(lx, base - 36, 28, '#2a2a30'); b.ell(lx, base - 38, 3, 3, '#ffe9a0'); b.hl(lx - 3, base - 8, 7, '#2a2a30'); }
+    b.outline(INK);
+    return b.canvas();
+  }
+
+  // ── Пасаж (14×6 тайлів → 224×158): еклектика — скляне склепіння за парапетом, статуї, вітрини, висока арка входу ──
+  function passage() {
+    const w = 224, h = 158, b = new Pix(w, h), ST = '#f2e2c0', STD = '#cdb68a', STL = '#fff6e0', STS = '#ab966a', GLs = '#a8d4ea', GLD = '#5a8aa8', WI = '#2e2a3c', GO = '#e0b848';
+    const base = h - 2;
+    // скляне склепіння над дахом
+    b.ell(112, 40, 70, 18, GLD); b.ell(112, 40, 66, 15, GLs); for (let k = -6; k <= 6; k++) b.line(112 + k * 10, 25, 112 + k * 11, 42, GLD, 0.7); b.hl(46, 33, 132, '#e8f6ff', 0.6);
+    // фасад
+    b.r(4, 40, w - 8, base - 40, ST); b.vl(4, 40, base - 40, STL);
+    b.r(2, 36, w - 4, 6, STD); b.hl(2, 36, w - 4, STL); for (let x = 6; x < w - 6; x += 5) b.r(x, 31, 2, 5, STL); b.hl(4, 30, w - 8, STD);
+    // статуї на парапеті
+    for (const sx of [14, 60, 164, 210]) { b.r(sx - 3, 16, 6, 14, '#b8b0a0'); b.ell(sx, 14, 3, 3, '#b8b0a0'); b.vl(sx - 3, 16, 14, '#d8d2c4'); }
+    // центральний аттик з Меркурієм
+    b.r(88, 18, 48, 20, ST); b.ell(112, 20, 24, 10, ST); b.hl(88, 37, 48, STD); b.r(108, 2, 8, 18, '#8a9a82'); b.ell(112, 2, 3, 3, '#8a9a82'); b.r(115, 4, 6, 2, '#8a9a82');
+    // поверхи
+    for (const y of [76, 112]) b.hl(4, y, w - 8, STD);
+    for (let r2 = 0; r2 < 2; r2++) for (let k = 0; k < 11; k++) {
+      const wx = 10 + k * 19; if (wx > 82 && wx < 134) continue; const wy = 48 + r2 * 34;
+      b.r(wx, wy, 9, 20, WI); b.ell(wx + 4.5, wy, 4.5, 4, WI); b.r(wx + 1, wy + 3, 2, 10, '#ffd890', 0.45); b.hl(wx - 1, wy + 20, 11, STL); b.r(wx - 1, wy - 7, 11, 2, STD);
+      if ((k & 1) === 0) b.r(wx + 1, wy + 8, 7, 1, STS);
+    }
+    // вітрини першого поверху з тентами
+    const AW = ['#c8302a', '#2a6ab0', '#2e8a5a'];
+    for (let k = 0; k < 6; k++) { const wx = 8 + k * 36 - (k >= 3 ? -2 : 0); if (wx > 72 && wx < 140) continue; b.r(wx, 124, 26, 30, '#3a4a5a'); b.r(wx + 2, 126, 22, 14, '#9ac0d8', 0.55); const ac = AW[k % 3]; for (let x = 0; x < 28; x++) b.vl(wx - 1 + x, 118, 6, (x >> 2) & 1 ? '#f4efe4' : ac); }
+    // висока арка входу
+    b.r(84, 48, 56, base - 48, STD); b.r(88, 66, 48, base - 66, '#241e2a'); b.ell(112, 66, 24, 16, '#241e2a');
+    b.ell(112, 66, 24, 16, GO, 0); for (let k = 0; k < 5; k++) b.r(92 + k * 9, 84, 5, base - 84, '#ffd890', 0.28);
+    b.r(92, 104, 40, 10, '#2a1e18'); b.hl(92, 104, 40, GO); b.hl(92, 113, 40, GO);
+    b.outline(INK);
+    const c = b.canvas(), g = c.getContext('2d');
+    try { g.fillStyle = '#ffe27a'; g.font = 'bold 8px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ПАСАЖ', 112, 109); } catch (e) { /* */ }
+    return c;
+  }
+
+  // ── «12-й стілець» на Дерибасівській (2×2 → 32×46): бронзовий стілець на постаменті ──
+  function chair() {
+    const w = 32, h = 46, b = new Pix(w, h), BR = '#b0803a', BL = '#e0b060', BD = '#7a5420', GR = '#8a8a90', GRL = '#b0b0b8';
+    b.r(4, h - 12, 24, 12, GR); b.hl(4, h - 12, 24, GRL); b.r(8, h - 8, 16, 3, '#6a6a72');
+    // ніжки
+    b.vl(8, 20, 14, BR); b.vl(22, 20, 14, BR); b.vl(10, 22, 12, BD); b.vl(24, 22, 12, BD);
+    // сидіння з квітчастою оббивкою
+    b.r(7, 18, 18, 5, BR); b.hl(7, 18, 18, BL); b.r(9, 19, 14, 3, '#c89848');
+    for (let i = 0; i < 4; i++) b.p(10 + i * 4, 20, BL);
+    // спинка
+    b.r(8, 2, 16, 16, BR); b.r(10, 4, 12, 12, '#c89848'); b.hl(8, 2, 16, BL); b.vl(8, 2, 16, BL); b.vl(23, 2, 16, BD);
+    b.ell(16, 10, 3, 3, BL); b.p(16, 10, BD);
+    b.outline(INK);
+    return b.canvas();
+  }
+
+  // ── пляжна парасоля з лежаками (2×2 → 40×40) ──
+  const UMB = [['#e84a4a', '#ffffff'], ['#2e7ad8', '#ffffff'], ['#f2b632', '#e84a4a'], ['#3ab07a', '#ffffff'], ['#e86ab0', '#ffe27a']];
+  function umb(p) {
+    const w = 40, h = 40, b = new Pix(w, h), [c1, c2] = UMB[(p.v | 0) % UMB.length];
+    // лежаки
+    for (const lx of [2, 24]) { b.r(lx, 26, 14, 8, '#f6f2e6'); b.hl(lx, 26, 14, '#ffffff'); for (let i = 0; i < 14; i += 3) b.vl(lx + i, 27, 7, '#d8d0bc'); b.r(lx, 22, 5, 5, '#f6f2e6'); b.vl(lx + 1, 34, 3, '#8a7a5a'); b.vl(lx + 12, 34, 3, '#8a7a5a'); }
+    if ((p.v | 0) % 3 === 0) { b.r(5, 25, 9, 3, '#3a8ad8'); b.r(26, 25, 8, 3, '#f2b632'); } // рушники
+    // стійка і купол
+    b.vl(19, 10, 28, '#d8d0c0'); b.vl(20, 10, 28, '#a8a090');
+    for (let y = 0; y < 12; y++) { const hw = Math.round(3 + y * 1.5); for (let x = -hw; x <= hw; x++) b.p(20 + x, 2 + y, ((Math.floor((x + 40) / 4)) & 1) ? c1 : c2); }
+    b.hl(4, 14, 32, '#00000022'); b.p(20, 1, '#ffffff');
+    b.outline(INK);
+    return b.canvas();
+  }
+
+  // ── літнє кафе: столик з парасолькою (2×2 → 34×40) ──
+  function cafe(p) {
+    const w = 34, h = 40, b = new Pix(w, h), [c1, c2] = UMB[((p.v | 0) + 1) % UMB.length];
+    b.ell(17, 30, 9, 4, '#f2efe6'); b.ell(17, 29, 9, 4, '#ffffff'); b.vl(17, 30, 8, '#5a5a62');
+    for (const cx of [4, 28]) { b.r(cx - 2, 28, 5, 6, '#7a4a26'); b.vl(cx - 2, 22, 7, '#7a4a26'); }
+    b.p(14, 27, '#c8302a'); b.p(20, 27, '#6a3a1a'); // кава, вино
+    b.vl(17, 8, 20, '#d8d0c0');
+    for (let y = 0; y < 9; y++) { const hw = Math.round(3 + y * 1.6); for (let x = -hw; x <= hw; x++) b.p(17 + x, 2 + y, ((Math.floor((x + 40) / 3)) & 1) ? c1 : c2); }
+    b.outline(INK);
+    return b.canvas();
+  }
+
+  // ── арка «АРКАДІЯ» над спуском на пляж (6×2 → 96×78) ──
+  function arch() {
+    const w = 96, h = 78, b = new Pix(w, h), ST = '#f6f2e6', STD = '#d0c8b4', BL = '#2e7ad8';
+    for (const x0 of [2, w - 14]) { b.r(x0, 22, 12, h - 22, ST); b.vl(x0 + 11, 22, h - 22, STD); b.r(x0 - 2, h - 6, 16, 6, STD); b.r(x0 - 1, 18, 14, 5, STD); }
+    b.r(0, 8, w, 14, BL); b.hl(0, 8, w, '#5a9ae8'); b.hl(0, 21, w, '#1e5aa8');
+    b.ell(w / 2, 10, 20, 9, BL); // хвиля над вивіскою
+    for (let x = 4; x < w - 4; x += 6) b.p(x, 4 + Math.round(Math.sin(x * 0.3) * 2), '#ffffff');
+    b.outline(INK);
+    const c = b.canvas(), g = c.getContext('2d');
+    try { g.fillStyle = '#ffffff'; g.font = 'bold 9px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('АРКАДІЯ', w / 2, 16); } catch (e) { /* */ }
+    return c;
+  }
+
+  // ── Тещин міст (лише поручні-сегмент як проп 3×1 → 48×24): ажурні червоні перила ──
+  function rail() {
+    const w = 48, h = 24, b = new Pix(w, h), R = '#c83a3a', RD = '#8a2020';
+    b.hl(0, 4, w, R); b.hl(0, 5, w, RD); b.hl(0, h - 4, w, R);
+    for (let x = 0; x < w; x += 6) { b.vl(x, 4, h - 8, R); b.line(x, 6, x + 6, h - 5, RD); }
+    b.outline(INK);
+    return b.canvas();
+  }
+
+  // ── теплохід на рейді (10×3 → 160×70): білий лайнер, синя смуга, димар з тризубом-кольорами ──
+  function ship() {
+    const w = 160, h = 70, b = new Pix(w, h), WH = '#f4f4f0', WD = '#c8ccd0', BL = '#2a5a9a';
+    for (let x = 0; x < w; x++) { const t = x < 20 ? (20 - x) * 0.7 : x > 140 ? (x - 140) * 0.5 : 0; b.r(x, 44 + Math.round(t * 0.5), 1, 18 - Math.round(t * 0.5), x & 1 ? '#2a2e3a' : '#323644'); }
+    b.r(12, 38, 138, 8, WH); b.hl(12, 38, 138, '#ffffff'); b.hl(12, 45, 138, BL);
+    b.r(30, 26, 100, 12, WH); b.hl(30, 26, 100, '#ffffff'); for (let x = 34; x < 126; x += 6) b.r(x, 30, 3, 3, '#3a5a7a');
+    b.r(48, 16, 64, 10, WH); for (let x = 52; x < 108; x += 6) b.r(x, 19, 3, 3, '#3a5a7a');
+    b.r(86, 2, 14, 14, '#2a5aa8'); b.r(86, 9, 14, 7, '#f2c94c'); b.hl(86, 2, 14, '#1a1a22');
+    b.r(60, 10, 16, 6, WD);
+    for (let i = 0; i < 4; i++) b.p(24 + i * 30, 41, '#ffd27a');
+    b.outline(INK);
+    return b.canvas();
+  }
+
+  // ── мотузка з білизною (3×1 → 48×40): два стовпчики, різнокольорові речі ──
+  function laundry() {
+    const w = 48, h = 40, b = new Pix(w, h), PO = '#6a5a4a';
+    b.vl(2, 6, 34, PO); b.vl(3, 6, 34, '#8a7a66'); b.vl(44, 6, 34, PO); b.vl(45, 6, 34, '#8a7a66');
+    for (let x = 3; x < 45; x++) b.p(x, 8 + Math.round(Math.sin((x - 3) / 41 * Math.PI) * 3), '#d8d8d0');
+    const CL = [['#e84a4a', 8, 10], ['#ffffff', 6, 14], ['#3a7ad8', 9, 9], ['#f2c94c', 5, 12], ['#ffffff', 7, 8], ['#e86ab0', 6, 11]];
+    let x = 6;
+    for (const [c, cw, ch] of CL) { if (x + cw > 43) break; const y = 9 + Math.round(Math.sin((x - 3) / 41 * Math.PI) * 3); b.r(x, y, cw, ch, c); b.hl(x, y, cw, '#ffffff', 0.4); b.vl(x + cw - 1, y, ch, '#000000', 0.12); x += cw + 1; }
+    b.outline(INK);
+    return b.canvas();
+  }
+  // ── голубник (2×2 → 32×58): будиночок на стовпі, сітка, голуби ──
+  function dove() {
+    const w = 32, h = 58, b = new Pix(w, h), WD = '#7a5a3a', WL = '#a07a52', RF = '#4a6a8a';
+    b.r(14, 26, 4, 32, WD); b.vl(15, 26, 32, WL);
+    b.r(4, 8, 24, 20, WL); b.r(4, 8, 24, 2, WD); for (let y = 12; y < 28; y += 4) b.hl(4, y, 24, WD, 0.5);
+    for (let i = 0; i < 9; i++) b.hl(2 + i, 8 - i, 28 - i * 2, i < 2 ? '#2a4a6a' : RF);
+    b.r(8, 16, 6, 6, '#2a2028'); b.r(18, 16, 6, 6, '#2a2028');
+    for (const [gx, gy] of [[9, 4], [20, 3], [6, 23], [23, 23]]) { b.ell(gx, gy, 2.5, 1.8, '#9aa0aa'); b.p(gx + 2, gy - 1, '#6a7080'); b.p(gx - 2, gy, '#c8ccd4'); }
+    b.outline(INK);
+    return b.canvas();
+  }
+  // ── столик для доміно (2×2 → 36×34): стіл, дві табуретки, кісточки ──
+  function domino() {
+    const w = 36, h = 34, b = new Pix(w, h), T1 = '#5a8a4a', TL = '#7aaa6a', WD = '#6a4a2a';
+    b.r(6, 12, 24, 12, T1); b.hl(6, 12, 24, TL); b.vl(8, 24, 8, WD); b.vl(27, 24, 8, WD);
+    for (let i = 0; i < 6; i++) { const dx = 9 + i * 3, dy = 15 + (i & 1) * 3; b.r(dx, dy, 2, 3, '#f6f2e6'); b.p(dx, dy + 1, '#1a1a1a'); }
+    for (const sx of [0, 31]) { b.r(sx, 18, 5, 4, '#a07a52'); b.vl(sx + 1, 22, 8, WD); b.vl(sx + 3, 22, 8, WD); }
+    b.outline(INK);
+    return b.canvas();
+  }
+
+  // ── виноградна альтанка (4×3 → 64×66): стовпи, решітка, лоза з гронами, стіл з картатою скатертиною ──
+  function pergola() {
+    const w = 64, h = 66, b = new Pix(w, h), WD = '#6a4a2a', WL = '#9a7048', LF = ['#2f6a2a', '#3f8a34', '#58a844', '#7cc45a'];
+    b.ell(32, 58, 30, 6, '#000000', 0.18);
+    for (const x of [4, 58]) { b.r(x, 14, 3, 48, WD); b.vl(x, 14, 48, WL); }
+    b.r(22, 40, 20, 10, '#f4efe6'); for (let y = 40; y < 50; y += 3) for (let x = 22; x < 42; x += 3) if (((x + y) / 3) & 1) b.r(x, y, 3, 3, '#d84a4a');
+    b.hl(22, 50, 20, '#b8b0a0'); b.vl(25, 51, 8, WD); b.vl(38, 51, 8, WD);
+    for (const sx of [12, 47]) { b.r(sx, 46, 6, 4, WL); b.vl(sx + 1, 50, 7, WD); b.vl(sx + 4, 50, 7, WD); }
+    b.r(29, 44, 3, 3, '#3a2a6a'); b.r(33, 43, 2, 4, '#c8e0e8'); // вино, склянка
+    for (let i = 0; i < 6; i++) b.p(26 + i * 2, 46 + (i & 1), '#f6f2e6');
+    for (let y = 2; y < 22; y++) for (let x = 1; x < 63; x++) { const n = A.hsh ? A.hsh(x, y, 7) : 0.5; const e = Math.abs(y - 11) / 11 + (x < 6 || x > 57 ? 0.2 : 0); if (n > e * 0.9) b.p(x, y, LF[Math.min(3, Math.floor(n * 4))]); }
+    for (let x = 3; x < 62; x += 2) { const n = A.hsh ? A.hsh(x, 30, 9) : 0.5; if (n > 0.45) b.vl(x, 20, 2 + Math.floor(n * 6), LF[1]); }
+    for (const [gx, gy] of [[12, 20], [26, 22], [41, 21], [53, 19]]) { for (let k = 0; k < 4; k++) for (let j = 0; j <= k; j++) b.p(gx - 2 + j + (3 - k) / 2, gy + 3 - k + 3, j & 1 ? '#5a2a7a' : '#7a3a9a'); b.p(gx, gy + 1, '#3a7a2a'); b.p(gx - 1, gy + 3, '#a060c0'); }
+    b.outline(INK);
+    return b.canvas();
+  }
+  // ── довга мотузка з білизною (5×1 → 80×44): сорочки, штани, простирадло, шкарпетки ──
+  function laundry2(p) {
+    const w = 80, h = 44, b = new Pix(w, h), PO = '#5a4a3a';
+    b.ell(40, 40, 38, 3, '#000000', 0.15);
+    b.vl(1, 4, 38, PO); b.vl(2, 4, 38, '#8a7a66'); b.vl(77, 4, 38, PO); b.vl(78, 4, 38, '#8a7a66');
+    const ry = (x) => 7 + Math.round(Math.sin((x - 2) / 76 * Math.PI) * 4);
+    for (let x = 3; x < 77; x++) b.p(x, ry(x), '#e8e8e0');
+    const pal = [['#e84a4a', '#b83030'], ['#3a7ad8', '#2a5aa8'], ['#f2c94c', '#c8a030'], ['#ffffff', '#c8ccd0'], ['#5ab07a', '#3a8a5a'], ['#e86ab0', '#b84a88']];
+    let x = 5, k = (p.v | 0) % 6;
+    const items = ['shirt', 'pants', 'sheet', 'shirt', 'socks', 'dress', 'shirt'];
+    for (let i = 0; i < items.length && x < 72; i++) {
+      const [c, cd] = pal[(k + i) % 6], y = ry(x + 4) + 1, it = items[(i + (p.v | 0)) % items.length];
+      if (it === 'shirt') { b.r(x + 2, y, 8, 12, c); b.r(x, y, 12, 4, c); b.vl(x + 6, y + 1, 10, cd); b.hl(x + 4, y, 4, '#ffffff', 0.6); x += 14; }
+      else if (it === 'pants') { b.r(x, y, 10, 4, c); b.r(x, y + 4, 4, 12, c); b.r(x + 6, y + 4, 4, 12, c); b.vl(x + 4, y + 4, 12, cd, 0.5); x += 12; }
+      else if (it === 'sheet') { b.r(x, y, 14, 18, '#f6f4ee'); for (let yy = y; yy < y + 18; yy += 4) b.hl(x, yy, 14, '#9ac0e8', 0.6); b.vl(x + 13, y, 18, '#c8ccd0'); x += 16; }
+      else if (it === 'dress') { for (let yy = 0; yy < 16; yy++) b.hl(x + 5 - (yy >> 2), y + yy, 4 + (yy >> 1), c); b.hl(x + 3, y + 5, 8, cd); x += 14; }
+      else { b.r(x, y, 3, 8, c); b.r(x - 1, y + 7, 4, 2, c); b.r(x + 5, y, 3, 8, cd); b.r(x + 4, y + 7, 4, 2, cd); x += 11; }
+      b.p(x - 3, y - 1, '#8a6a4a');
+    }
+    b.outline(INK);
+    return b.canvas();
+  }
+  // ── кіт (1×1 → 18×16) ──
+  function cat(p) {
+    const w = 18, h = 16, b = new Pix(w, h), C = [['#e89040', '#b86020'], ['#3a3a42', '#1a1a20'], ['#d8d0c0', '#a8a090']][(p.v | 0) % 3];
+    b.ell(9, 13, 7, 2, '#000000', 0.2);
+    b.ell(9, 10, 5, 4, C[0]); b.ell(9, 5, 4, 3.5, C[0]); b.p(6, 1, C[0]); b.p(6, 2, C[0]); b.p(12, 1, C[0]); b.p(12, 2, C[0]);
+    b.p(7, 5, '#9ad05a'); b.p(11, 5, '#9ad05a'); b.p(9, 6, '#e87a9a');
+    for (let i = 0; i < 5; i++) b.p(14 + (i >> 1), 12 - i, C[1]);
+    b.hl(6, 9, 6, C[1], 0.5);
+    b.outline(INK);
+    return b.canvas();
+  }
+  // ── водяна колонка (1×1 → 16×30): чавунна, зелена, з ручкою ──
+  function pump() {
+    const w = 16, h = 30, b = new Pix(w, h), G1 = '#3a6a4a', G2 = '#5a9a6a';
+    b.ell(8, 27, 7, 2, '#000000', 0.2); b.ell(8, 26, 5, 2, '#5a8ab0', 0.6);
+    b.r(5, 6, 6, 20, G1); b.vl(6, 6, 20, G2); b.ell(8, 5, 4, 3, G1); b.ell(7, 4, 2, 1, G2);
+    b.r(10, 14, 4, 2, G1); b.vl(13, 16, 3, G1); b.line(4, 8, 1, 14, '#2a2a30');
+    b.outline(INK);
+    return b.canvas();
+  }
+
+  // ── зима: сніг на всіх верхніх поверхнях спрайта (дахи, карнизи, парасолі, решітки) ──
+  function snowCap(cv) {
+    if (!cv || !cv.width) return cv;
+    const w = cv.width, h = cv.height, c = G.util.makeCanvas(w, h), g = c.getContext('2d');
+    g.drawImage(cv, 0, 0);
+    let im; try { im = g.getImageData(0, 0, w, h); } catch (e) { return cv; }
+    const d = im.data, a = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : d[(y * w + x) * 4 + 3]);
+    const set = (x, y, r, gg, bb) => { const k = (y * w + x) * 4; d[k] = r; d[k + 1] = gg; d[k + 2] = bb; };
+    const marks = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (a(x, y) < 128 || a(x, y - 1) >= 128) continue;
+      // ширина горизонтальної поверхні: сніг лише там, де є куди лягти (не на поодинокі пікселі)
+      if (a(x - 1, y) < 128 && a(x + 1, y) < 128) continue;
+      marks.push(x, y);
+    }
+    for (let i = 0; i < marks.length; i += 2) {
+      const x = marks[i], y = marks[i + 1], n = ((x * 7 + y * 3) % 5 === 0) ? 3 : 2;
+      for (let k = 0; k < n && y + k < h; k++) { if (a(x, y + k) < 128) break; if (k === n - 1) set(x, y + k, 196, 212, 230); else set(x, y + k, 246, 250, 255); }
+    }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+  // складена парасоля + лежаки, складені стосом під снігом
+  function umbWinter(p) {
+    const w = 40, h = 40, b = new Pix(w, h), [c1] = UMB[(p.v | 0) % UMB.length];
+    for (let i = 0; i < 3; i++) { b.r(6, 30 - i * 4, 22, 4, '#e8e4d8'); b.hl(6, 30 - i * 4, 22, '#ffffff'); b.vl(27, 30 - i * 4, 4, '#b8b0a0'); }
+    b.r(5, 18, 24, 3, '#f6faff'); b.ell(16, 18, 12, 2, '#ffffff');
+    b.vl(32, 6, 32, '#d8d0c0'); b.vl(33, 6, 32, '#a8a090');
+    for (let y = 0; y < 18; y++) { const hw = y < 3 ? y : 3 - (y > 12 ? (y - 12) >> 1 : 0); b.r(32 - hw, 4 + y, hw * 2 + 1, 1, c1); }
+    b.r(30, 3, 5, 2, '#ffffff');
+    b.outline(INK);
+    return b.canvas();
+  }
+  function cafeWinter(p) {
+    const w = 34, h = 40, b = new Pix(w, h), [c1] = UMB[((p.v | 0) + 1) % UMB.length];
+    b.ell(17, 30, 9, 4, '#f2efe6'); b.ell(17, 28, 9, 3, '#ffffff'); b.vl(17, 31, 7, '#5a5a62');
+    for (const cx of [4, 28]) { b.r(cx - 2, 28, 5, 6, '#7a4a26'); b.vl(cx - 2, 22, 7, '#7a4a26'); b.r(cx - 3, 26, 6, 2, '#ffffff'); }
+    b.vl(17, 4, 24, '#d8d0c0');
+    for (let y = 0; y < 16; y++) { const hw = y < 3 ? y : 3 - (y > 11 ? (y - 11) >> 1 : 0); b.r(17 - hw, 4 + y, hw * 2 + 1, 1, c1); }
+    b.r(15, 3, 5, 2, '#ffffff');
+    b.outline(INK);
+    return b.canvas();
+  }
+  // альтанка взимку: голі лози, сніг на решітці, стіл без скатертини під снігом
+  function pergolaWinter() {
+    const w = 64, h = 66, b = new Pix(w, h), WD = '#6a4a2a', WL = '#9a7048', VN = '#5a4030';
+    b.ell(32, 58, 30, 6, '#000000', 0.14);
+    for (const x of [4, 58]) { b.r(x, 14, 3, 48, WD); b.vl(x, 14, 48, WL); }
+    for (let x = 4; x < 61; x += 6) b.vl(x, 10, 6, WD);
+    b.hl(2, 10, 60, WD); b.hl(2, 16, 60, WD); for (let x = 2; x < 62; x += 2) b.p(x, 9, '#ffffff'); for (let x = 3; x < 61; x += 3) b.p(x, 15, '#f2f6fa');
+    for (let i = 0; i < 9; i++) { const x0 = 5 + i * 7; b.line(x0, 16, x0 + 4, 24 + (i % 3) * 3, VN); b.line(x0 + 4, 10, x0 + 1, 16, VN); }
+    b.r(22, 42, 20, 8, '#8a6a4a'); b.hl(22, 42, 20, '#ffffff'); b.hl(22, 43, 20, '#e8eef6'); b.vl(25, 50, 8, WD); b.vl(38, 50, 8, WD);
+    for (const sx of [12, 47]) { b.r(sx, 46, 6, 4, WL); b.hl(sx, 46, 6, '#ffffff'); b.vl(sx + 1, 50, 7, WD); b.vl(sx + 4, 50, 7, WD); }
+    b.outline(INK);
+    return b.canvas();
+  }
+
+  const MY = { od_pergola: pergola, od_laundry2: laundry2, od_cat: cat, od_pump: pump, od_laundry: laundry, od_dove: dove, od_domino: domino, od_ship: ship, od_opera: opera, od_passage: passage, od_chair: chair, od_umb: umb, od_cafe: cafe, od_arch: arch, od_rail: rail };
+  const VAR = { od_umb: 1, od_cafe: 1, od_laundry2: 1, od_cat: 1 };
+  const WINV = { od_umb: umbWinter, od_cafe: cafeWinter, od_pergola: pergolaWinter };
+  const NOSNOW = { od_cat: 1, od_umb: 1, od_cafe: 1, od_pergola: 1 };
+  const cache = new Map();
+  G.events.on('gfx:lost', () => cache.clear());
+  const p0 = G.odArt.prop;
+  G.odArt.prop = function (p) {
+    let f = MY[p.kind];
+    if (WIN && WINV[p.kind]) f = WINV[p.kind];
+    const key = (f ? p.kind + '|' + (VAR[p.kind] ? (p.v | 0) % 5 : '') : 'base|' + p.kind + '|' + (p.type || '') + '|' + (p.color || ''));
+    let c = cache.get(key);
+    if (c !== undefined) return c;
+    try { c = f ? f(p) : p0.call(this, p); } catch (e) { console.error('odArt', p.kind, e); c = null; }
+    if (c && WIN && !NOSNOW[p.kind]) c = snowCap(c);
+    cache.set(key, c);
+    return c;
+  };
+})();
+
+
+/* ===== 39b_winter_roofs.js ===== */
+// 39b_winter_roofs.js — зима: сніг на дахах кам'яниць Львова й Одеси (G.lvivArt.bld) і на мідному даху Одеської опери.
+// Дах — верхні (h − fh) тайлів спрайта: світлі пікселі вкриваються снігом, темні (вікна мансард, контур) лишаються видними.
+(function () {
+  const G = window.G;
+  if (!G.cfg.WINTER || !G.lvivArt || !G.lvivArt.bld) return;
+  const KINDS = { kam: 1, hostel: 1 };
+  const done = new WeakMap();
+  function snowRoof(cv, bd) {
+    const w = cv.width, h = cv.height, F = Math.min(bd.fh * 16, h - 8), R = h - F;
+    if (R < 4) return cv;
+    const c = G.util.makeCanvas(w, h), g = c.getContext('2d');
+    g.drawImage(cv, 0, 0);
+    let im; try { im = g.getImageData(0, 0, w, R + 2); } catch (e) { return cv; }
+    const d = im.data;
+    const hs = (x, y) => { let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + (bd.v | 0)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+    for (let y = 0; y < R; y++) for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4;
+      if (d[k + 3] < 128) continue;
+      const lum = d[k] * 0.3 + d[k + 1] * 0.59 + d[k + 2] * 0.11;
+      if (lum < 55) continue;                                     // контур і вікна мансард
+      const top = y === 0 || d[k - w * 4 + 3] < 128;
+      const sh = top ? 1 : 0.86 + hs(x >> 2, y >> 1) * 0.14 - (y / R) * 0.08;  // гребінь найсвітліший, донизу трохи тінь
+      const base = lum < 95 ? 0.55 : 0.88;                         // темна черепиця проступає
+      const s0 = 236 * sh + 18, s1 = 242 * sh + 13, s2 = 250 * sh + 5;
+      d[k] = d[k] + (s0 - d[k]) * base; d[k + 1] = d[k + 1] + (s1 - d[k + 1]) * base; d[k + 2] = d[k + 2] + (s2 - d[k + 2]) * base;
+    }
+    for (let x = 0; x < w; x++) { // бурулька-край: нижній ряд даху — блакитна тінь
+      const k = ((R - 1) * w + x) * 4;
+      if (d[k + 3] > 128 && (x % 5) !== 0) { d[k] = 178; d[k + 1] = 196; d[k + 2] = 218; }
+    }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+  const o = G.lvivArt.bld;
+  G.lvivArt.bld = function (bd, gl) {
+    const c = o.call(this, bd, gl);
+    if (!c || gl || !KINDS[bd.lv || bd.kind]) return c;
+    let s = done.get(c);
+    if (!s) { try { s = snowRoof(c, bd); } catch (e) { s = c; } done.set(c, s); }
+    return s;
   };
 })();
 
@@ -23205,7 +23889,7 @@ G.RU = {
         const nx = d > 0.01 ? dx / d : fx, ny = d > 0.01 ? dy / d : fy;
         const ok = applyHit(e, {
           damage: CFG.PUNCH_DMG * mul * (fin ? 1.6 : 1), stun: fin ? 3 : CFG.PUNCH_STUN,
-          kx: nx * CFG.PUNCH_KNOCK * mul * (fin ? 2.2 : 1), ky: ny * CFG.PUNCH_KNOCK * mul * (fin ? 2.2 : 1),
+          kx: nx * CFG.PUNCH_KNOCK * Math.min(1.35, mul) * (fin ? 2.2 : 1), ky: ny * CFG.PUNCH_KNOCK * Math.min(1.35, mul) * (fin ? 2.2 : 1), // сильний удар не відкидає боса надто далеко
           source: 'punch', x: this.x, y: this.y,
         });
         if (ok) {
@@ -24370,7 +25054,7 @@ G.RU = {
   G.events.on('run:end', () => whirStop());
 
   // ═══════════════════════════ Візуальні дрібниці ═══════════════════════════
-  J.flash = function (color, alpha, ms) { J.flashFx = { color, a: alpha, t0: now(), dur: (ms || 200) / 1000 }; };
+  J.flash = function (color, alpha, ms) { if (color === '#ffffff' && G.fxLite && G.fxLite()) return; /* телефон: без білих спалахів на весь екран */ J.flashFx = { color, a: alpha, t0: now(), dur: (ms || 200) / 1000 }; };
   J.pop = function (text, x, y, o) {
     o = o || {};
     for (const q of J.pops) if (now() - q.t0 < 0.35 && Math.abs(q.x - x) < 24 && Math.abs(q.y - y) < 8) y -= 9; // не накладати
@@ -24685,7 +25369,7 @@ G.RU = {
     }
     // лічильник комбо (ліворуч, під панеллю HP/бафів)
     const p = P();
-    if (p && (J.combo >= 2 || (J.chaseScore > 0 && pursuit()))) {
+    if (p && !(G.modes && G.modes.state && G.modes.state.bossIntro) && (J.combo >= 2 || (J.chaseScore > 0 && pursuit()))) {
       const x = 10, y = 122, m = J.mult;
       ctx.save();
       if (J.combo >= 2) {
@@ -25667,8 +26351,8 @@ G.RU = {
 
       // зір
       const st = this.state;
-      if (st === 'patrol' || st === 'notice') this.sees = canSee(this.x, this.y, st === 'patrol' ? this.dir : null, (C.SIGHT_PATROL + M.wanted * 12) * this.P.sight * (this.origin === 'post' && G.city === 'lviv' ? 1.6 : 1)); // Львів: ті, хто вийшов з буса оглянути, дивляться уважно
-      else if (st === 'chase' || st === 'search' || st === 'standoff' || st === 'script') this.sees = canSee(this.x, this.y, null, C.SIGHT_CHASE * this.P.sight);
+      if (st === 'patrol' || st === 'notice') this.sees = canSee(this.x, this.y, st === 'patrol' ? this.dir : null, (C.SIGHT_PATROL + M.wanted * 12) * this.P.sight * (G.weatherSight || 1) * (this.origin === 'post' && G.city === 'lviv' ? 1.6 : 1)); // Львів: ті, хто вийшов з буса оглянути, дивляться уважно
+      else if (st === 'chase' || st === 'search' || st === 'standoff' || st === 'script') this.sees = canSee(this.x, this.y, null, C.SIGHT_CHASE * this.P.sight * (G.weatherSight || 1));
       else this.sees = false;
 
       switch (st) {
@@ -25980,6 +26664,7 @@ G.RU = {
   const bossCache = {};
   G.events.on('gfx:lost', () => { for (const k in bossCache) delete bossCache[k]; });
   function bossImg(kind, back, frame) {
+    if (G.cityBossImg && G.cityBossImg.has(kind)) return G.cityBossImg(kind, back, frame); // боси Львова й Одеси (60b_city_bosses)
     const key = kind + (back ? 'B' : 'F') + (frame & 1);
     if (bossCache[key]) return bossCache[key];
     const D = { major: [30, 46], rex: [36, 48], spec: [26, 40], gryaz: [38, 46], babka: [24, 36], voenkom: [30, 48], cop: [24, 42], general: [36, 54], dvirnyk: [32, 46], ohorona: [34, 46], dron: [28, 42], santeh: [36, 46], bloger: [28, 40], madam: [38, 46], chorni: [24, 44], robot: [42, 58] }[kind] || [30, 46], W = D[0], H = D[1];
@@ -27038,6 +27723,306 @@ G.RU = {
 })();
 
 
+/* ===== 60b_city_bosses.js ===== */
+// 60b_city_bosses.js — моделі босів ВТЕЧІ для Львова й Одеси (ескізи схвалені 2026-12-17 / 2026-12-20).
+// G.cityBossImg(kind, back, frame) → canvas | null; G.cityBossImg.has(kind). 60_tck.bossImg кличе сюди для своїх невідомих видів.
+(function () {
+  const G = window.G;
+  const LV_D = { pampuh: [44, 52], oseledets: [42, 50], buhh: [40, 48], shchyt: [36, 48], likar: [38, 50], lystonosha: [44, 50], kushch: [40, 50], vodiy: [38, 50] };
+  const OD_D = { roza: [48, 50], bocman: [46, 52], fima: [44, 48], tolik: [48, 48], sonya: [44, 48], kapel: [46, 48], kefal: [48, 50], pakhlava: [48, 50] };
+  function lvImg(kind, back, frame) {
+  const [W, H] = LV_D[kind];
+  const c = G.util.makeCanvas(W + 2, H + 2); const x = c.getContext('2d');
+  const R = (cx, cy, w, h, col) => { x.fillStyle = col; x.fillRect(cx + 1, cy + 1, w, h); };
+  const E = (cx, cy, rx, ry, col) => { x.fillStyle = col; for (let yy = -ry; yy <= ry; yy++) { const hw = Math.round(rx * Math.sqrt(Math.max(0, 1 - (yy * yy) / (ry * ry)))); x.fillRect(cx - hw + 1, cy + yy + 1, hw * 2 + 1, 1); } };
+  const f = frame & 1, lA = f ? -2 : 1, lB = f ? 1 : -2, b = f ? 1 : 0;
+  const OL = '#5f6c3a', OD = '#48522c', OH = '#7a884c', GO = '#ffd23a', GD = '#c99a1e', BK = '#16121a';
+  const legs = (xa, xb, y0, w, h, col, shoe) => {
+    R(xa, y0 + Math.min(0, lA), w, h - Math.min(0, lA), col); R(xb, y0 + Math.min(0, lB), w, h - Math.min(0, lB), col);
+    R(xa - 1, y0 + h + Math.min(0, lA), w + 2, 3, shoe || BK); R(xb - 1, y0 + h + Math.min(0, lB), w + 2, 3, shoe || BK);
+  };
+  const TCK = (x0, y0, col) => { const G3 = [['###', '.#.', '.#.', '.#.', '.#.'], ['#.#.', '#.#.', '#.#.', '####', '...#'], ['#..#', '#.#.', '##..', '#.#.', '#..#']]; let ox = x0; for (const g of G3) { g.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') R(ox + i, y0 + j, 1, 1, col); }); ox += g[0].length + 1; } };
+  const eye = (ex, ey, big) => { R(ex, ey, 3, big ? 3 : 2, '#ffffff'); R(ex + 1, ey + (big ? 1 : 0), 2, 2, BK); };
+
+  if (kind === 'pampuh') { // ЄДИНИЙ у формі: круглий майор, вуса в пудрі, пампух у руці, повидло на кітелі
+    const SK = '#f0b48c', SD = '#d4906a', PM = '#d89a48', PL = '#f0c070', JM = '#c8304a';
+    legs(12, 26, 42, 6, 6, OD);
+    E(22, 31 + b, 19, 14, OL); E(26, 34 + b, 14, 10, OD); E(15, 27 + b, 8, 7, OH);
+    if (!back) { for (let i = 0; i < 5; i++) R(22, 20 + i * 5 + b, 2, 2, GO); R(12, 32 + b, 4, 3, JM); R(13, 35 + b, 2, 2, JM); R(28, 26 + b, 3, 2, '#f6f6f6'); R(9, 25 + b, 2, 1, '#f6f6f6'); }
+    R(4, 41 + b, 36, 3, '#4a2e18'); R(20, 41 + b, 5, 3, GO);
+    R(0, 24 + b, 6, 14, OL); R(38, 22 + b, 6, 12, OD); R(0, 37 + b, 6, 4, SK); R(38, 33 + b, 6, 4, SK);
+    R(4, 18 + b, 8, 3, GO); R(32, 18 + b, 8, 3, GO);
+    if (!back) { E(41, 31 + b, 5, 4, PM); E(41, 30 + b, 4, 2, PL); R(39, 32 + b, 3, 2, JM); for (let i = 0; i < 4; i++) R(38 + i * 2, 28 + b, 1, 1, '#ffffff'); }
+    E(22, 12 + b, 10, 9, SK); R(23, 13 + b, 9, 8, SD); E(22, 18 + b, 8, 3, SD);
+    if (!back) {
+      eye(15, 10 + b); eye(25, 10 + b); R(14, 8 + b, 5, 1, '#5a3424'); R(24, 8 + b, 5, 1, '#5a3424');
+      R(13, 14 + b, 18, 3, '#f2f0ea'); R(12, 15 + b, 3, 3, '#f2f0ea'); R(29, 15 + b, 3, 3, '#f2f0ea'); R(14, 15 + b, 16, 1, '#5a3424');
+      R(19, 18 + b, 6, 1, '#6a2a2a'); R(18, 17 + b, 1, 1, '#6a2a2a'); R(25, 17 + b, 1, 1, '#6a2a2a'); R(11, 12 + b, 3, 2, '#ff8a8a'); R(30, 12 + b, 3, 2, '#ff8a8a');
+    }
+    E(22, 3 + b, 13, 4, OL); R(10, 4 + b, 25, 3, OD); R(10, 5 + b, 25, 1, '#c03030');
+    if (!back) { R(11, 7 + b, 23, 2, BK); R(20, 1 + b, 5, 4, GO); }
+  } else if (kind === 'oseledets') { // Сержант Оселедець: качок, лиса голова з довгим чубом, вуса вниз, чорна футболка «ТЦК», ланцюг, гиря
+    const SK = '#d8a078', SD = '#b47e58', SH = '#efc098', TS = '#1e1e24', TD = '#121216', CA = ['#5a5a3a', '#3e4030', '#6e6a46'];
+    for (let i = 0; i < 2; i++) { const lx = i ? 22 : 11, ly = i ? lB : lA; for (let yy = 37 + Math.min(0, ly); yy < 46; yy++) for (let xx = lx; xx < lx + 7; xx++) { x.fillStyle = CA[(xx * 7 + yy * 3) % 3]; x.fillRect(xx + 1, yy + 1, 1, 1); } R(lx - 1, 46, 9, 3, BK); }
+    for (let yy = 0; yy < 19; yy++) { const hw = Math.round(17 - yy * 0.45); R(20 - hw, 18 + yy + b, hw * 2, 1, yy > 15 ? TD : TS); }
+    if (!back) { TCK(14, 24 + b, '#f2f0ea'); } // «ТЦК»
+    else { R(11, 22 + b, 18, 6, '#f2f0ea'); R(12, 23 + b, 16, 4, TS); }
+    E(4, 28 + b, 4, 9, SK); E(36, 28 + b, 4, 9, SK); E(3, 25 + b, 2, 4, SH); E(35, 25 + b, 2, 4, SH); E(4, 38 + b, 3, 3, SD); E(36, 38 + b, 3, 3, SD);
+    if (!back) { E(37, 44 + b - f, 4, 4, '#2a2c30'); R(35, 38 + b - f, 5, 2, '#2a2c30'); R(35, 43 + b - f, 2, 1, '#5a5c60'); } // гиря
+    R(15, 15 + b, 10, 4, SD); if (!back) { for (let i = 0; i < 7; i++) R(14 + i * 2, 19 + b + (i > 2 && i < 5 ? 1 : 0), 1, 1, GO); }  // ланцюг
+    R(14, 4 + b, 12, 12, SK); R(22, 5 + b, 4, 10, SD); R(14, 4 + b, 12, 1, SH);
+    R(17, 1 + b, 4, 4, '#3a2418'); for (let i = 0; i < 9; i++) R(13 - Math.floor(i * 0.6), 2 + i + b + (i > 5 ? f : 0), 2, 1, '#3a2418'); // оселедець
+    if (!back) { R(15, 8 + b, 3, 2, '#ffffff'); R(16, 8 + b, 2, 2, BK); R(21, 8 + b, 3, 2, '#ffffff'); R(22, 8 + b, 2, 2, BK); R(14, 7 + b, 4, 1, '#3a2418'); R(21, 7 + b, 4, 1, '#3a2418');
+      R(15, 12 + b, 10, 1, '#3a2418'); R(15, 13 + b, 1, 4, '#3a2418'); R(24, 13 + b, 1, 4, '#3a2418'); R(17, 13 + b, 6, 1, '#8a4a3a'); }
+  } else if (kind === 'buhh') { // Пані Бухгалтерка ТЦК: широка, бордовий костюм, висока зачіска-«вулик», окуляри на ланцюжку, величезна печатка, папери
+    const SU = '#8a1e3a', SUd = '#6a122a', SUh = '#b03050', HR = '#e8c860', HD = '#c8a040', SK = '#f0bc98', SD = '#d49a78';
+    legs(11, 22, 39, 5, 6, '#e8c0a0', '#2a1a1a');
+    E(19, 30 + b, 16, 11, SU); E(22, 33 + b, 11, 7, SUd); E(13, 27 + b, 6, 5, SUh); R(5, 36 + b, 28, 4, SU);       // широкий костюм
+    if (!back) { R(15, 21 + b, 8, 6, '#f6f2e6'); R(18, 21 + b, 2, 6, SUd); for (let i = 0; i < 3; i++) R(19, 29 + i * 3 + b, 1, 1, GO); R(9, 24 + b, 3, 3, GO); } // блузка, брошка
+    R(1, 22 + b, 6, 13, SU); R(31, 20 + b, 6, 12, SUd); R(1, 34 + b, 6, 3, SK); R(31, 31 + b, 6, 3, SK);
+    if (!back) { R(30, 33 + b - f * 2, 9, 4, '#5a3a22'); R(33, 26 + b - f * 2, 3, 7, '#7a4a2a'); E(34, 25 + b - f * 2, 3, 2, '#7a4a2a'); R(30, 37 + b - f * 2, 9, 2, '#d8302f'); // печатка
+      R(0, 26 + b, 6, 8, '#f6f2e6'); R(1, 27 + b, 4, 1, '#8a8494'); R(1, 29 + b, 4, 1, '#8a8494'); R(2, 31 + b, 2, 2, '#d8302f'); } // папери
+    E(19, 15 + b, 7, 7, SK); R(19, 16 + b, 7, 6, SD);
+    if (!back) { R(12, 13 + b, 6, 4, '#2a2a30'); R(20, 13 + b, 6, 4, '#2a2a30'); R(13, 14 + b, 4, 2, '#bfe6f0'); R(21, 14 + b, 4, 2, '#bfe6f0'); R(15, 14 + b, 1, 1, BK); R(23, 14 + b, 1, 1, BK); R(18, 14 + b, 2, 1, '#2a2a30');
+      R(11, 16 + b, 1, 6, GD); R(27, 16 + b, 1, 6, GD); R(16, 19 + b, 6, 2, '#c8203a'); R(17, 19 + b, 4, 1, '#ff5a7a'); }   // окуляри, ланцюжок, помада
+    E(19, 6 + b, 9, 7, HR); E(19, 0 + b, 6, 4, HR); R(11, 7 + b, 3, 7, HD); R(25, 7 + b, 3, 7, HD); R(17, -2 + b, 4, 2, HD); R(23, 2 + b, 1, 5, '#c8302a'); // «вулик» з олівцем
+  } else if (kind === 'shchyt') { // Омонівець ТЦК: темно-синя броня, шолом із забралом, великий прозорий щит «ТЦК», кийок
+    const NV = '#1e2a48', ND = '#141c34', NH = '#2e3e68', MT = '#8a94a8', SK = '#e0a078', GL = 'rgba(170,210,240,0.55)';
+    legs(11, 21, 36, 6, 9, ND);
+    R(10, 36 + Math.min(0, lA), 6, 3, NH); R(20, 36 + Math.min(0, lB), 6, 3, NH);                                  // наколінники
+    R(7, 17 + b, 24, 20, NV); R(7, 17 + b, 3, 20, NH); R(27, 17 + b, 4, 20, ND); R(9, 20 + b, 20, 9, '#2a2e36');   // броня
+    for (let i = 0; i < 3; i++) R(11 + i * 6, 23 + b, 4, 5, '#3a3f4a'); R(7, 34 + b, 24, 3, BK);
+    R(2, 17 + b, 7, 6, NH); R(29, 17 + b, 7, 6, NH); R(3, 22 + b, 5, 11, NV); R(30, 22 + b, 5, 11, ND); R(3, 32 + b, 5, 3, BK); R(30, 32 + b, 5, 3, BK);
+    if (!back) { R(32, 26 + b, 2, 16, BK); R(31, 25 + b, 4, 2, '#3a3440'); }                                       // кийок
+    E(19, 9 + b, 9, 8, NV); E(19, 7 + b, 9, 6, NH); R(10, 13 + b, 18, 3, ND);                                     // шолом
+    if (!back) { R(12, 8 + b, 14, 7, '#0a1020'); R(13, 9 + b, 12, 5, '#2a4a6a'); R(14, 9 + b, 4, 1, '#8ac8f0'); R(15, 11 + b, 2, 2, '#ffffff'); R(21, 11 + b, 2, 2, '#ffffff'); R(16, 11 + b, 1, 1, BK); R(22, 11 + b, 1, 1, BK); // забрало з очима
+      R(15, 15 + b, 8, 2, SK); R(16, 16 + b, 6, 1, '#8a4a3a');
+      // щит
+      R(0, 16 + b, 18, 30, GL); R(0, 16 + b, 18, 1, MT); R(0, 45 + b, 18, 1, MT); R(0, 16 + b, 1, 30, MT); R(17, 16 + b, 1, 30, MT); R(2, 18 + b, 2, 8, 'rgba(255,255,255,0.6)');
+      R(2, 27 + b, 15, 7, '#f2f0ea'); TCK(3, 28 + b, '#d8302f'); }
+    else { R(12, 20 + b, 14, 5, '#f2f0ea'); R(13, 21 + b, 12, 3, NV); }
+  } else if (kind === 'likar') { // Лікарка ВЛК: білий халат, зелена шапочка, стетоскоп, окуляри, величезний шприц, штамп «ПРИДАТНИЙ»
+    const WH = '#f8f8f4', WD = '#d8dcdc', SC = '#3aa08a', SCd = '#2a7a6a', SK = '#f0bc98', SD = '#d49a78', HR = '#3a2418';
+    legs(12, 21, 40, 5, 6, SC, '#f2f2f2');
+    for (let yy = 0; yy < 24; yy++) { const hw = Math.round(10 + yy * 0.25); R(19 - hw, 18 + yy + b, hw * 2, 1, yy > 21 ? WD : WH); } // халат
+    R(18, 18 + b, 1, 24, WD); R(9, 18 + b, 2, 24, '#ffffff');
+    if (!back) { R(14, 18 + b, 9, 4, SC); R(10, 30 + b, 6, 5, WD); R(11, 31 + b, 2, 3, '#4a8cff'); R(13, 31 + b, 1, 3, '#d8302f'); // кишеня з ручками
+      R(12, 19 + b, 1, 9, '#2a2a30'); R(24, 19 + b, 1, 7, '#2a2a30'); R(24, 26 + b, 3, 3, '#9aa0a8'); R(25, 27 + b, 1, 1, '#2a2a30'); // стетоскоп
+      R(21, 30 + b, 7, 5, '#ffffff'); R(22, 31 + b, 5, 1, '#3aa08a'); R(22, 33 + b, 3, 1, '#2a2a30'); }     // бейдж ВЛК
+    R(3, 19 + b, 5, 14, WH); R(30, 15 + b, 5, 12, WD); R(3, 32 + b, 5, 3, '#9ae0d0'); R(30, 13 + b, 5, 3, '#9ae0d0'); // рукавички
+    if (!back) { R(33, 0 + b, 3, 14, '#e8f4ff'); R(33, 4 + b, 3, 6, '#ff5a7a'); R(32, 13 + b, 5, 1, '#9aa0a8'); R(34, -0 + b, 1, 1, '#c8ccd2'); for (let i = 0; i < 4; i++) R(36, 2 + i * 3 + b, 1, 1, '#6a7078'); // шприц
+      R(0, 34 + b - f, 8, 3, '#5a3a22'); R(2, 30 + b - f, 4, 4, '#7a4a2a'); R(0, 37 + b - f, 8, 2, '#2a8a4a'); } // штамп «придатний» (зелений)
+    E(19, 12 + b, 7, 7, SK); R(19, 13 + b, 7, 6, SD);
+    if (!back) { R(12, 10 + b, 6, 4, '#2a2a30'); R(20, 10 + b, 6, 4, '#2a2a30'); R(13, 11 + b, 4, 2, '#e8f4ff'); R(21, 11 + b, 4, 2, '#e8f4ff'); R(15, 11 + b, 1, 2, BK); R(23, 11 + b, 1, 2, BK); R(18, 11 + b, 2, 1, '#2a2a30');
+      R(15, 16 + b, 8, 2, '#a83848'); R(16, 16 + b, 6, 1, '#ffffff'); }                                      // зловісна посмішка
+    E(19, 6 + b, 9, 4, SC); R(10, 6 + b, 18, 3, SCd); R(10, 9 + b, 3, 5, HR); R(25, 9 + b, 3, 5, HR);    // шапочка
+    if (!back) { R(17, 4 + b, 4, 1, '#ffffff'); R(18, 3 + b, 2, 3, '#ffffff'); R(17, 3 + b, 4, 3, '#d8302f'); R(18, 3 + b, 2, 3, '#d8302f'); R(17, 4 + b, 4, 1, '#d8302f'); R(18, 4 + b, 2, 1, '#ffffff'); }
+  } else if (kind === 'lystonosha') { // Листоноша з повістками: жовта куртка поштаря, темна кепка з ріжком, величезна сумка, звідки сиплються конверти-повістки
+    const YE = '#f7c63a', YD = '#d09a18', YH = '#ffe27a', NV = '#26283a', ND = '#16182a', SK = '#ecb08a', SD = '#cc9068', BG = '#7a4a26', BGd = '#5a3418', EN = '#f6f2e6';
+    legs(12, 21, 38, 6, 8, NV, BK);
+    E(20, 28 + b, 13, 11, YE); E(23, 31 + b, 9, 7, YD); E(15, 25 + b, 6, 5, YH); R(7, 35 + b, 26, 3, ND);   // куртка
+    R(19, 18 + b, 2, 17, NV); R(8, 24 + b, 24, 2, NV);                                                          // темні вставки
+    if (!back) { R(23, 20 + b, 7, 4, NV); R(24, 21 + b, 2, 2, YE); R(27, 21 + b, 2, 2, YE); } else { R(11, 22 + b, 18, 7, NV); R(13, 24 + b, 2, 3, YE); R(16, 24 + b, 2, 3, YE); R(19, 23 + b, 3, 4, YE); R(23, 24 + b, 4, 3, YE); } // ріжок / напис на спині
+    R(3, 19 + b, 5, 14, YE); R(32, 19 + b, 5, 14, YD); R(3, 32 + b, 5, 3, SK); R(32, 32 + b, 5, 3, SK);
+    for (let i = 0; i < 16; i++) R(9 + i, 18 + i + b, 3, 1, BGd);                                               // ремінь сумки
+    R(24, 30 + b, 16, 13, BG); R(24, 30 + b, 16, 2, '#9a6236'); R(24, 30 + b, 2, 13, BGd); R(30, 33 + b, 4, 3, GO); // сумка
+    if (!back) {
+      for (let i = 0; i < 5; i++) { const ex = 25 + i * 3, ey = 25 + b + ((i * 3) % 4); R(ex, ey, 4, 6, EN); R(ex + 1, ey + 1, 2, 1, '#8a8494'); R(ex + 1, ey + 3, 2, 2, '#d8302f'); } // конверти стирчать
+      R(38 + f * 2, 18 - f, 5, 4, EN); R(39 + f * 2, 19 - f, 3, 1, '#d8302f'); R(36 - f, 12 + f, 5, 4, EN); R(37 - f, 13 + f, 3, 1, '#d8302f'); // летять
+      R(0, 30 + b, 5, 4, EN); R(1, 31 + b, 3, 1, '#d8302f');                                                       // конверт у руці
+    }
+    E(20, 12 + b, 8, 7, SK); R(20, 13 + b, 8, 6, SD);
+    if (!back) { eye(15, 11 + b); eye(22, 11 + b); R(14, 9 + b, 5, 1, '#5a5a60'); R(22, 9 + b, 5, 1, '#5a5a60');
+      R(14, 15 + b, 13, 2, '#a8a8b0'); R(13, 16 + b, 2, 2, '#a8a8b0'); R(26, 16 + b, 2, 2, '#a8a8b0'); R(17, 17 + b, 7, 2, '#8a2a2a'); R(18, 17 + b, 5, 1, '#ffffff'); R(12, 13 + b, 2, 2, '#e87070'); R(27, 13 + b, 2, 2, '#e87070'); } // сиві вуса, радісний
+    E(20, 5 + b, 10, 4, NV); R(10, 6 + b, 20, 2, ND); if (!back) { R(8, 8 + b, 15, 2, ND); R(17, 3 + b, 6, 3, YE); R(18, 4 + b, 1, 1, NV); R(21, 4 + b, 1, 1, NV); } // кепка з жовтим ріжком
+    R(25, 2 + b, 4, 6, EN); R(26, 3 + b, 2, 1, '#d8302f');                                                        // конверт за кепкою
+  } else if (kind === 'kushch') { // Маскувальник: ходячий кущ із гілля, з-під листя визирають очі й кашкет ТЦК, тримає «гранату»-рулон повісток
+    const L1 = '#4a8a2a', L2 = '#3a6a1e', L3 = '#6aaa3a', L4 = '#2a4e14', BR = '#6a4a28';
+    R(13, 40 + Math.min(0, lA), 5, 8 - Math.min(0, lA), '#3a3a2a'); R(23, 40 + Math.min(0, lB), 5, 8 - Math.min(0, lB), '#3a3a2a');
+    R(12, 47 + Math.min(0, lA), 7, 3, BK); R(22, 47 + Math.min(0, lB), 7, 3, BK);
+    E(20, 26 + b, 19, 17, L2);
+    for (let i = 0; i < 60; i++) { const a = i * 2.39996, r = 4 + (i % 7) * 2.2, px = Math.round(20 + Math.cos(a) * r * 1.1), py = Math.round(26 + Math.sin(a) * r) + b; R(px - 1, py - 1, 3, 3, [L1, L3, L4, L1][i % 4]); }
+    for (let i = 0; i < 6; i++) R(4 + i * 6, 10 + ((i * 7) % 9) + b, 1, 5, BR);                               // гілочки
+    R(2, 14 + b, 2, 1, BR); R(36, 16 + b, 3, 1, BR); R(37, 13 + b, 1, 3, L3); R(1, 12 + b, 1, 2, L3);
+    if (!back) {
+      R(12, 22 + b, 16, 7, L4); E(20, 25 + b, 7, 3, '#c88a60');                                              // щілина з обличчям
+      R(15, 23 + b, 3, 3, '#ffffff'); R(22, 23 + b, 3, 3, '#ffffff'); R(16 + f, 24 + b, 2, 2, BK); R(23 + f, 24 + b, 2, 2, BK); // очі бігають
+      R(14, 19 + b, 12, 3, OL); R(14, 20 + b, 12, 1, '#c03030'); R(18, 18 + b, 3, 2, GO);                     // кашкет під листям
+      R(34, 32 + b, 5, 6, '#f6f2e6'); for (let i = 0; i < 3; i++) R(34, 33 + i * 2 + b, 5, 1, '#c8c0b0'); R(36, 30 + b, 1, 2, '#d8302f'); // рулон повісток
+    }
+  } else if (kind === 'vodiy') { // Водій бусика: спортивний костюм із лампасами, кепка-восьмиклинка, чорні окуляри, золотий ланцюг, кермо і ключі
+    const TR = '#1e3a9a', TD = '#142a72', TH = '#2e50c0', ST = '#f2f2f2', SK = '#e6aa82', SD = '#c88a64';
+    legs(11, 21, 37, 6, 10, TR, '#f2f2f2'); R(11, 37 + Math.min(0, lA), 1, 10, ST); R(26, 37 + Math.min(0, lB), 1, 10, ST); R(12, 37 + Math.min(0, lA), 1, 10, ST); R(25, 37 + Math.min(0, lB), 1, 10, ST); // лампаси
+    E(19, 28 + b, 14, 11, TR); E(22, 30 + b, 9, 7, TD); E(13, 25 + b, 6, 5, TH);                             // пузо в олімпійці
+    if (!back) { R(18, 18 + b, 2, 18, '#c8ccd0'); R(18, 18 + b, 2, 3, ST); } else { R(11, 21 + b, 16, 5, ST); R(12, 22 + b, 14, 3, TR); }  // замок
+    R(3, 19 + b, 5, 15, TR); R(30, 19 + b, 5, 15, TR); for (const ax of [3, 34]) R(ax, 19 + b, 1, 15, ST);   // рукава з лампасами
+    R(3, 33 + b, 5, 3, SK); R(30, 33 + b, 5, 3, SK);
+    if (!back) { E(19, 36 + b, 8, 4, '#2a2c30'); E(19, 36 + b, 6, 2, TR); R(18, 34 + b, 3, 4, '#2a2c30'); R(17, 37 + b, 5, 1, '#5a5c60'); // кермо в руках
+      R(32, 36 + b + f, 2, 3, '#c8ccd0'); R(31, 38 + b + f, 4, 2, '#ffd23a'); }                               // ключі на пальці
+    if (!back) for (let i = 0; i < 7; i++) R(14 + i * 2, 18 + b + (i > 1 && i < 5 ? 1 : 0), 1, 1, GO);
+    R(14, 15 + b, 10, 4, SD);
+    E(19, 11 + b, 7, 7, SK); R(19, 12 + b, 7, 6, SD);
+    if (!back) { R(12, 9 + b, 15, 3, '#0a0a0e'); R(13, 9 + b, 4, 1, '#5a6a8a'); R(21, 9 + b, 4, 1, '#5a6a8a'); R(15, 14 + b, 9, 1, '#3a2418'); R(16, 16 + b, 6, 1, '#8a4a3a'); R(22, 16 + b, 3, 1, '#e8e0c8'); R(25, 16 + b, 1, 1, '#d8302f'); } // окуляри, сірник у зубах
+    E(19, 3 + b, 9, 3, '#4a4a52'); R(10, 4 + b, 18, 3, '#3a3a42'); for (let i = 0; i < 4; i++) R(12 + i * 4, 1 + b, 1, 3, '#2a2a30'); R(18, -0 + b, 3, 1, '#5a5a62'); // восьмиклинка
+    if (!back) { R(10, 7 + b, 12, 1, '#2a2a30'); R(23, 4 + b, 3, 2, OL); R(24, 4 + b, 1, 1, GO); }             // козирок, значок ТЦК
+  }
+  const img = x.getImageData(0, 0, W + 2, H + 2), d = img.data, o = new Uint8ClampedArray(d);
+  const A = (xx, yy) => xx >= 0 && yy >= 0 && xx < W + 2 && yy < H + 2 && d[(yy * (W + 2) + xx) * 4 + 3] > 0;
+  for (let yy = 0; yy < H + 2; yy++) for (let xx = 0; xx < W + 2; xx++) { const i = (yy * (W + 2) + xx) * 4; if (d[i + 3]) continue; if (A(xx - 1, yy) || A(xx + 1, yy) || A(xx, yy - 1) || A(xx, yy + 1)) { o[i] = 20; o[i + 1] = 12; o[i + 2] = 24; o[i + 3] = 255; } }
+  img.data.set(o); x.putImageData(img, 0, 0);
+  return c;
+}
+  function odImg(kind, back, frame) {
+  const [W, H] = OD_D[kind];
+  const c = G.util.makeCanvas(W + 2, H + 2); const x = c.getContext('2d');
+  const R = (cx, cy, w, h, col) => { x.fillStyle = col; x.fillRect(cx + 1, cy + 1, w, h); };
+  const E = (cx, cy, rx, ry, col) => { x.fillStyle = col; for (let yy = -ry; yy <= ry; yy++) { const hw = Math.round(rx * Math.sqrt(Math.max(0, 1 - (yy * yy) / (ry * ry)))); x.fillRect(cx - hw + 1, cy + yy + 1, hw * 2 + 1, 1); } };
+  const f = frame & 1, lA = f ? -2 : 1, lB = f ? 1 : -2, b = f ? 1 : 0;
+  const OL = '#5f6c3a', OD = '#48522c', OH = '#7a884c', GO = '#ffd23a', GD = '#c99a1e', BK = '#16121a';
+  const legs = (xa, xb, y0, w, h, col, shoe) => {
+    R(xa, y0 + Math.min(0, lA), w, h - Math.min(0, lA), col); R(xb, y0 + Math.min(0, lB), w, h - Math.min(0, lB), col);
+    R(xa - 1, y0 + h + Math.min(0, lA), w + 2, 3, shoe || BK); R(xb - 1, y0 + h + Math.min(0, lB), w + 2, 3, shoe || BK);
+  };
+  const TCK = (x0, y0, col) => { const G3 = [['###', '.#.', '.#.', '.#.', '.#.'], ['#.#.', '#.#.', '#.#.', '####', '...#'], ['#..#', '#.#.', '##..', '#.#.', '#..#']]; let ox = x0; for (const g of G3) { g.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') R(ox + i, y0 + j, 1, 1, col); }); ox += g[0].length + 1; } };
+  const eye = (ex, ey, big) => { R(ex, ey, 3, big ? 3 : 2, '#ffffff'); R(ex + 1, ey + (big ? 1 : 0), 2, 2, BK); };
+  const SK = '#f0b48c', SD = '#d4906a', SKt = '#c88050', SKtd = '#a8643a', WH = '#f2f0ea';
+  const brow = (x0, y0, ang) => { R(x0, y0 + (ang ? 1 : 0), 2, 1, '#3a2418'); R(x0 + 2, y0, 2, 1, '#3a2418'); };
+  const angry = (lx, rx, y0) => { R(lx, y0, 2, 1, '#3a2418'); R(lx + 2, y0 + 1, 2, 1, '#3a2418'); R(rx, y0 + 1, 2, 1, '#3a2418'); R(rx + 2, y0, 2, 1, '#3a2418'); };
+  const pov = (px, py) => { R(px, py, 6, 4, '#f8f6ee'); R(px, py, 6, 1, '#d8d4c8'); R(px + 1, py + 2, 4, 1, '#c8302a'); }; // повістка
+  const uni = (x0, y0, w, h, P) => { P = P || [OL, OH, OD]; R(x0, y0, w, h, P[0]); R(x0, y0, 2, h, P[1]); R(x0 + w - 2, y0, 2, h, P[2]); R(x0, y0 + h - 2, w, 2, P[2]); };
+  const band = (x0, y0) => { R(x0, y0, 7, 4, OL); R(x0, y0, 7, 1, OH); TCK(x0 + 0, y0 - 0, GO); }; // нарукавна пов'язка ТЦК // кітель
+  if (kind === 'roza') { // Мадам Роза з Привозу: широка, сукня в горох, фартух, хустка, золоті сережки, кефаль у руці
+    const DR = '#d0408a', DD = '#a02a68', SC = '#f08a1a', SCd = '#c86a10';
+    legs(15, 26, 42, 6, 5, '#e8b090', '#6a2a2a');
+    for (let yy = 0; yy < 24; yy++) { const hw = Math.round(11 + yy * 0.42); R(23 - hw, 19 + yy + b, hw * 2, 1, yy > 20 ? DD : DR); }
+    for (let i = 0; i < 18; i++) { const px = 10 + ((i * 7) % 26), py = 21 + ((i * 5) % 20); R(px, py + b, 1, 1, '#ffe6e6'); }
+    if (!back) { R(15, 27 + b, 16, 15, '#f2efe6'); R(15, 27 + b, 16, 1, '#ffffff'); R(19, 33 + b, 8, 4, '#dcd8cc'); R(19, 33 + b, 8, 1, '#c8c4b8'); R(22, 24 + b, 2, 3, '#f2efe6'); R(26, 24 + b, 2, 3, '#f2efe6'); }
+    E(9, 30 + b, 4, 8, DR); R(6, 36 + b, 6, 4, SK);                                   // ліва рука в боки
+    R(4, 27 + b, 9, 6, OL); R(4, 27 + b, 9, 1, OH); TCK(5, 28 + b, GO);                                                            // пов'язка ТЦК
+    R(35, 20 + b, 5, 10, DR); R(36, 15 + b - f, 5, 5, SK);                             // права рука з рибою вгору
+    if (!back) { E(38, 7 + b - f, 3, 8, '#9aaab8'); E(37, 6 + b - f, 2, 6, '#c8d4dc'); R(36, 15 + b - f, 5, 2, '#9aaab8'); R(35, -1 + b - f, 3, 2, '#7a8a98'); R(39, -1 + b - f, 3, 2, '#7a8a98'); R(38, 9 + b - f, 1, 1, BK); R(35, 10 + b - f, 7, 5, '#f8f6ee'); R(36, 12 + b - f, 5, 1, '#c8302a'); }
+    E(23, 12 + b, 8, 8, SK); R(24, 13 + b, 7, 7, SD);
+    if (!back) {
+      eye(18, 11 + b); eye(25, 11 + b); R(17, 9 + b, 4, 1, '#3a2418'); R(25, 9 + b, 4, 1, '#3a2418');
+      R(20, 17 + b, 6, 2, '#d8304a'); R(21, 17 + b, 4, 1, '#f05a6a'); R(16, 14 + b, 3, 2, '#ff8a8a'); R(28, 14 + b, 3, 2, '#ff8a8a'); R(28, 16 + b, 1, 1, '#5a3424'); // родимка
+      E(14, 16 + b, 1, 2, GO); E(32, 16 + b, 1, 2, GO);
+    }
+    for (const [cx, cy] of [[14, 8], [13, 12], [14, 16], [33, 8], [34, 12], [33, 16]]) E(cx, cy + b, 3, 3, '#e8b040'); // кучері з боків
+    E(24, 4 + b, 11, 4, OL); E(20, 3 + b, 6, 2, OH); R(13, 6 + b, 22, 2, OD); if (!back) { R(26, 2 + b, 5, 4, GO); R(27, 3 + b, 3, 2, '#c8302a'); }
+  } else if (kind === 'bocman') { // Боцман Якорук: тільняшка, бушлат, кашкет з якорем, сива борода, люлька, якір на ланцюгу
+    const NV = '#1e2a4a', NVd = '#141c34', NVh = '#2e3e66', BD = '#c8c8cc';
+    legs(13, 24, 41, 6, 7, NVd, '#0e0e12');
+    R(10, 19 + b, 22, 23, NV); R(10, 19 + b, 3, 23, NVh); R(29, 19 + b, 3, 23, NVd);
+    if (!back) { for (let yy = 0; yy < 22; yy++) R(16, 19 + yy + b, 10, 1, yy % 3 === 0 ? '#2a4aa8' : '#f2f2f6'); for (let i = 0; i < 3; i++) { R(13, 24 + i * 6 + b, 2, 2, GO); R(27, 24 + i * 6 + b, 2, 2, GO); } }
+    R(10, 40 + b, 22, 2, NVd);
+    R(4, 20 + b, 6, 16, NV); R(32, 20 + b, 6, 16, NV); R(4, 35 + b, 6, 4, SK); R(32, 35 + b, 6, 4, SK); R(1, 22 + b, 9, 6, OL); TCK(2, 23 + b, GO);
+    if (!back) { // якір на ланцюгу
+      for (let i = 0; i < 6; i++) R(35 + (i % 2), 39 + i * 1 + b, 2, 1, '#8a8a92');
+      R(36, 44 + b, 2, 8, '#5a5a62'); R(33, 44 + b, 8, 2, '#5a5a62'); R(32, 50 + b, 10, 2, '#5a5a62'); R(31, 48 + b, 2, 3, '#5a5a62'); R(41, 48 + b, 2, 3, '#5a5a62'); E(37, 43 + b, 2, 1, '#8a8a92');
+    }
+    E(21, 12 + b, 8, 8, SK); R(22, 13 + b, 7, 7, SD);
+    E(21, 18 + b, 9, 6, BD); R(13, 13 + b, 3, 6, BD); R(26, 13 + b, 3, 6, BD); E(21, 20 + b, 7, 4, '#e0e0e4');
+    if (!back) {
+      eye(16, 10 + b); eye(23, 10 + b); R(15, 8 + b, 5, 2, BD); R(22, 8 + b, 5, 2, BD); R(18, 14 + b, 6, 2, BD); R(19, 16 + b, 4, 1, '#8a3a2a');
+      R(24, 16 + b, 6, 2, '#6a3a1a'); R(29, 13 + b, 3, 4, '#6a3a1a'); R(29, 13 + b, 3, 1, '#3a2010'); if (f) R(30, 10 + b, 2, 2, 'rgba(220,220,230,0.8)'); else R(31, 9 + b, 2, 2, 'rgba(220,220,230,0.8)'); // люлька
+      R(12, 11 + b, 2, 2, '#ff9a9a');
+    }
+    E(21, 4 + b, 12, 4, '#f2f2f6'); R(10, 5 + b, 23, 3, '#f2f2f6'); R(10, 7 + b, 23, 3, '#1a1a20'); if (!back) TCK(12, 7 + b, GO);
+    if (!back) { R(10, 9 + b, 22, 2, '#0e0e12'); R(19, 4 + b, 5, 4, GO); R(21, 4 + b, 1, 4, GD); R(19, 6 + b, 5, 1, GD); }
+  } else if (kind === 'fima') { // Майор Фіма «Відстрочка»: кашкет-аеродром ТЦК, золотий ланцюг на кітелі, окуляри, віяло «відстрочок»
+    legs(13, 23, 38, 5, 8, OD, '#3a1a10');
+    uni(9, 19 + b, 24, 21); R(19, 19 + b, 4, 21, OD);
+    if (!back) { for (let i = 0; i < 9; i++) R(13 + (i < 5 ? i : 8 - i) * 2, 20 + i + b, 2, 1, GO); E(21, 30 + b, 2, 2, GO); R(8, 18 + b, 7, 3, GO); R(27, 18 + b, 7, 3, GO); for (let i = 0; i < 3; i++) R(11 + i * 2, 33 + b, 1, 2, '#d8302a'); }
+    R(3, 20 + b, 6, 14, OL); R(33, 20 + b, 6, 9, OD); R(3, 33 + b, 6, 3, SK); R(33, 28 + b, 6, 3, SK); R(34, 26 + b, 5, 1, GO);
+    if (!back) for (let i = 0; i < 5; i++) { const a = -1.1 + i * 0.4, cx = 35 + Math.round(Math.cos(a) * 4), cy = 21 + Math.round(Math.sin(a) * 4); R(cx, cy + b - f, 5, 7, '#f8f8f4'); R(cx, cy + b - f, 5, 1, '#d8d8d0'); R(cx + 1, cy + 3 + b - f, 3, 1, '#2a6ad8'); R(cx + 1, cy + 5 + b - f, 2, 1, GO); }
+    E(21, 12 + b, 8, 8, SK); R(22, 13 + b, 7, 7, SD);
+    if (!back) { R(13, 9 + b, 17, 4, '#0a0a0e'); R(14, 10 + b, 5, 1, '#8a9ac8'); R(23, 10 + b, 5, 1, '#8a9ac8'); R(15, 15 + b, 12, 1, '#2a1a14'); R(17, 17 + b, 8, 1, '#8a3a2a'); R(24, 16 + b, 3, 2, GO); R(19, 17 + b, 1, 1, '#ffffff'); }
+    E(21, 4 + b, 19, 5, OL); E(21, 3 + b, 15, 4, OH); R(3, 6 + b, 36, 2, OD); if (!back) { R(8, 8 + b, 26, 2, '#1a1a14'); R(18, 1 + b, 6, 4, GO); R(19, 2 + b, 4, 2, '#c8302a'); }
+  } else if (kind === 'tolik') { // Сержант-рятувальник: качок у футболці «ТЦК», помаранчевий рятувальний круг, свисток, бінокль
+    legs(13, 25, 38, 6, 8, SKt, '#2a8ad8'); R(12, 37, 8, 4, '#f2d040'); R(24, 37, 8, 4, '#f2d040');
+    for (let yy = 0; yy < 19; yy++) { const hw = Math.round(16 - yy * 0.35); R(22 - hw, 19 + yy + b, hw * 2, 1, yy > 16 ? '#b01818' : '#e8302a'); } R(8, 19 + b, 3, 18, '#ff6a4a');
+    if (!back) { R(13, 23 + b, 18, 3, '#ffffff'); R(14, 24 + b, 16, 1, '#e8302a'); R(19, 19 + b, 6, 2, SKt); for (let i = 0; i < 6; i++) R(17 + i, 21 + i + b - (i > 2 ? (i - 2) * 2 : 0), 1, 1, '#f2f2f2'); E(21, 30 + b, 2, 2, '#c8ccd0'); R(16, 31 + b, 3, 4, '#2a2a30'); R(23, 31 + b, 3, 4, '#2a2a30'); R(19, 32 + b, 4, 2, '#2a2a30'); }
+    E(4, 27 + b, 5, 9, SKt); E(40, 27 + b, 5, 9, SKt); E(3, 24 + b, 2, 4, '#e09a68'); E(39, 24 + b, 2, 4, '#e09a68'); R(0, 22 + b, 9, 6, OL); TCK(1, 23 + b, GO);
+    if (!back) { for (let a = 0; a < 6.28; a += 0.05) { const px = Math.round(40 + Math.cos(a) * 6), py = Math.round(37 + Math.sin(a) * 7) + b; const seg = Math.floor(((a + 0.4) / 1.57)) % 2; R(px, py, 2, 2, seg ? '#ffffff' : '#ff6a1a'); } }
+    R(16, 15 + b, 12, 5, SKt);
+    E(22, 10 + b, 9, 8, SKt); R(23, 11 + b, 8, 7, SKtd);
+    if (!back) { angry(15, 24, 7 + b); eye(15, 9 + b); eye(24, 9 + b); R(16, 15 + b, 12, 2, '#ffffff'); R(16, 16 + b, 12, 1, '#c8c8c8'); R(13, 12 + b, 2, 2, '#e07050'); }
+    E(22, 3 + b, 10, 4, '#f2d070'); R(12, 3 + b, 20, 3, '#e8c050'); for (let i = 0; i < 5; i++) R(13 + i * 4, 0 + b, 2, 3, '#f8e090'); if (!back) { R(13, 7 + b, 18, 2, '#ff6a1a'); }
+  } else if (kind === 'sonya') { // Старшина Голуб'ятник: літній вусатий старшина, на ньому голуби з повістками в дзьобах
+    const PG = '#8a8e9a', PGd = '#5a5e6a', PGn = '#4a9a7a';
+    legs(14, 24, 42, 5, 5, '#3a3a40');
+    uni(9, 20 + b, 24, 23, ['#7a5a3a', '#9a7a52', '#5a3e24']);
+    if (!back) { for (let i = 0; i < 4; i++) R(20, 23 + i * 5 + b, 2, 2, '#2a1a10'); R(17, 20 + b, 8, 4, '#c8b8a0'); for (let i = 0; i < 4; i++) R(18 + i * 2, 21 + i % 2 + b, 1, 1, '#8a2a2a'); }
+    R(3, 22 + b, 6, 14, '#7a5a3a'); R(33, 22 + b, 6, 10, '#5a3e24'); R(2, 25 + b, 8, 6, OL); TCK(3, 26 + b, GO); R(4, 35 + b, 6, 3, SK); R(32, 31 + b, 6, 3, SK);
+    if (!back) { R(0, 35 + b, 9, 8, '#c8b08a'); R(0, 35 + b, 9, 1, '#a8906a'); R(2, 32 + b, 5, 3, '#c8b08a'); for (let i = 0; i < 5; i++) R(1 + i * 2, 44 + b + (i % 2), 1, 1, '#e8d090'); }
+    E(21, 13 + b, 8, 8, SK); R(22, 14 + b, 7, 7, SD);
+    if (!back) { eye(15, 11 + b); eye(23, 11 + b); R(14, 9 + b, 5, 2, '#e8e8ec'); R(22, 9 + b, 5, 2, '#e8e8ec'); R(13, 15 + b, 16, 3, '#e8e8ec'); R(12, 17 + b, 3, 3, '#e8e8ec'); R(27, 17 + b, 3, 3, '#e8e8ec'); R(18, 18 + b, 6, 1, '#8a3a2a'); R(19, 13 + b, 3, 3, '#e8906a'); }
+    E(21, 6 + b, 12, 3, '#5a5a62'); E(23, 5 + b, 10, 3, '#6a6a72'); R(9, 8 + b, 24, 2, '#4a4a52');
+    const pig = (px, py, fl, p) => { E(px, py, 4, 3, PG); E(px + (fl ? -3 : 3), py - 3, 2, 2, PGd); R(px + (fl ? -2 : 2), py - 1, 2, 1, PGn); R(px + (fl ? -6 : 5), py - 3, 1, 1, '#d8a03a'); R(px + (fl ? -4 : 3), py - 4, 1, 1, '#ff6a3a'); R(px + (fl ? 3 : -5), py, 2, 1, PGd); R(px - 2, py + 1, 4, 1, PGd); if (p) pov(px + (fl ? -11 : 6), py - 4); };
+    pig(21, 1 + b - f, false, false); pig(9, 20 + b, true, !back); pig(35, 19 + b + f, false, !back);
+  } else if (kind === 'kapel') { // Капельмейстер ТЦК: парадна форма, білий кашкет, труба — марш оглушує, ноти б'ють
+    const WC = '#f2f2f2';
+    legs(13, 24, 40, 5, 7, '#1a1a22'); R(14, 40, 1, 7, '#d8302a'); R(25, 40, 1, 7, '#d8302a');
+    uni(9, 19 + b, 24, 22, ['#f2f2f2', '#ffffff', '#c8ccd4']);
+    if (!back) { for (let i = 0; i < 5; i++) { R(11, 21 + i * 4 + b, 20, 1, GO); } R(20, 19 + b, 2, 22, GD); R(7, 18 + b, 8, 4, GO); R(27, 18 + b, 8, 4, GO); for (let i = 0; i < 4; i++) { R(7 + i * 2, 22 + b, 1, 3, GO); R(27 + i * 2, 22 + b, 1, 3, GO); } }
+    R(3, 21 + b, 6, 10, '#e8e8ec'); R(33, 21 + b, 6, 8, '#c8ccd4'); R(2, 23 + b, 8, 6, OL); TCK(3, 24 + b, GO); R(5, 27 + b, 6, 4, SK); R(31, 25 + b, 5, 4, SK);
+    if (!back) { // труба
+      R(10, 22 + b, 24, 2, GO); R(10, 22 + b, 24, 1, '#fff0a0'); R(14, 24 + b, 8, 3, GO); R(15, 25 + b, 6, 1, GD); for (const vx of [16, 18, 20]) R(vx, 19 + b, 1, 3, GD);
+      E(38, 23 + b, 3, 5, GO); E(39, 23 + b, 2, 4, '#fff0a0'); R(8, 22 + b, 3, 2, GD);
+      R(40, 8 + b - f, 2, 5, BK); R(41, 7 + b - f, 3, 1, BK); E(39, 13 + b - f, 2, 1, BK); R(44, 14 + b + f, 1, 4, BK); E(43, 18 + b + f, 2, 1, BK);
+    }
+    E(21, 12 + b, 8, 8, SK); R(22, 13 + b, 7, 7, SD);
+    if (!back) { R(14, 10 + b, 4, 1, '#3a2418'); R(24, 10 + b, 4, 1, '#3a2418'); R(15, 12 + b, 3, 1, BK); R(24, 12 + b, 3, 1, BK); E(14, 17 + b, 3, 3, '#f09a8a'); E(28, 17 + b, 3, 3, '#f09a8a'); R(16, 16 + b, 10, 1, '#5a3424'); R(18, 19 + b, 4, 2, '#8a3a2a'); } // надуті щоки
+    E(21, 4 + b, 12, 4, WC); R(10, 5 + b, 23, 3, WC); R(10, 7 + b, 23, 2, '#1a1a22'); if (!back) { R(10, 9 + b, 22, 2, '#1a1a14'); R(10, 8 + b, 22, 1, GO); R(18, 2 + b, 6, 5, GO); R(19, 3 + b, 4, 3, '#c8302a'); }
+  } else if (kind === 'kefal') { // Лейтенант Кефаль: оливковий плащ-дощовик ТЦК, вудка, на гачку замість наживки — повістка
+    legs(14, 25, 40, 6, 7, '#3e5a3a', '#1a1a1a');
+    for (let yy = 0; yy < 22; yy++) { const hw = Math.round(11 + yy * 0.3); R(23 - hw, 19 + yy + b, hw * 2, 1, yy > 19 ? '#c8a020' : '#f2c830'); }
+    R(12, 19 + b, 2, 22, '#fff080'); R(22, 19 + b, 2, 22, '#c8a020');
+    if (!back) { for (let i = 0; i < 4; i++) R(19, 22 + i * 5 + b, 2, 2, '#2a2a20'); R(13, 30 + b, 6, 5, '#c8a020'); R(26, 30 + b, 6, 5, '#c8a020'); }
+    R(6, 21 + b, 6, 14, '#f2c830'); R(34, 21 + b, 6, 12, '#c8a020'); R(4, 23 + b, 9, 6, OL); TCK(5, 24 + b, GO); R(6, 34 + b, 6, 4, SKt); R(34, 32 + b, 6, 4, SKt);
+    if (!back) { for (let i = 0; i < 30; i++) R(38 + Math.floor(i * 0.25), 35 - i + b, 2, 1, i < 8 ? '#3a2a1a' : '#8a6a3a'); R(39, 31 + b, 3, 3, '#5a5a62');
+      for (let i = 0; i < 11; i++) R(46 + (i % 2 ? f : 0), 6 + i * 2 + b, 1, 2, 'rgba(230,230,240,0.9)'); R(45, 28 + b, 2, 2, '#c8ccd0'); pov(42, 30 + b); }
+    E(23, 12 + b, 8, 8, SKt); R(24, 13 + b, 7, 7, SKtd);
+    if (!back) { angry(17, 25, 9 + b); eye(17, 11 + b); eye(25, 11 + b); for (let i = 0; i < 14; i++) R(16 + (i * 3) % 14, 16 + b + (i % 3), 1, 1, '#4a3a2a'); R(20, 17 + b, 6, 1, '#6a2a1a'); }
+    E(23, 4 + b, 15, 4, '#f2c830'); R(8, 6 + b, 30, 3, '#c8a020'); R(14, 0 + b, 18, 5, '#ffe060'); R(32, 7 + b, 6, 6, '#c8a020'); // панама-рибальська
+  } else if (kind === 'pakhlava') { // Продавець пахлави з пляжу: засмаглий, панама, біла майка, кошик з пахлавою на плечі, пов'язка ТЦК
+    const SHt = '#f2f0e6', BS = '#c88a3a', BSd = '#9a6424', PK = '#e8a83a', PKd = '#b8741a', HN = '#ffd860';
+    legs(14, 24, 40, 5, 6, '#e0d4b0', '#6a4a2a'); R(13, 46, 7, 1, '#8a6a3a'); R(23, 46, 7, 1, '#8a6a3a');
+    R(12, 36 + b, 20, 5, '#3a6aa8'); R(12, 36 + b, 20, 1, '#5a8ac8'); for (let i = 0; i < 4; i++) R(14 + i * 5, 38 + b, 2, 2, '#f2d040'); // шорти-гавайки
+    for (let yy = 0; yy < 17; yy++) { const hw = Math.round(9 + Math.sin(yy / 17 * 3.1) * 2.5); R(22 - hw, 19 + yy + b, hw * 2, 1, SHt); }
+    R(16, 19 + b, 3, 4, SKt); R(25, 19 + b, 3, 4, SKt); E(22, 21 + b, 4, 2, SKt);                         // майка-алкоголічка
+    if (!back) { R(17, 27 + b, 10, 1, '#d8d4c8'); R(15, 31 + b, 3, 3, '#e8c0a0'); R(26, 31 + b, 3, 3, '#e8c0a0'); }
+    E(8, 28 + b, 4, 9, SKt); E(36, 25 + b, 4, 8, SKt); E(8, 37 + b, 3, 3, SKtd); R(4, 24 + b, 9, 6, OL); TCK(5, 25 + b, GO);
+    // кошик з пахлавою на плечі
+    R(30, 10 + b, 16, 10, BS); for (let i = 0; i < 4; i++) R(30, 12 + i * 2 + b, 16, 1, BSd); R(30, 10 + b, 16, 1, '#e8b060');
+    for (let i = 0; i < 5; i++) { R(31 + i * 3, 6 + b - (i % 2), 3, 4, PK); R(31 + i * 3, 6 + b - (i % 2), 3, 1, HN); R(32 + i * 3, 8 + b - (i % 2), 1, 1, PKd); }
+    R(36, 4 + b, 4, 2, '#7ab84a'); // фісташки
+    if (!back) { R(0, 36 + b - f, 8, 5, PK); R(0, 36 + b - f, 8, 1, HN); R(1, 38 + b - f, 2, 1, PKd); R(5, 38 + b - f, 2, 1, PKd); R(0, 41 + b - f, 8, 1, '#f2f0e6'); } // шматок у руці
+    E(22, 12 + b, 8, 8, SKt); R(23, 13 + b, 7, 7, SKtd);
+    if (!back) { angry(16, 24, 9 + b); eye(16, 11 + b); eye(24, 11 + b); R(17, 15 + b, 10, 2, '#1a1a1a'); E(22, 18 + b, 3, 2 + f, '#5a1a1a'); E(22, 18 + b, 2, 1, '#c84a4a'); R(14, 13 + b, 2, 2, '#e07050'); }
+    E(22, 5 + b, 13, 3, '#f2e8c8'); E(22, 4 + b, 9, 4, '#e8dcb8'); R(13, 6 + b, 18, 1, '#3a6aa8'); // панама
+
+  }
+
+  const img = x.getImageData(0, 0, W + 2, H + 2), d = img.data, o = new Uint8ClampedArray(d);
+  const A = (xx, yy) => xx >= 0 && yy >= 0 && xx < W + 2 && yy < H + 2 && d[(yy * (W + 2) + xx) * 4 + 3] > 0;
+  for (let yy = 0; yy < H + 2; yy++) for (let xx = 0; xx < W + 2; xx++) { const i = (yy * (W + 2) + xx) * 4; if (d[i + 3]) continue; if (A(xx - 1, yy) || A(xx + 1, yy) || A(xx, yy - 1) || A(xx, yy + 1)) { o[i] = 20; o[i + 1] = 12; o[i + 2] = 24; o[i + 3] = 255; } }
+  img.data.set(o); x.putImageData(img, 0, 0);
+  return c;
+}
+  const cache = {};
+  G.events.on('gfx:lost', () => { for (const k in cache) delete cache[k]; });
+  const f = G.cityBossImg = function (kind, back, frame) {
+    const key = kind + (back ? 'B' : 'F') + (frame & 1);
+    if (cache[key]) return cache[key];
+    let c = null;
+    try { c = LV_D[kind] ? lvImg(kind, back, frame) : OD_D[kind] ? odImg(kind, back, frame) : null; } catch (e) { console.error('cityBossImg', kind, e); c = null; }
+    return (cache[key] = c);
+  };
+  f.has = (k) => !!(LV_D[k] || OD_D[k]);
+})();
+
+
 /* ===== 61_bus.js ===== */
 // 61_bus.js — tck-ai (+ traffic v2: рух — спільним рушієм G.traffic.nav)
 // Зелений бус ТЦК: їздить смугами (G.traffic.nav: дуги на перехрестях, резервування коробки, жорстко без
@@ -27127,6 +28112,7 @@ G.RU = {
   const NAV = () => G.traffic.nav;
   const mission = () => (G.run && G.run.mission) || {};
   const sfx = (n, o) => { try { if (G.audio && G.audio.sfx) return G.audio.sfx(n, o); } catch (e) { /* */ } return 0; };
+  const doorSfx = (b, o) => { const now = G.realTime || 0; if (now - (b._doorSfxT || -9) < 1.6) return; b._doorSfxT = now; sfx('slide_door', o); }; // двері не «вжикають» без кінця
   const dbg = function () { if (G.cfg.debugAI) console.log.apply(console, ['[bus]'].concat(Array.prototype.slice.call(arguments))); };
   const recog = () => { try { return (G.progress && G.progress.bonus && +G.progress.bonus('recognizeDelay')) || 0; } catch (e) { return 0; } };
   const normA = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
@@ -27641,7 +28627,9 @@ G.RU = {
     // Round 16: корпус перекриває коробку перехрестя (вузол ± 32 px)
     inJunction() { const R = roads(); return !!(R && R.nodes.some((n) => !n.edge && Math.abs(this.x - n.x) * 2 < this.w + 64 && Math.abs(this.y - n.y) * 2 < this.h + 64)); }
     // round 10: бус у кадрі, двері видно (не біля краю, не під HUD)
-    doorVisible(m) { const d = this.doorPoint(); return inCam(this.x, this.y, 4) && viewOk(d.x, d.y, m); }
+    // anyDoor — завдання «заведи погоню»: бус уже поруч — виходять, навіть якщо двері біля самого краю екрана
+    doorNear() { const p = P(); return !!(this.anyDoor && p && Math.hypot(p.x - this.x, p.y - this.y) < 170); }
+    doorVisible(m) { if (this.doorNear()) return true; const d = this.doorPoint(); return inCam(this.x, this.y, 4) && viewOk(d.x, d.y, m); }
     // можна висаджувати тут і зараз: стоїть (не в коробці перехрестя / на зебрі), двері на екрані
     // round 12: і не в черзі за машиною / біля стоп-лінії (там стоянка блокує смугу без можливості обгону)
     canDropHere() {
@@ -27755,7 +28743,7 @@ G.RU = {
       if (n <= 0) return 0;
       this.dropQueue += n;
       this.crew -= n;
-      if (!this.doorOpen) { this.doorOpen = true; sfx('slide_door', { x: this.x, y: this.y }); }
+      if (!this.doorOpen) { this.doorOpen = true; doorSfx(this, { x: this.x, y: this.y }); }
       this.dropT = 0.25;
       G.events.emit('bus:arrive', { bus: this, x: this.x, y: this.y, count: n });
       return n;
@@ -27771,12 +28759,13 @@ G.RU = {
           // round 9: ТЦК виходять лише в погоню або на пост біля буса; погоня скінчилась до висадки — лишаються в бусі
           if (!post && !(G.tck && G.tck.chaseActive)) { this.crew += this.dropQueue + 1; this.dropQueue = 0; this.closeT = 0.5; return; }
           // round 10: виходять лише на очах — бус пішов з кадру (камера поїхала) → решта лишається всередині
-          if (G.city !== 'lviv' && (!inCam(this.x, this.y, 8) || !viewOk(d.x, d.y, 8))) { // Львів: виходять усі, навіть коли камера поїхала
+          const bossIn = !!(this.onCrew && this.onCrew.force && this.onCrew.force()); // у бусі бос — виходить завжди
+          if (!bossIn && !this.doorNear() && G.city !== 'lviv' && (!inCam(this.x, this.y, 8) || !viewOk(d.x, d.y, 8))) { // Львів: виходять усі, навіть коли камера поїхала
             this.crew += this.dropQueue + 1; // запас 8 px: камера (look-ahead) ще посунеться за цей кадр
             this.dropQueue = 0; this.closeT = 0.5; this._dropped = false; return; }
           // Round 20: ВТЕЧА/щоденна — ліміт ТЦК на вулиці одночасно (mission.tckCap); решта лишається в бусі
           const capM = modeOn() && G.run && G.run.mission && G.run.mission.tckCap;
-          if (!post && capM && G.tck && G.tck.list) {
+          if (!post && capM && !bossIn && G.tck && G.tck.list) {
             let alive = 0; for (const t of G.tck.list) if (t.alive && !t.ko) alive++;
             if (alive >= capM) { this.crew += this.dropQueue + 1; this.dropQueue = 0; this.closeT = 0.5; return; }
           }
@@ -27792,7 +28781,7 @@ G.RU = {
         }
       } else if (this.doorOpen && this.closeT != null) {
         this.closeT -= dt;
-        if (this.closeT <= 0) { this.doorOpen = false; this.closeT = null; sfx('slide_door', { x: this.x, y: this.y, pitch: 0.9 }); if (modeOn()) { this.slamT = 0.45; this.slamD = this.doorPoint(); G.after(480, () => sfx('door_slam', { x: this.x, y: this.y }), {}); } }
+        if (this.closeT <= 0) { this.doorOpen = false; this.closeT = null; doorSfx(this, { x: this.x, y: this.y, pitch: 0.9 }); if (modeOn()) { this.slamT = 0.45; this.slamD = this.doorPoint(); G.after(480, () => sfx('door_slam', { x: this.x, y: this.y }), {}); } }
       }
     }
 
@@ -27999,16 +28988,16 @@ G.RU = {
           if (this.collectGo) { this.stopAt = null; if (!this.collectAt(cx, cy)) this.ambush(cx, cy, true); if (!this.stopAt) this.collectGo = 0; }
         }
         if (this.collectGo && this.stopAt && !this.stopArrived() && this.modeT < 14) {
-          if (this.doorOpen) { this.doorOpen = false; sfx('slide_door', { x: this.x, y: this.y, pitch: 0.9 }); }
+          if (this.doorOpen) { this.doorOpen = false; doorSfx(this, { x: this.x, y: this.y, pitch: 0.9 }); }
           this.drive(dt, { vmax: CFG.patrolSpeed * 1.4, obey: false });
         } else this.park(dt, 'long');
-        if (mine.length && !this.doorOpen && this.parked) { this.doorOpen = true; sfx('slide_door', { x: this.x, y: this.y }); }
+        if (mine.length && !this.doorOpen && this.parked) { this.doorOpen = true; doorSfx(this, { x: this.x, y: this.y }); }
         // round 10: свої ще йдуть до буса — не кидати їх: ще раз під'їхати ближче (до 2 разів)
         if (mine.length && this.modeT > (this.collectMax || CFG.collectWait) && (this.collectRetry || 0) < 2 && !(G.missions && G.missions.state && G.missions.state.ev && G.missions.state.ev.air_raid)) {
           this.collectRetry = (this.collectRetry || 0) + 1; this.modeT = 0; this.collectGo = null; this.collectMax = 20;
         }
         if (!mine.length || this.modeT > (this.collectMax || CFG.collectWait)) {
-          if (this.doorOpen) { this.doorOpen = false; sfx('slide_door', { x: this.x, y: this.y, pitch: 0.9 }); }
+          if (this.doorOpen) { this.doorOpen = false; doorSfx(this, { x: this.x, y: this.y, pitch: 0.9 }); }
           this.collectGo = null; this.collectMax = null;
           this.leave();
         }
@@ -28019,7 +29008,9 @@ G.RU = {
         // round 10: екіпаж сидить УСЕРЕДИНІ (на тротуарі ніхто не стоїть); водій помітив гравця (або повз їде погоня) —
         // двері, екіпаж вискакує в погоню (режим drop: лише коли двері видно на екрані)
         if (!this._posted && this.parked) { this._posted = true; this.stopAt = null; this.repost(); }
-        if (this._posted && p && this.crew > 0 && ((this.notice >= 1 && !tck.chaseActive) || (tck.chaseActive && this.sees))) {
+        if (this._posted && this.crew > 0 && this.onCrew && this.onCrew.force && this.onCrew.force()) { if (!(this.dropQueue > 0)) this.queueDrop(this.crew); } // бос не чекає в бусі
+        else if (this.dropQueue > 0 && this.onCrew && this.onCrew.force) { /* ще виходять */ }
+        else if (this._posted && p && this.crew > 0 && ((this.notice >= 1 && !tck.chaseActive) || (tck.chaseActive && this.sees))) {
           this.notice = 0;
           if (!tck.chaseActive && G.tck && G.tck.onBusSpot) G.tck.onBusSpot(this);
           this.post = null; this.doorTo = null; this.dropAll = true;
@@ -28152,11 +29143,11 @@ G.RU = {
         this.speed = 0; this.parked = true;
         Y.waitT += dt;
         const mine = this.crewOut();
-        if (!tck.chaseActive && mine.length && !this.doorOpen && this.dropQueue === 0) { this.doorOpen = true; sfx('slide_door', { x: this.x, y: this.y }); }
+        if (!tck.chaseActive && mine.length && !this.doorOpen && this.dropQueue === 0) { this.doorOpen = true; doorSfx(this, { x: this.x, y: this.y }); }
         // гравець знову поруч (на очах), а в бусі ще є люди — висадити
         if (this.crew > 0 && tck.chaseActive && this.dropQueue === 0 && this.doorVisible() && p && Math.hypot(p.x - this.x, p.y - this.y) < 330) this.queueDrop(this.crew);
         if ((!tck.chaseActive && (!mine.length || Y.waitT > 30)) || Y.waitT > 70) {
-          if (this.doorOpen) { this.doorOpen = false; sfx('slide_door', { x: this.x, y: this.y, pitch: 0.9 }); this.slamT = 0.35; }
+          if (this.doorOpen) { this.doorOpen = false; doorSfx(this, { x: this.x, y: this.y, pitch: 0.9 }); this.slamT = 0.35; }
           Y.phase = 'out'; Y.outT = 0;
         }
       }
@@ -32120,8 +33111,8 @@ G.RU = {
   function gfxCycle(d) {
     const X = G.gfx;
     if (!X) return;
-    const i = Math.max(0, GFX_ORDER.indexOf(X.override || null));
-    X.setOverride(GFX_ORDER[(i + (d || 1) + GFX_ORDER.length) % GFX_ORDER.length]);
+    const L = G.isMobile() ? GFX_ORDER.filter((q) => q !== 'ultra' && q !== 'high') : GFX_ORDER, i = Math.max(0, L.indexOf(X.override || null));
+    X.setOverride(L[(i + (d || 1) + L.length) % L.length]);
     click();
   }
   function pmGo(view, focus) { PM.view = view; PM.focus = focus || 0; PM.drag = -1; }
@@ -38746,7 +39737,7 @@ G.RU = {
   };
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   class Pet extends G.Entity {
-    constructor(id, x, y) { super(x, y, 6, 4, 'pet'); this.id = id; this.body = 'manual'; this.t = 0; this.fr = 0; this.faceL = false; this.hop = 0; this.st = 'follow'; this.cd = 3; this.tg = null; this.at = 0; this.fx = []; this.fly = 0; }
+    constructor(id, x, y, owner) { super(x, y, 6, 4, 'pet'); this.id = id; this.owner = owner || null; this.netN = 0; this.net = null; /* owner — напарник в онлайні (88_coop): атаку запускає netAttack */ this.body = 'manual'; this.t = 0; this.fr = 0; this.faceL = false; this.hop = 0; this.st = 'follow'; this.cd = 3; this.tg = null; this.at = 0; this.fx = []; this.fly = 0; }
     threat() {
       const p = G.player; if (!p || !G.tck || !G.tck.list) return null;
       let best = null, bd = 44;
@@ -38757,16 +39748,19 @@ G.RU = {
       }
       return best;
     }
+    // улюбленець напарника кинувся на ТЦК (номер атаки, id ТЦК, де він стояв)
+    netAttack(id, x, y) { const L = (G.tck && G.tck.list) || []; const t = L.find((q) => q.alive && q.id === id) || { x, y, alive: true, dummy: true }; this.tg = t; this.st = 'run'; this.at = 0; this.barkP(); }
+    barkP() { if (G.ui && G.ui.bubble) G.ui.bubble(this, pick(SAY[this.id].pet), 1100, { style: 'shout' }); try { G.audio && G.audio.sfx && G.audio.sfx(this.id === 'patron' ? 'bark' : this.id === 'cat' ? 'hiss' : this.id === 'petryk' ? 'step' : 'coo', { x: this.x, y: this.y }); } catch (e) { /* */ } }
     update(dt) {
-      const p = G.player; if (!p) return;
+      const p = this.owner || G.player; if (!p) return;
       this.t += dt; this.cd -= dt;
       for (const f of this.fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 0) * dt; }
       this.fx = this.fx.filter((f) => f.t < f.life);
-      if (G.tck && G.tck.list) for (const t of G.tck.list) if (t._petHit > 0) t._petHit -= dt;
+      if (!this.owner && G.tck && G.tck.list) for (const t of G.tck.list) if (t._petHit > 0) t._petHit -= dt;
       // ── напад ──
-      if (this.st === 'follow' && this.cd <= 0 && !p.hidden && !p.inMetro && !p.riding) {
+      if (!this.owner && this.st === 'follow' && this.cd <= 0 && !p.caught && !p.hidden && !p.inMetro && !p.riding) {
         const t = this.threat();
-        if (t) { this.st = 'run'; this.tg = t; this.at = 0; if (G.ui && G.ui.bubble) G.ui.bubble(this, pick(SAY[this.id].pet), 1100, { style: 'shout' }); try { G.audio && G.audio.sfx && G.audio.sfx(this.id === 'patron' ? 'bark' : this.id === 'cat' ? 'hiss' : this.id === 'petryk' ? 'step' : 'coo', { x: this.x, y: this.y }); } catch (e) { /* */ } }
+        if (t) { this.st = 'run'; this.tg = t; this.at = 0; this.net = [++this.netN, t.id, Math.round(t.x), Math.round(t.y)]; if (G.ui && G.ui.bubble) G.ui.bubble(this, pick(SAY[this.id].pet), 1100, { style: 'shout' }); try { G.audio && G.audio.sfx && G.audio.sfx(this.id === 'patron' ? 'bark' : this.id === 'cat' ? 'hiss' : this.id === 'petryk' ? 'step' : 'coo', { x: this.x, y: this.y }); } catch (e) { /* */ } }
       }
       if (this.st === 'run' || this.st === 'attack') {
         const t = this.tg;
@@ -38801,9 +39795,11 @@ G.RU = {
         }
         if (!this.hitDone && k > 0.25) {
           this.hitDone = true;
-          if ((t.stunImmune || 0) <= 0) { t.stun = Math.max(t.stun || 0, 1.1); t.kx = (t.x < this.x ? -1 : 1) * 60; t.ky = 0; }
-          t._petHit = 6;
-          if (G.ui && G.ui.bubble) G.ui.bubble(t, pick(SAY[this.id].tck), 1500, { style: 'shout' });
+          if (this.owner) { /* напарників улюбленець: ТЦК зупиняє його власник, тут лише видовище */ }
+          else if (t._mirror) { if (t.petHit) t.petHit((t.x < this.x ? -1 : 1) * 60); } // гість: ТЦК веде хост
+          else if ((t.stunImmune || 0) <= 0) { t.stun = Math.max(t.stun || 0, 1.1); t.kx = (t.x < this.x ? -1 : 1) * 60; t.ky = 0; }
+          if (!this.owner) t._petHit = 6;
+          if (!t.dummy && G.ui && G.ui.bubble) G.ui.bubble(t, pick(SAY[this.id].tck), 1500, { style: 'shout' });
           try { G.audio && G.audio.sfx && G.audio.sfx(this.id === 'patron' ? 'bark' : 'punch', { x: this.x, y: this.y }); } catch (e) { /* */ }
           for (let n = 0; n < 6; n++) this.fx.push({ kind: 'star', x: t.x + (Math.random() - 0.5) * 10, y: t.y - 16 - Math.random() * 8, vx: (Math.random() - 0.5) * 50, vy: -20 - Math.random() * 30, g: 90, t: 0, life: 0.6 });
         }
@@ -38843,7 +39839,8 @@ G.RU = {
       // рух — тут: G.updatePlay оновлює лише свої модулі, а не довільні сутності
       const now = G.time != null ? G.time / (G.cfg.GAME_MIN_PER_SEC || 1) : G.realTime, dt = this._lt == null ? 0 : Math.max(0, Math.min(0.1, now - this._lt)); this._lt = now;
       if (dt > 0) this.update(dt);
-      const p = G.player; if (p && (p.hidden || p.inMetro) && this.st === 'follow') return;
+      const p = this.owner || G.player; if (this.owner && (!p.alive || p.out)) { this.alive = false; return; }
+      if (p && (p.hidden || p.inMetro) && this.st === 'follow') return;
       if (G.drawShadow) G.drawShadow(ctx, Math.round(this.x), Math.round(this.y + 1), this.fly > 4 ? 6 : 9, this.fly > 4 ? 0.18 : 0.3);
       // пил під лапами — до тварини
       for (const f of this.fx) if (f.kind === 'dust') { const a = 1 - f.t / f.life; ctx.fillStyle = 'rgba(220,214,200,' + (0.6 * a) + ')'; const r = 1 + f.t * 6; ctx.fillRect(Math.round(f.x - r / 2), Math.round(f.y - r / 2), Math.ceil(r), Math.ceil(r)); }
@@ -38868,6 +39865,8 @@ G.RU = {
     setTimeout(() => { const p = G.player; if (!p || !G.run || G.run.ended) return; petE = G.addEntity(new Pet(st.pet, p.x - 14, p.y + 5)); }, 0);
   });
   G.events.on('run:end', () => { if (petE) petE.alive = false; petE = null; });
+  // улюбленець рухається у draw(), а за кадром не малюється: героя перенесло далеко (гість онлайну, метро, бус) → підтягнути до нього
+  G.events.on('draw:above', () => { const p = G.player; if (petE && petE.alive && p && Math.hypot(petE.x - p.x, petE.y - p.y) > 220) { petE.x = p.x - 14; petE.y = p.y + 5; petE.st = 'follow'; petE.tg = null; } });
 
   // ── ЛЕГЕНДАРНИЙ скін: золоте сяйво, промені й іскри ──
   const LEGEND = { president: '255,200,60', cat_ryzhyk: '255,196,40', cat_snizhok: '255,255,255' };
@@ -38991,7 +39990,7 @@ G.RU = {
     get canClaim() { return canClaim(); }, get pet() { return st.pet; }, get pets() { return st.pets.slice(); }, PET_SC: (id) => (PETS[id] && PETS[id].cardSc) || 2, PET_MENU: (id) => ({ sc: (PETS[id] && PETS[id].menuSc) || 1, still: !!(PETS[id] && PETS[id].menuStill), fly: !!(PETS[id] && PETS[id].menuFly) }), PET_LVL: { patron: 1, cat: 10, pigeon: 20, petryk: 30 }, PET_FREE: { petryk: 1 },
     got: (L, tr) => gotList(tr).indexOf(L) >= 0, get premium() { return !!st.prem; }, get canBuy() { return !!bill.svc; }, buy: () => buyPrem(), PREM_PRICE, FREE, PREM,
     setPet(id) { st.pet = id && st.pets.indexOf(id) >= 0 ? id : null; save(); },
-    claim, claimAll, weekly, addXp, drawPet, petRaw, petImg, daysLeft, weekDaysLeft, rewName,
+    Pet, get petNet() { return petE && petE.alive ? petE.net : null; }, claim, claimAll, weekly, addXp, drawPet, petRaw, petImg, daysLeft, weekDaysLeft, rewName,
     _reset() { st = { s: SEASON.id, xp: 0, got: [], gotP: [], prem: false, wk: { key: '', list: [] }, pets: [], pet: null }; save(); },
 
   };
@@ -39183,19 +40182,18 @@ G.RU = {
     let isc = 3; while (isc > 1 && Math.max(isz.w, isz.h) * isc > ts - 4) isc--;
     u.icon(ctx, inm, ix + Math.round((ts - isz.w * isc) / 2), iy + Math.round((ts - isz.h * isc) / 2), isc);
     // плашка нагороди праворуч
-    const rw = cm ? 50 : 66, rh2 = cm ? h - 6 : 22, rx = x + w - rw - 6, ry = y + Math.round((h - rh2) / 2);
+    const rw = cm ? 50 : 58, rh2 = cm ? h - 6 : 22, rx = x + w - rw - 6, ry = y + Math.round((h - rh2) / 2);
     u.rect(ctx, '#120a18', rx - 1, ry - 1, rw + 2, rh2 + 2); u.rect(ctx, done ? '#4f8a36' : '#1e4a6a', rx, ry, rw, rh2); u.rect(ctx, 'rgba(255,255,255,0.13)', rx, ry, rw, 3);
     if (done) u.text(ctx, 'ГОТОВО', rx + rw / 2, ry + Math.round(rh2 / 2) - 4, { size: 8, align: 'center', color: '#eaffd8', shadow: true });
     else if (cm) u.text(ctx, '+' + xp, rx + rw / 2, ry + Math.round(rh2 / 2) - 5, { size: 10, align: 'center', color: '#bfe9ff', shadow: true });
-    else if (t.reward) { u.text(ctx, '+' + xp + ' досвіду', rx + rw / 2, ry + 3, { size: 7, align: 'center', color: '#bfe9ff' }); u.text(ctx, '+' + t.reward + ' грн', rx + rw / 2, ry + 12, { size: 7, align: 'center', color: '#f7c948' }); }
     else { u.text(ctx, '+' + xp, rx + rw / 2, ry + 2, { size: 10, align: 'center', color: '#bfe9ff', shadow: true }); u.text(ctx, 'досвіду', rx + rw / 2, ry + 13, { size: 7, align: 'center', color: '#8fc7e4' }); }
     // назва, лічильник і смужка прогресу
     const tx0 = ix + ts + 8, tw = rx - 9 - tx0, pr = t.prog || (t.cur + '/' + t.need);
-    const big = h >= 40, fs = big ? 14 : 10, fo = { size: fs, bold: true };
+    const big = h >= 40, fs = 10, fo = { size: fs, bold: true };
     const prw = cm ? u.measure(pr, 8) + 8 : 0;
     let tx = t.text; while (tx.length > 6 && u.measure(tx, fs, fo) > tw - prw) tx = tx.slice(0, -2) + '…';
     const bh = cm ? 5 : 9, by = cm ? y + h - bh - 4 : y + Math.round(h / 2) + (big ? 6 : 3);
-    const tyy = cm ? y + 3 : y + Math.round(h / 2) - (big ? 17 : 11);
+    const tyy = cm ? y + 3 : y + Math.round(h / 2) - (big ? 13 : 11);
     u.text(ctx, tx, tx0, tyy, { size: fs, bold: true, color: done ? '#c8f0a8' : '#fbf6ea', shadow: true });
     u.rect(ctx, '#120a18', tx0 - 1, by - 1, tw + 2, bh + 2); u.rect(ctx, '#1a1222', tx0, by, tw, bh);
     if (k > 0) { const fw = Math.max(2, Math.round(tw * k)); u.rect(ctx, done ? '#6fb04a' : '#3f8fc8', tx0, by, fw, bh); u.rect(ctx, 'rgba(255,255,255,0.25)', tx0, by, fw, cm ? 1 : 2); }
@@ -39482,15 +40480,15 @@ G.RU = {
       desc: 'Майка з лапою, біцепси, золотий ланцюг і напульсники. Трофей з Рексів.', reaction: 'Рекс? Ти ж наш! А, ні… не наш.' },
     { id: 'boss_spec', name: 'Тінь спецназу', kind: 'boss', boss: 'spec', rar: 'rare', need: 1, bonusText: '+5% удару, ривок далі на 5%', condText: 'ВТЕЧА: переможи Спецназ ТЦК (хвиля 15)',
       desc: 'Тактичний жилет, балаклава, шеврон «НЕ ПІЙМАЄШ». Рідкісний трофей.', reaction: 'Хто це? Документи… а, балаклава. Ну все.' },
-    { id: 'boss_gryaz', name: 'Чистюля', kind: 'boss', boss: 'gryaz', rar: 'rare', need: 1, bonusText: '+8% енергії, +6% відновлення', condText: 'ВТЕЧА: переможи Грязнульку (хвиля 25)',
+    { id: 'boss_gryaz', name: 'Чистюля', kind: 'boss', boss: 'gryaz', rar: 'rare', need: 1, bonusText: '+8% енергії, +6% відновлення', condText: 'ВТЕЧА: переможи Грязнульку (хвиля 20)',
       desc: 'Біла футболка з мильними бульбашками й жовті рукавички. Пахне перемогою.', reaction: 'Фу, як чисто. Аж очі ріже.' },
-    { id: 'boss_babka', name: 'Онук бабки', kind: 'boss', boss: 'babka', rar: 'epic', need: 1, bonusText: '+10 HP, +6% відновлення', condText: 'ВТЕЧА: переможи Бабку-доносницю (хвиля 35)',
+    { id: 'boss_babka', name: 'Онук бабки', kind: 'boss', boss: 'babka', rar: 'epic', need: 1, bonusText: '+10 HP, +6% відновлення', condText: 'ВТЕЧА: переможи Бабку-доносницю (хвиля 25)',
       desc: 'Бабусин светр з оленями. Епічний: бабка тепер дзвонить, щоб похвалити.', reaction: 'Ой, який гарний светрик… Стоп, ти ж у розшуку!' },
-    { id: 'boss_voenkom', name: 'Власник гелика', kind: 'boss', boss: 'voenkom', rar: 'epic', need: 1, bonusText: '+4% швидкості, +10% гривень', condText: 'ВТЕЧА: переможи Воєнкома на гелику (хвиля 50)',
+    { id: 'boss_voenkom', name: 'Власник гелика', kind: 'boss', boss: 'voenkom', rar: 'epic', need: 1, bonusText: '+4% швидкості, +10% гривень', condText: 'ВТЕЧА: переможи Воєнкома на гелику (хвиля 30)',
       desc: 'Чорний костюм, золотий ланцюг, окуляри. Епічний: виглядаєш так, ніби гелик твій.', reaction: 'Пане воєнкоме, перепрошую… Ой. Це не він.' },
-    { id: 'boss_ligavi', name: 'Нічний патруль', kind: 'boss', boss: 'ligavi', rar: 'epic', need: 1, bonusText: '+5% швидкості, гірше видно в натовпі', condText: 'ВТЕЧА: переможи Лігавих (хвиля 70)',
+    { id: 'boss_ligavi', name: 'Нічний патруль', kind: 'boss', boss: 'ligavi', rar: 'epic', need: 1, bonusText: '+5% швидкості, гірше видно в натовпі', condText: 'ВТЕЧА: переможи Лігавих (хвиля 40)',
       desc: 'Темна куртка з неоновими смугами й мигалкою на плечі. Блимає синім і червоним.', reaction: 'Колеги?.. Ні. НІ! Тримай його!' },
-    { id: 'boss_general', name: 'Генералісимус втечі', kind: 'boss', boss: 'general', rar: 'legend', legend: true, need: 1, bonusText: '+5% швидкості, +8% удару, +10 HP, +10% гривень', condText: 'ВТЕЧА: переможи Генерала Бусифікатора (хвиля 100)',
+    { id: 'boss_general', name: 'Генералісимус втечі', kind: 'boss', boss: 'general', rar: 'legend', legend: true, need: 1, bonusText: '+5% швидкості, +8% удару, +10 HP, +10% гривень', condText: 'ВТЕЧА: переможи Генерала Бусифікатора (хвиля 50)',
       desc: 'ЛЕГЕНДАРНИЙ. Білий парадний мундир, золоті аксельбанти, червона стрічка. Сяє золотом. Найрідший трофей гри.', reaction: '…Генерале?! Ой. Це ж той, що всіх нас переміг…' },
   ];
   const SKIN_BY_ID = {};
@@ -39499,37 +40497,44 @@ G.RU = {
 
   // Трофейні скіни ВТЕЧІ (boss_*) дають невеликі бонуси: що сильніший бос — то більше (див. bonusText у SKINS)
   const BONUSES = {
-    energy: { neutral: 1, by: { sport: 1.1, boss_gryaz: 1.08, boss_dvirnyk: 1.06, boss_santeh: 1.05 } },
-    speed: { neutral: 1, by: { courier: 1.1, boss_rex: 1.04, boss_voenkom: 1.04, boss_ligavi: 1.05, boss_general: 1.05, boss_dron: 1.04, boss_madam: 1.04, boss_robot: 1.06 } },
-    punch: { neutral: 1, by: { boxer: 1.2, boss_major: 1.05, boss_spec: 1.05, boss_general: 1.08, boss_ohorona: 1.05, boss_robot: 1.08 } },
+    energy: { neutral: 1, by: { boss_pampuh: 1.06, boss_pakhlava: 1.06, boss_kefal: 1.05, sport: 1.1, boss_gryaz: 1.08, boss_dvirnyk: 1.06, boss_santeh: 1.05 } },
+    speed: { neutral: 1, by: { boss_tolik: 1.05, boss_sonya: 1.04, boss_fima: 1.04, boss_roza: 1.04, boss_bocman: 1.06, boss_likar: 1.04, boss_lystonosha: 1.05, boss_kushch: 1.06, boss_vodiy: 1.08, courier: 1.1, boss_rex: 1.04, boss_voenkom: 1.04, boss_ligavi: 1.05, boss_general: 1.05, boss_dron: 1.04, boss_madam: 1.04, boss_robot: 1.06 } },
+    punch: { neutral: 1, by: { boss_kapel: 1.05, boss_bocman: 1.08, boss_oseledets: 1.06, boss_kushch: 1.08, boss_vodiy: 1.06, boxer: 1.2, boss_major: 1.05, boss_spec: 1.05, boss_general: 1.08, boss_ohorona: 1.05, boss_robot: 1.08 } },
     recognizeDelay: { neutral: 0, by: { granny: 2 } },
     crowdHide: { neutral: 0, by: { invisible: 0.4, boss_ligavi: 0.1, boss_bloger: 0.08, boss_chorni: 0.1 } },
     regen: { neutral: 1, by: { boss_gryaz: 1.06, boss_babka: 1.06 } },
-    dash: { neutral: 1, by: { boss_spec: 1.05, boss_chorni: 1.06 } },
-    radarTime: { neutral: 1, by: { boss_dron: 1.1 } },
-    maxHp: { neutral: 0, by: { s_angel: 15, boss_babka: 10, boss_general: 10, boss_santeh: 10, boss_madam: 15, boss_robot: 15 } },
-    money: { neutral: 1, by: { s_mil: 1.15, boss_voenkom: 1.1, boss_general: 1.1, boss_bloger: 1.1 } },
+    dash: { neutral: 1, by: { boss_kapel: 1.06, boss_spec: 1.05, boss_chorni: 1.06 } },
+    radarTime: { neutral: 1, by: { boss_sonya: 1.1, boss_dron: 1.1 } },
+    maxHp: { neutral: 0, by: { boss_kefal: 10, boss_roza: 15, boss_bocman: 15, boss_buhh: 10, boss_shchyt: 10, boss_likar: 10, boss_kushch: 15, boss_vodiy: 10, s_angel: 15, boss_babka: 10, boss_general: 10, boss_santeh: 10, boss_madam: 15, boss_robot: 15 } },
+    money: { neutral: 1, by: { boss_fima: 1.1, s_mil: 1.15, boss_voenkom: 1.1, boss_general: 1.1, boss_bloger: 1.1 } },
   };
   // Round 11: типи бонусів (mul — множник, add — додаток). Невідоме імʼя → 0.
   const BONUS_KIND = {
     energy: 'mul', speed: 'mul', punch: 'mul', regen: 'mul', dash: 'mul', dashCd: 'mul', comboTime: 'mul', radarTime: 'mul', money: 'mul',
-    recognizeDelay: 'add', crowdHide: 'add', hideHeal: 'add', maxHp: 'add', firstBusDelay: 'add', bananas: 'add', revive: 'add',
+    recognizeDelay: 'add', crowdHide: 'add', hideHeal: 'add', maxHp: 'add', firstBusDelay: 'add', bananas: 'add', revive: 'add', grip: 'add',
   };
 
   // ─────────────────────────── Постійні покращення (ПРОКАЧКА, за гривні) ───────────────────────────
   // eff: {бонус: за рівень}; mul → ×(1 + k·lvl), add → + k·lvl. Ціна рівня L (0-based): base × grow^L, округлено до 5.
+  // 2026-12-21: 8 зрозумілих характеристик по 10 рівнів замість 10 дрібних; дорожче, але відчутніше (баланс босів — під них)
   const UPG = [
-    { id: 'stamina', name: 'Витривалість', icon: 'bolt', max: 5, base: 100, grow: 1.6, eff: { energy: 0.08 }, desc: 'Більший запас енергії для бігу. Кардіо, бляха, кардіо.', fmt: (l) => '+' + (8 * l) + '% енергії' },
-    { id: 'legs', name: 'Швидкість бігу', icon: 'run', max: 5, base: 140, grow: 1.6, eff: { speed: 0.03 }, desc: 'Нові кросівки з секонду. Майже не стоптані.', fmt: (l) => '+' + (3 * l) + '% швидкості' },
-    { id: 'dash', name: 'Ривок', icon: 'dash', max: 4, base: 120, grow: 1.65, eff: { dash: 0.12, dashCd: -0.08 }, desc: 'Ривок (C / Ctrl) далі й частіше.', fmt: (l) => '+' + (12 * l) + '% дальність, -' + (8 * l) + '% перезарядка' },
-    { id: 'regen', name: 'Друге дихання', icon: 'lungs', max: 4, base: 110, grow: 1.6, eff: { regen: 0.12 }, desc: 'Енергія відновлюється швидше. Дихалка як у марафонця (майже).', fmt: (l) => '+' + (12 * l) + '% відновлення' },
-    { id: 'hide', name: 'Сховки', icon: 'eye_off', max: 4, base: 130, grow: 1.6, eff: { hideHeal: 2, crowdHide: 0.05 }, desc: 'У сховку лікуєшся, у натовпі тебе гірше видно.', fmt: (l) => '+' + (2 * l) + ' HP/с у сховку, -' + (5 * l) + '% помітності в натовпі' },
-    { id: 'punch', name: 'Удар', icon: 'fist', max: 5, base: 110, grow: 1.55, eff: { punch: 0.1 }, desc: 'Тренування на офісному кулері.', fmt: (l) => '+' + (10 * l) + '% сили удару' },
-    { id: 'hp', name: 'Міцна шкіра', icon: 'heart', max: 3, base: 220, grow: 1.7, eff: { maxHp: 10 }, desc: 'Сало, часник і загартування в черзі на НП.', fmt: (l) => '+' + (10 * l) + ' HP' },
-    { id: 'gadgets', name: 'Гаджети', icon: 'phone', max: 4, base: 150, grow: 1.6, eff: { radarTime: 0.25, bananas: 1 }, desc: 'Довше працює чат «Де ТЦК», на старті поруч лежать банани.', fmt: (l) => '+' + (25 * l) + '% радар, ' + l + ' бан.' },
-    { id: 'friend', name: 'Знайомий у ТЦК', icon: 'bus', max: 3, base: 280, grow: 1.75, eff: { firstBusDelay: 7, recognizeDelay: 0.15 }, desc: 'Кум у ТЦК «забуває» про тебе: перший бус забігу приїжджає пізніше.', fmt: (l) => '+' + (7 * l) + ' с до 1-го бусу, +' + (0.15 * l).toFixed(2).replace(/0$/, '') + ' с впізнавання' },
-    { id: 'wallet', name: 'Гаманець', icon: 'coin', max: 3, base: 360, grow: 1.8, eff: { money: 0.1 }, desc: 'Більше гривень за кожен забіг (кампанія і ВТЕЧА).', fmt: (l) => '+' + (10 * l) + '% гривень' },
+    { id: 'punch', name: 'УДАР', icon: 'fist', max: 10, base: 120, grow: 1.35, eff: { punch: 0.12 }, desc: 'Босів валиш швидше', fmt: (l) => '+' + (12 * l) + '%' },
+    { id: 'hp', name: 'ЗДОРОВʼЯ', icon: 'heart', max: 10, base: 120, grow: 1.35, eff: { maxHp: 10 }, desc: 'Довше стоїш проти босів', fmt: (l) => '+' + (10 * l) + ' HP' },
+    { id: 'grip', name: 'ХВАТКА', icon: 'fist', max: 10, base: 100, grow: 1.35, eff: { grip: 1 }, desc: 'Легше вирватись із рук', fmt: (l) => '+' + (5 * l) + '%' },
+    { id: 'legs', name: 'ШВИДКІСТЬ', icon: 'run', max: 10, base: 120, grow: 1.35, eff: { speed: 0.02 }, desc: 'Швидше бігаєш', fmt: (l) => '+' + (2 * l) + '%' },
+    { id: 'energy', name: 'ЕНЕРГІЯ', icon: 'bolt', max: 10, base: 90, grow: 1.35, eff: { energy: 0.06, regen: 0.06 }, desc: 'Довше біжиш, швидше віддихуєш', fmt: (l) => '+' + (6 * l) + '%' },
+    { id: 'dash', name: 'РИВОК', icon: 'dash', max: 10, base: 90, grow: 1.35, eff: { dash: 0.05, dashCd: -0.035 }, desc: 'Ривок далі й частіше', fmt: (l) => '+' + (5 * l) + '%' },
+    { id: 'cunning', name: 'ХИТРІСТЬ', icon: 'eye_off', max: 10, base: 100, grow: 1.35, eff: { hideHeal: 0.8, crowdHide: 0.02, recognizeDelay: 0.05, firstBusDelay: 2.1, radarTime: 0.1, bananas: 0.4 }, desc: 'Гірше видно, лікуєшся у сховку', fmt: (l) => '+' + (10 * l) + '%' },
+    { id: 'wallet', name: 'ГАМАНЕЦЬ', icon: 'coin', max: 10, base: 150, grow: 1.38, eff: { money: 0.05 }, desc: 'Більше гривень за забіг', fmt: (l) => '+' + (5 * l) + '%' },
   ];
+  // стара прокачка (10 характеристик) → нова: ефект не слабший за куплений
+  function upgFromOld(o) {
+    const l = (k, m) => Math.min(m, Math.max(0, Math.floor(+o[k] || 0))), up = {};
+    const set = (k, v) => { v = Math.min(10, Math.ceil(v - 1e-6)); if (v > 0) up[k] = v; };
+    set('punch', l('punch', 5) * 10 / 12); set('hp', l('hp', 3)); set('legs', l('legs', 5) * 1.5); set('energy', Math.max(l('stamina', 5) * 8 / 6, l('regen', 4) * 2));
+    set('dash', l('dash', 4) * 2.4); set('cunning', Math.max(l('hide', 4) * 2.5, l('gadgets', 4) * 2.5, l('friend', 3) * 3.34)); set('wallet', l('wallet', 3) * 2);
+    return up;
+  }
   const UPG_BY_ID = {};
   for (const u of UPG) UPG_BY_ID[u.id] = u;
   function upgPrice(u, lvl) { return Math.round(u.base * Math.pow(u.grow, lvl) / 5) * 5; }
@@ -39561,7 +40566,8 @@ G.RU = {
   ];
   const CHAL_BY_ID = {};
   for (const c of CHAL) CHAL_BY_ID[c.id] = c;
-  const CHAL_ALL_BONUS = 50;
+  const CHAL_ALL_BONUS = 60; // Round 61: завдання дають лише досвід пасу (76_pass XP.daily/dailyAll), не гроші
+  const CHAL_XP = 60;
   function pad2(n) { n = Math.floor(n); return (n < 10 ? '0' : '') + n; }
   function hashStr(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; }
   function mulberry(a) { return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -39666,7 +40672,7 @@ G.RU = {
   function freshData() {
     return { v: SAVE_VERSION, escapes: 0, day: 1, maxDay: 1, unlocked: ['office'], equipped: 'office', counters: freshCounters(),
       money: 0, earned: 0, stars: {}, done: {}, ach: [], kit: [], streak: { last: '', n: 0, total: 0 }, endlessBest: 0, lv2: 1,
-      upg: {}, esc: freshEsc(), daily: { played: {}, hist: {} }, chal: { date: '', list: [], all: false }, tut: {}, seen: { skins: ['office'], esc: 0, daily: '', ach: 0 },
+      upg: {}, upgV: 2, esc: freshEsc(), daily: { played: {}, hist: {} }, chal: { date: '', list: [], all: false }, tut: {}, seen: { skins: ['office'], esc: 0, daily: '', ach: 0 },
       heroes: { sel: 'andriy', own: ['andriy'], seen: ['andriy'] }, acc: { own: [], hat: null, beard: null, top: null } };
   }
   const num = (v, d) => (typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : d);
@@ -39740,6 +40746,7 @@ G.RU = {
     if (d.streak && typeof d.streak === 'object') out.streak = { last: typeof d.streak.last === 'string' ? d.streak.last.slice(0, 10) : '', n: numC(d.streak.n, 0, 100000), total: numC(d.streak.total, numC(d.streak.n, 0, 100000), 100000) };
     out.endlessBest = numC(d.endlessBest, 0, LIM.DAY);
     // Round 11
+    if (d.upg && typeof d.upg === 'object' && d.upgV !== 2) d.upg = upgFromOld(d.upg);
     if (d.upg && typeof d.upg === 'object') for (const k in d.upg) if (UPG_BY_ID[k]) { const l = Math.min(UPG_BY_ID[k].max, num(d.upg[k], 0)); if (l > 0) out.upg[k] = l; }
     if (d.esc && typeof d.esc === 'object') for (const k in out.esc) out.esc[k] = numC(d.esc[k], 0, LIM.SCORE);
     const isDate = (k) => /^\d{4}-\d{2}-\d{2}$/.test(k);
@@ -40046,7 +41053,7 @@ G.RU = {
   function chalView(c) {
     const d = CHAL_BY_ID[c.id];
     const cur = Math.min(c.cur, d.need);
-    return { id: c.id, text: d.text, cur, need: d.need, done: c.done, reward: d.reward, prog: d.fmt ? d.fmt(cur, d.need) : cur + '/' + d.need };
+    return { id: c.id, text: d.text, cur, need: d.need, done: c.done, reward: CHAL_XP + ' досв.', prog: d.fmt ? d.fmt(cur, d.need) : cur + '/' + d.need };
   }
   // kind: що сталося; n — скільки (за замовч. 1); abs — n є абсолютним значенням за забіг (беремо максимум)
   function chalEvent(kind, n, abs) {
@@ -40064,14 +41071,13 @@ G.RU = {
       if (c.cur >= d.need) {
         c.done = true;
         D.counters.chalDone++;
-        addMoney(d.reward);
-        if (R) R.chalDone.push({ text: d.text, reward: d.reward });
-        toastP('✓ Завдання: ' + d.text + ' (+' + d.reward + ' грн)', 3200);
+        if (R) R.chalDone.push({ text: d.text, reward: CHAL_XP + ' досвіду' });
+        toastP('✓ Завдання: ' + d.text + ' (+' + CHAL_XP + ' досвіду пасу)', 3200);
         if (G.audio && G.audio.sfx) G.audio.sfx('unlock');
         G.events.emit('challenge:done', { id: c.id, reward: d.reward });
         if (!D.chal.all && D.chal.list.every((q) => q.done)) {
-          D.chal.all = true; addMoney(CHAL_ALL_BONUS);
-          toastP('Усі завдання дня! Бонус +' + CHAL_ALL_BONUS + ' грн', 3500);
+          D.chal.all = true;
+          toastP('Усі завдання дня! Бонус +' + CHAL_ALL_BONUS + ' досвіду пасу', 3500);
         }
       } else {
         // прогрес-тости: на кожній третині шляху
@@ -40117,6 +41123,7 @@ G.RU = {
     if (cleared) money.push(['Евакуації' + tag, Math.round(15 * cleared * k)]);
     if (sum.cash) money.push(['Знайдені' + tag, Math.round(sum.cash * k)]);
     if (esc) money.push(['Втечі' + tag, Math.round(5 * esc * k)]);
+    if (G.run && G.run.bossCash) money.push(['Боси', G.run.bossCash]); // 83b_upgrades
     let shareLine = null, date = null, practiceLine = null;
     if (isDaily) {
       date = sum.date || dateKey(0);
@@ -40279,7 +41286,15 @@ G.RU = {
           for (const a of ACC) if (a.price > 0 && D.acc.own.indexOf(a.id) < 0) D.acc.own.push(a.id);
           if (G.author) { // автор: ще й уся прокачка на максимум і гроші на тести крамниці
             D.upg = D.upg || {}; for (const u of UPG) D.upg[u.id] = u.max;
-            for (const sk of SKINS) if (sk.kind !== 'case' && sk.kind !== 'shop' && D.unlocked.indexOf(sk.id) < 0) D.unlocked.push(sk.id); // і трофеї босів, і скін з паса (кейси — відкривати)
+            const nb = localStorage.getItem('tck_author_nb'); // &bosses=0: скіни босів закриті — їх здобувають у грі
+            if (nb === 'new') { // перший запуск за посиланням — закрити вже відкриті (далі здобуті лишаються)
+              const bs = SKINS.filter((s) => s.kind === 'boss').map((s) => s.id);
+              D.unlocked = D.unlocked.filter((id) => bs.indexOf(id) < 0);
+              if (bs.indexOf(D.equipped) >= 0) D.equipped = 'office';
+              if (D.seen && D.seen.skins) D.seen.skins = D.seen.skins.filter((id) => bs.indexOf(id) < 0);
+              localStorage.removeItem('tck_bossloot_pending'); localStorage.setItem('tck_author_nb', '1');
+            }
+            for (const sk of SKINS) if (!(nb && sk.kind === 'boss') && D.unlocked.indexOf(sk.id) < 0) D.unlocked.push(sk.id); // автор: геть усі скіни (боси, пас, кейси, крамниця)
             D.money = Math.max(D.money || 0, 100000);
           }
           r.migrated = true;
@@ -40371,6 +41386,7 @@ G.RU = {
 
     // ── Round 11: постійні покращення ──
     upgLevel(id) { return D.upg[id] || 0; },
+    _testUpg(k) { D.upg = {}; if (k > 0) for (const u of UPG) D.upg[u.id] = Math.round(u.max * k); }, // лише для тестів балансу (без збереження)
     upgrades() {
       return UPG.map((u) => {
         const lvl = D.upg[u.id] || 0, maxed = lvl >= u.max, price = maxed ? 0 : upgPrice(u, lvl);
@@ -40487,7 +41503,7 @@ G.RU = {
         if (typeof pb === 'number' && isFinite(pb)) { if (mul) v *= pb; else v += pb; }
       }
       if (name === 'crowdHide') v = Math.min(0.85, v);
-      if (name === 'dashCd') v = Math.max(0.62, v); // разом прокачка+перки: ривок не частіше ніж ~0.9 с
+      if (name === 'dashCd') v = Math.max(0.58, v); // разом прокачка+перки: ривок не частіше ніж ~0.9 с
       if (name === 'dash') v = Math.min(1.6, v);
       if (name === 'speed') v = Math.min(1.5, v);
       return Math.round(v * 10000) / 10000;
@@ -42708,7 +43724,7 @@ G.RU = {
       });
       toast('Підійди до кожного — підуть за тобою.', 2600);
     }
-    if (s.type === 'lure') { s.lastChase = -99; s.reT = 0; spawnPursuers(3, 150, 230, ['rude', 'polite', 'tired'], null, true); toast('Нехай тебе побачать — і біжи, щоб не відстали!', 2600); }
+    if (s.type === 'lure') { s.lastChase = -99; s.reT = 0; s.lost = 0; spawnPursuers(3, 150, 230, ['rude', 'polite', 'tired'], null, true); toast('Нехай тебе побачать — і біжи, щоб не відстали!', 2600); }
     if (s.type === 'escape') { s.calm = 0; s.t0 = S.t; s.tries = 0; s.retry = 7; s.chased = realChase(); if (!s.chased) { const lv = G.city === 'lviv'; spawnPursuers(lv ? 4 : 3, 130, 210, ['rude', 'sprinter', 'polite'], null, true); s.tries = lv ? 3 : 1; } } // Львів: один бус на очах і одразу погоня, без доспавну хвилями
     if (s.type === 'defend') { s.left = s.dur || 40; s.wave = 3; s.outT = 0; }
     if (EXT[s.type] && EXT[s.type].start) { try { EXT[s.type].start(s, XAPI); } catch (e) { console.error('ext start', s.type, e); } }
@@ -42788,6 +43804,14 @@ G.RU = {
     if (G.tck.forceChase && !noForce) G.tck.forceChase('mission');
     const b = G.bus.spawnDrop(rMin, rMax + 120, { crew: n, crewTypes: types || null, onCrew });
     if (b) { S.squadBuses = (S.squadBuses || []).concat([b]); b.squadStep = S.idx; }
+    return b;
+  }
+  // ринок/двір без дороги в кадрі: бус з вулиці нікого не висадить — заїжджає просто до гравця (інакше «заведи погоню» не закінчити)
+  function lureYard(p) {
+    if (!p || !G.bus || !G.bus.spawnYard || p.riding || p.hidden) return null;
+    if (G.tck && G.tck.forceChase) G.tck.forceChase('mission');
+    const b = G.bus.spawnYard(p, { crew: 3, crewTypes: ['rude', 'polite', 'tired'] });
+    if (b) { b.anyDoor = true; S.squadBuses = (S.squadBuses || []).concat([b]); b.squadStep = S.idx; }
     return b;
   }
   // кінець облави/боса: групи, що приїхали на цей крок, здаються і сідають у свої буси
@@ -43130,7 +44154,7 @@ G.RU = {
         const chase = realChase();
         if (chase) s.lastChase = S.t;
         if (S.chaseEvT != null && S.chaseEvT > s.lastChase) s.lastChase = S.chaseEvT; // chase:start — лише коли хтось справді побіг
-        if (!chase && S.t - s.lastChase > 7) { s.reT -= dt; if (s.reT <= 0) { s.reT = 12; spawnPursuers(3, 150, 230, ['rude', 'polite', 'tired']); toast('Вони тебе загубили — і вже їдуть шукати. Чекай і веди!', 2000); } }
+        if (!chase && S.t - s.lastChase > 7) { s.reT -= dt; if (s.reT <= 0) { s.reT = 12; const yb = s.lost++ > 0 && lureYard(p); if (!yb) spawnPursuers(3, 150, 230, ['rude', 'polite', 'tired']); toast('Вони тебе загубили — і вже їдуть шукати. Чекай і веди!', 2000); } }
         if (reached(poi(s.at))) {
           if (S.t - s.lastChase < 6) completeStep();
           else if (!s.warn) { s.warn = true; toast('Погоня відстала — заведи їх сюди!', 1800); }
@@ -45445,13 +46469,13 @@ G.RU = {
   // Round 20: не більше одного «важкого» модифікатора; хвиля Майора — лише Майор; 1–2 — без модифікаторів;
   // з 8-ї хвилі до важкого може додатися легкий (дощ / блекаут / маршрутка / тривога)
   const MOD_HARD = ['oblava', 'sprint', 'snitch'], MOD_SOFT = ['rain', 'blackout', 'marsh', 'alarm'];
-  // Round 68: боси — що далі, то рідше й сильніше: 5 Майор, 10 Рекси, 15 Спецназ, 25 Грязнулька, 35 Бабка, 50 Воєнком, 70 Лігаві, 100 Генерал;
-  // після 100-ї — кожні 20 хвиль випадковий бос (сильніший з кожним разом)
+  // Round 68: боси — що далі, то рідше й сильніше: 5 Майор, 10 Рекси, 15 Спецназ, 20 Грязнулька, 25 Бабка, 30 Воєнком, 40 Лігаві, 50 Генерал;
+  // після 50-ї — кожні 10 хвиль випадковий бос (сильніший з кожним разом)
   const BOSS_IDS = ['major', 'rex', 'spec', 'gryaz', 'babka', 'voenkom', 'ligavi', 'general'];
-  const BOSS_AT = { 5: 'major', 10: 'rex', 15: 'spec', 25: 'gryaz', 35: 'babka', 50: 'voenkom', 70: 'ligavi', 100: 'general' };
+  const BOSS_AT = { 5: 'major', 10: 'rex', 15: 'spec', 20: 'gryaz', 25: 'babka', 30: 'voenkom', 40: 'ligavi', 50: 'general' };
   function bossFor(n) {
     if (BOSS_AT[n]) return BOSS_AT[n];
-    if (n > 100 && n % 20 === 0) return BOSS_IDS[(n / 20 * 5 + 3) % BOSS_IDS.length];
+    if (n > 50 && n % 10 === 0) return BOSS_IDS[(n / 10 * 5 + 3) % BOSS_IDS.length];
     return null;
   }
   const bossMod = () => (S && S.modOn ? BOSS_IDS.find((id) => S.modOn[id]) : null);
@@ -45716,8 +46740,8 @@ G.RU = {
     if (S.forceObj) { const f = S.forceObj; S.forceObj = null; return f; }
     if (n < 3 || S.forceMods) return 'evac';
     if (n === 3) return 'parcel'; // перше знайомство
-    if (n === 4 && !(G.coop && G.coop.inGame)) return ['posters', 'shop', 'charge', 'dog'][Math.floor(G.rng.next() * 4)]; // одразу показати щось нове
-    const solo = !(G.coop && G.coop.inGame), prev = S.objPrev, pool = ['evac'].concat(OBJ_IDS).filter((t) => t !== prev && (solo || ['posters', 'shop', 'charge', 'dog'].indexOf(t) < 0));
+    if (n === 4 && !(G.coop && G.coop.inGame)) return ['posters', 'shop', 'charge'][Math.floor(G.rng.next() * 3)]; // одразу показати щось нове
+    const solo = !(G.coop && G.coop.inGame), prev = S.objPrev, pool = ['evac'].concat(OBJ_IDS).filter((t) => t !== 'dog' && t !== prev && (solo || ['posters', 'shop', 'charge', 'dog'].indexOf(t) < 0));
     return pool[Math.floor(G.rng.next() * pool.length)];
   }
   function objCand(p, lo, hi, avoid) {
@@ -45996,11 +47020,11 @@ G.RU = {
       const free = (x, y) => G.world.isWalkable(Math.floor(x / T), Math.floor(y / T)) && !(G.world.onCarriage && G.world.onCarriage(x, y));
       if (o.ph === 0) {
         let th = null, td = 1e9; for (const e of tm) { const d = Math.hypot(e.x - o.x, e.y - o.y); if (d < td) { td = d; th = e; } }
-        if (th && td < 12 && o.safe <= 0) { o.ph = 1; o.fol = th; o.safe = 1.2; sfx('bark'); objSay(th, 'Бублику, до ноги!'); big('БУБЛИКА ЗЛОВЛЕНО!', 1200, { color: '#d8a25a', size: 16 }); }
+        if (th && td < 22 && o.safe <= 0) { o.ph = 1; o.fol = th; o.safe = 1.2; sfx('bark'); objSay(th, 'Бублику, до ноги!'); big('БУБЛИКА ЗЛОВЛЕНО!', 1200, { color: '#d8a25a', size: 16 }); }
         else {
           let sp = 0;
-          if (th && td < 100) { o.ang = Math.atan2(o.y - th.y, o.x - th.x); sp = 100; if (Math.random() < dt * 0.6) sfx('bark', { vol: 0.5 }); }
-          else { o.ang += (Math.random() - 0.5) * dt * 3; sp = 30; }
+          if (th && td < 70) { o.ang = Math.atan2(o.y - th.y, o.x - th.x) + Math.sin(G.realTime * 2) * 0.6; sp = 48; if (Math.random() < dt * 0.6) sfx('bark', { vol: 0.5 }); }
+          else { o.ang += (Math.random() - 0.5) * dt * 3; sp = 18; }
           let moved = false;
           for (const da of [0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.4, -2.4]) { const a = o.ang + da, nx = o.x + Math.cos(a) * sp * dt, ny = o.y + Math.sin(a) * sp * dt; if (free(nx, ny)) { o.x = nx; o.y = ny; o.ang = a; moved = true; break; } }
           o.mv = moved && sp > 0; o.left = Math.cos(o.ang) < 0;
@@ -46013,7 +47037,7 @@ G.RU = {
           const tx = f.x + face * 12, ty = f.y + 4, dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy);
           if (d > 240) { o.x = tx; o.y = ty; } else if (d > 2) { const sp = Math.min(d, (d > 40 ? 220 : 150) * dt); o.x += dx / d * sp; o.y += dy / d * sp; }
           o.mv = d > 3; o.left = dx < 0;
-          if (f.hp != null) { if (o.fhp != null && f.hp < o.fhp - 0.01 && o.safe <= 0) { o.ph = 0; o.fol = null; o.safe = 1.0; o.ang = Math.random() * 6.28; sfx('bark'); big('БУБЛИК ЗЛЯКАВСЯ І ВТІК!', 1300, { color: '#ff6050', size: 16 }); } o.fhp = f.hp; }
+          if (f.hp != null) { if (o.fhp != null && f.hp < o.fhp - 0.01 && o.safe <= 0) { o.safe = 1.5; sfx('bark'); } o.fhp = f.hp; } // б'ють — гавкає, але не тікає
         } else { o.ph = 0; o.mv = false; }
         if (o.ph === 1 && S.goal && Math.hypot(o.x - S.goal.x, o.y - S.goal.y) < 32) { objDone('БУБЛИК ВДОМА!', 280); return; }
       }
@@ -46078,11 +47102,20 @@ G.RU = {
         const k = s.need ? Math.min(1, s.prog / s.need) : 0; // батарейка
         R(-8, -40, 16, 8, '#120a18'); R(8, -38, 2, 4, '#120a18'); R(-7, -39, 14, 6, '#2a2c30'); R(-7, -39, Math.round(14 * k), 6, k < 0.3 ? '#ff6050' : k < 0.7 ? '#ffd23a' : '#7ad86a');
       } else if (s.type === 'dog') {
-        const fr = s.mv ? Math.floor(t * 12) % 2 : 0, f = s.left ? -1 : 1, D = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x + (f > 0 ? a : -a - w), y + b, w, h); };
-        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y + 1, 7, 2, 0, 0, Math.PI * 2); ctx.fill();
-        D(-8, -10, 16, 8, '#120a18'); D(-7, -9, 12, 6, '#d8a25a'); D(-7, -9, 12, 1, '#f0c47a'); D(3, -13, 6, 6, '#120a18'); D(4, -12, 5, 5, '#d8a25a'); D(8, -10, 2, 2, '#120a18'); D(6, -11, 1, 1, '#120a18'); D(4, -13, 2, 2, '#a8783a');
-        D(-6, -3, 2, 3 - fr, '#a8783a'); D(-3, -3, 2, 2 + fr, '#a8783a'); D(1, -3, 2, 3 - fr, '#a8783a'); D(3, -3, 2, 2 + fr, '#a8783a');
-        D(-9, -11 - fr, 2, 3, '#a8783a'); D(-4, -9, 2, 1, '#d8302f'); // хвіст і ошийник
+        const fr = s.mv ? Math.floor(t * 10) % 4 : 0, f = s.left ? -1 : 1, D = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x + (f > 0 ? a : -a - w), y + b, w, h); };
+        const O = '#1a1014', Bc = '#e0a85a', Bd = '#b87a38', Bl = '#f6d08a', W = '#fbf3e0', bob = s.mv && fr % 2 ? -1 : 0, wag = Math.floor(t * (s.ph ? 14 : 6)) % 2;
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y + 1, 9, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+        const lg = [[-7, fr === 1 ? 1 : 0], [-4, fr === 3 ? 1 : 0], [3, fr === 3 ? 1 : 0], [6, fr === 1 ? 1 : 0]];
+        for (const [lx, up] of lg) { D(lx - 1, -5 - up, 4, 6, O); D(lx, -5 - up, 2, 5, lx < 0 ? Bd : Bc); D(lx, -1 - up, 2, 1, W); }   // лапки з білими шкарпетками
+        D(-11, -14 + bob, 21, 10, O); D(-10, -13 + bob, 19, 8, Bc); D(-10, -13 + bob, 19, 2, Bl); D(-10, -7 + bob, 19, 2, Bd); D(-2, -9 + bob, 7, 3, W);   // тулуб, світле черевце
+        D(-5, -12 + bob, 4, 3, Bd);   // плямка
+        D(-13 - wag, -18 + bob + wag, 3, 6, O); D(-12 - wag, -17 + bob + wag, 1, 5, Bc); D(-12 - wag, -17 + bob + wag, 1, 1, W);   // хвіст бублик
+        D(5, -21 + bob, 11, 10, O); D(6, -20 + bob, 9, 8, Bc); D(6, -20 + bob, 9, 2, Bl);   // голова
+        D(12, -15 + bob, 6, 4, O); D(12, -14 + bob, 5, 3, W); D(16, -15 + bob, 2, 2, O);   // мордочка і ніс
+        D(10, -18 + bob, 2, 2, O); D(10, -18 + bob, 1, 1, '#ffffff');   // око з бліком
+        D(5, -23 + bob, 4, 6, O); D(6, -22 + bob, 2, 5, Bd);   // вухо
+        if (s.ph || s.mv) D(13, -12 + bob, 2, 2, '#e8506a');   // язик
+        D(4, -12 + bob, 3, 3, '#d8302f'); D(5, -10 + bob, 1, 2, '#ffd23a');   // ошийник з жетоном
         if (s.ph === 0 && Math.floor(t * 2) % 2) { ctx.fillStyle = '#fff6d0'; ctx.fillRect(x - 1, y - 20, 1, 3); ctx.fillRect(x + 2, y - 21, 1, 3); }
       }
     }
@@ -46435,13 +47468,13 @@ G.RU = {
     S.majorThisWave = true; S.bossKind = kind; S.bossList = [];
     if (G.tck.forceChase) G.tck.forceChase('major');
     const rex = kind === 'rex', n = rex ? 3 : 4;
-    S.bossHpTotal = n * bossHp(rex ? 240 : 130);
+    S.bossHpTotal = n * bossHp(rex ? 108 : 100);
     S.bossT0 = S.waveT; S.bossFallback = { n, types: rex ? ['rude', 'rude', 'rude'] : ['sprinter', 'sly', 'sprinter', 'rude'] };
     const onCrew = (t) => {
       if (!S.bossList || S.bossList.length >= n) return; // загін уже повний (напр. запасний спавн) — пізній бус не додає нових босів
       t.isMajor = true; t.isBoss = true; t.stamina = 999;
-      if (rex) { t.bossSkin = 'rex'; t.w = 14; t.maxHp = t.hp = bossHp(240); t.speed = Math.min(t.speed, 72); }
-      else { t.bossSkin = 'spec'; t.maxHp = t.hp = bossHp(130); t.speed = Math.max(t.speed, 102); }
+      if (rex) { t.bossSkin = 'rex'; t.w = 14; t.maxHp = t.hp = bossHp(108); t.speed = Math.min(t.speed, 72); }
+      else { t.bossSkin = 'spec'; t.maxHp = t.hp = bossHp(100); t.speed = Math.max(t.speed, 102); }
       S.bossList.push(t);
       if (S.bossList.length === 1 && G.ui && G.ui.bubble) G.ui.bubble(t, rex ? 'МИ — РЕКСИ! ДОКУМЕНТИ!' : 'СПЕЦНАЗ! ВСІМ СТОЯТИ!', 2200, { style: 'shout' });
     };
@@ -46469,17 +47502,17 @@ G.RU = {
   }
 
   // ═══════════════════════════ Round 68: нові боси ═══════════════════════════
-  // HP фіксовані (не множаться на «коло» — інакше на 100-й хвилі генерала не пробити); після 100-ї — +30% за кожен повтор
+  // HP фіксовані (не множаться на «коло» — інакше на 100-й хвилі генерала не пробити); після 50-ї — +20% за кожен повтор
   const NEW_BOSS = {
     gryaz: { hp: 900, speed: 58, w: 16, crew: ['rude', 'tired'], line: 'Я НЕ МИВСЯ З 2022-ГО! ОБІЙМЕМОСЬ?' },
-    babka: { hp: 350, speed: 50, w: 10, crew: ['polite', 'rude', 'tired'], line: 'Алло, ТЦК? Він тут!' },
-    ligavi: { hp: 600, speed: 96, w: 10, crew: ['sprinter', 'rude', 'rude'], squad: 3, skin: 'cop', line: 'ДОКУМЕНТИКИ! ЛИЦЕМ ДО СТІНИ!' },
-    general: { hp: 3000, speed: 72, w: 16, crew: ['rude', 'rude', 'polite'], line: 'ВСІХ — У БУС! ЦЕ НАКАЗ!' },
-    voenkom: { hp: 1100, speed: 82, w: 14 },
+    babka: { hp: 950, speed: 50, w: 10, crew: ['polite', 'rude', 'tired'], line: 'Алло, ТЦК? Він тут!' },
+    ligavi: { hp: 820, speed: 96, w: 10, crew: ['sprinter', 'rude', 'rude'], squad: 3, skin: 'cop', line: 'ДОКУМЕНТИКИ! ЛИЦЕМ ДО СТІНИ!' },
+    general: { hp: 4200, speed: 72, w: 16, crew: ['rude', 'rude', 'polite'], line: 'ВСІХ — У БУС! ЦЕ НАКАЗ!' },
+    voenkom: { hp: 1800, speed: 82, w: 14 },
   };
   const GEL_CRASH = 3;
   function newBossHp(kind) {
-    const n = S.wave, rep = n > 100 ? 1 + 0.3 * Math.floor((n - 100) / 20) : 1;
+    const n = S.wave, rep = n > 50 ? 1 + 0.2 * Math.floor((n - 50) / 10) : 1;
     const pl = G.coop && G.coop.inGame ? Math.max(1, G.coop.players || 1) : 1;
     return Math.round(NEW_BOSS[kind].hp * rep * (1 + 0.5 * (pl - 1)));
   }
@@ -47730,7 +48763,7 @@ G.RU = {
     u.panel(ctx, x, y, w, h, { fill: 'rgba(42,26,46,0.92)' });
     const all = Pr.challengesAll;
     u.text(ctx, 'ЗАВДАННЯ ДНЯ', x + 8, y + 4, { size: 8, color: '#fde98f', shadow: true });
-    u.text(ctx, all ? 'усі виконано ✓' : 'усі три: +' + Pr.CHAL_ALL_BONUS + ' грн', x + w - 8, y + 4, { size: 8, align: 'right', color: all ? '#93c25b' : '#b4abb2' });
+    u.text(ctx, all ? 'усі виконано ✓' : 'усі три: +' + Pr.CHAL_ALL_BONUS + ' досвіду', x + w - 8, y + 4, { size: 8, align: 'right', color: all ? '#93c25b' : '#b4abb2' });
     const L = Pr.challenges();
     const rh = Math.floor((h - 18) / 3);
     L.forEach((c, i) => {
@@ -47857,6 +48890,146 @@ G.RU = {
 
 
 
+/* ===== 83b_upgrades.js ===== */
+// 83b_upgrades.js — екран «ПРОКАЧКА» (8 карток + шлях до босів) і нагороди за босів ВТЕЧІ.
+// Числа прокачки — 80_progress UPG; сила, радена для боса, — RECO (з каліброваних боїв ботом).
+(function () {
+  const G = window.G, P = () => G.progress, U = () => G.ui.gfx, Sc = G.scenes;
+  const sfx = (n, o) => { try { G.audio.sfx(n, o); } catch (e) { /* */ } };
+  if (G.RU) Object.assign(G.RU, {
+    'УДАР': 'УДАР', 'ЗДОРОВʼЯ': 'ЗДОРОВЬЕ', 'ХВАТКА': 'ХВАТКА', 'ШВИДКІСТЬ': 'СКОРОСТЬ', 'ЕНЕРГІЯ': 'ЭНЕРГИЯ', 'РИВОК': 'РЫВОК', 'ХИТРІСТЬ': 'ХИТРОСТЬ', 'ГАМАНЕЦЬ': 'КОШЕЛЁК',
+    'Босів валиш швидше': 'Боссов валишь быстрее', 'Довше стоїш проти босів': 'Дольше держишься против боссов', 'Легше вирватись із рук': 'Легче вырваться из рук', 'Швидше бігаєш': 'Быстрее бегаешь',
+    'Довше біжиш, швидше віддихуєш': 'Дольше бежишь, быстрее отдыхаешь', 'Ривок далі й частіше': 'Рывок дальше и чаще', 'Гірше видно, лікуєшся у сховку': 'Хуже видно, лечишься в укрытии', 'Більше гривень за забіг': 'Больше гривен за забег',
+    'ТВОЯ СИЛА': 'ТВОЯ СИЛА', 'Усіх босів пройдено!': 'Все боссы пройдены!', 'сили досить': 'силы хватает', 'бажано': 'желательно', 'МАКС': 'МАКС', 'Боси': 'Боссы',
+  });
+
+  // ── нагороди за босів: гроші за кожну перемогу, перша перемога над босом цієї хвилі — подвійна ──
+  const WAVES = [5, 10, 15, 20, 25, 30, 40, 50], PAY = { 5: 60, 10: 110, 15: 170, 20: 250, 25: 350, 30: 480, 40: 700, 50: 1200 };
+  const RECO = { 5: 4, 10: 12, 15: 18, 20: 25, 25: 32, 30: 40, 40: 49, 50: 58 }; // рівнів прокачки (з 80)
+  const KEY = 'tck_boss_beaten';
+  let beat = {}; try { beat = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { beat = {}; }
+  G.events.on('tck:knockout', (d) => {
+    const S = G.modes && G.modes.state; if (!S || S.mode === 'daily' || !d || !d.tck || S._payW === S.wave) return;
+    const done = S.major ? d.tck === S.major : S.bossList && S.bossList.length && S.bossList.indexOf(d.tck) >= 0 && S.bossList.every((t) => t.ko || !t.alive);
+    if (!done) return;
+    S._payW = S.wave;
+    const base = PAY[S.wave] || (S.wave > 50 ? 1200 : 100), first = !!PAY[S.wave] && !beat[S.wave], pay = base * (first ? 2 : 1);
+    if (G.run) G.run.bossCash = (G.run.bossCash || 0) + pay;
+    if (first) { beat[S.wave] = 1; try { localStorage.setItem(KEY, JSON.stringify(beat)); } catch (e) { /* */ } }
+    if (G.juice && G.juice.pop) G.juice.pop('+' + pay + ' ГРН', d.tck.x, d.tck.y - 44, { size: 14, color: '#93c25b', life: 1.8, rise: 22, big: true });
+    sfx('coin'); sfx('pickup');
+  });
+
+  // ── іконки 14×14 ──
+  const IC = {
+    punch: [{ o: '#5a2f22', S: '#f2b98c', H: '#ffe0c0', D: '#c98a60', W: '#e8443a', R: '#9c2a2a' }, ['....oooooo....', '..ooHHoHHoo...', '.oHHSoHSoHSo..', '.oHSSoSSoSSoo.', '.oSSSoSSoSSoSo', '.oSSSoSSoSSoSo', '.oDSSSSSSSSoDo', 'ooooooooSSSoDo', 'oHSSSSSSoSSSDo', 'oDSSSSSSoSSDo.', '.oooooooSSDo..', '..oDDDDDDDo...', '..oWWWWWWWo...', '..oRRRRRRRo...']],
+    hp: [{ o: '#5a1220', b: '#e8443a', h: '#ff9a8a', d: '#a82430', w: '#ffffff' }, ['..............', '..ooo....ooo..', '.obbbo..obbbo.', 'obhhbboobbbbbo', 'obhwbbbbbbbbbo', 'obhbbbbbbbbbdo', 'obbbbbbbbbbbdo', 'obbbbbbbbbbddo', '.obbbbbbbbddo.', '..obbbbbbddo..', '...obbbbddo...', '....obbddo....', '.....oddo.....', '......oo......']],
+    grip: [{ o: '#2a2030', m: '#c8d2de', h: '#ffffff', d: '#7c8896', y: '#ffd23a' }, ['..............', '.oooo...y.....', 'ommhho.y..y...', 'om..omo..y....', 'om...om.y.....', 'om..omdo..oo..', 'ommmmmo..ommo.', '.oooodo..odmo.', '..y..oo.omoooo', '....y..omhmmmo', '...y..y.om..mo', '......y.om..mo', '.........ommmo', '..........ooo.']],
+    legs: [{ o: '#1e2a3a', b: '#4aa3e8', h: '#a8dcff', d: '#2a6aa8', w: '#ffffff', r: '#e8443a' }, ['..............', '....oooo......', '...obbbbo.....', '...ohbbwo.....', '...ohbbbwo....', '...obbbbbwoo..', 'w..obbbbbbbwoo', '...orrbbbbbbbo', 'ww.orrrrbbbbdo', '...obbbrrrddo.', 'w..owwwwwwwwwo', '...owwwwwwwwo.', '....oooooooo..', '..............']],
+    energy: [{ o: '#6a4a08', b: '#ffc93a', h: '#fff2a8', d: '#e0922a' }, ['......ooooooo.', '.....ohbbbbo..', '....ohhbbbo...', '....ohbbbo....', '...ohbbbo.....', '...ohbbbooooo.', '..ohbbbbbbbbo.', '..oooohbbbdo..', '.....ohbbdo...', '....ohbbdo....', '....obbdo.....', '...obbdo......', '...obdo.......', '...ooo........']],
+    dash: [{ o: '#123a3a', b: '#4fd6c0', h: '#d2fff6', d: '#2a9a90' }, ['..............', '.oo....oo.....', '.oho...oho....', '.obho..obho...', '..obho..obho..', '...obho..obho.', '....obho..obho', '....obdo..obdo', '...obdo..obdo.', '..obdo..obdo..', '.obdo..obdo...', '.odo...odo....', '.oo....oo.....', '..............']],
+    cunning: [{ o: '#201430', b: '#8a5ad0', h: '#c8a4ff', d: '#5a349a', w: '#ffffff', y: '#ffe36a' }, ['....oooooo....', '..oohhbbbboo..', '.ohhbbbbbbbbo.', '.ohbbbbbbbbbo.', 'ohbbooooooobdo', 'obbo......obdo', 'obo.ww..ww.odo', 'obo.wy..yw.odo', 'obbo......obdo', 'obbbooooooobdo', '.obbbbbbbbbdo.', '.oobbbbbbbdoo.', 'obbbddddddbbdo', 'oooooooooooooo']],
+    wallet: [{ o: '#3a2010', b: '#a8683a', h: '#d89a5a', d: '#7a4622', g: '#6fbf5a', G: '#3a7a34', y: '#ffd23a' }, ['...oooooooo...', '..oggggggggo..', '..ogGGggGGgo..', '.ooooooooooooo', 'ohhhhhhhhhhhbo', 'obbbbbbbbbbbbo', 'obbbbbbbbooooo', 'obbbbbbbohhhho', 'obbbbbbbohyyho', 'obbbbbbbohhhho', 'obbbbbbbbooooo', 'obddddddddddbo', 'oooooooooooooo', '..............']],
+  };
+  const icC = {};
+  function icon(id) { if (icC[id]) return icC[id]; const [pal, rows] = IC[id], c = G.util.makeCanvas(14, 14), x = c.getContext('2d'); rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (pal[r[i]]) { x.fillStyle = pal[r[i]]; x.fillRect(i, j, 1, 1); } }); return (icC[id] = c); }
+  G.events.on('gfx:lost', () => { for (const k in icC) delete icC[k]; });
+  const COL = { punch: '#ef8a3b', hp: '#e8443a', grip: '#c8d2de', legs: '#4aa3e8', energy: '#ffc93a', dash: '#4fd6c0', cunning: '#a578f0', wallet: '#93c25b' };
+
+  // ── екран ──
+  const UP = { sel: 0, t: 0, fl: 0, id: null, no: 0, parts: [] };
+  const card = (i) => ({ x: 10 + (i % 4) * 116, y: 32 + Math.floor(i / 4) * 86, w: 112, h: 82 });
+  const btns = () => [{ id: 'back', label: 'Назад', r: { x: 10, y: 244, w: 84, h: 21 } }, { id: 'ach', label: 'Досягнення', r: { x: 100, y: 244, w: 100, h: 21 } }];
+  const inR = (m, r) => m.x >= r.x && m.x < r.x + r.w && m.y >= r.y && m.y < r.y + r.h;
+  const ok = () => G.input.pressed('confirm') || G.input.pressed('attack') || G.input.pressed('use'), pr = (k) => G.input.pressed(k);
+  const total = (L) => L.reduce((a, u) => a + u.lvl, 0);
+  function buy(i) {
+    const u = P().upgrades()[i]; if (!u) return;
+    const r = P().buyUpgrade(u.id); UP.id = u.id;
+    if (r === true) {
+      sfx('unlock'); UP.fl = 0.7; const c = card(i);
+      for (let k = 0; k < 22; k++) UP.parts.push({ x: c.x + c.w / 2, y: c.y + 26, vx: (Math.random() - 0.5) * 150, vy: -30 - Math.random() * 90, t: 0, c: k % 3 ? COL[u.id] : '#ffffff' });
+    } else { sfx('click', { pitch: 0.6 }); UP.no = 0.35; if (G.ui.toast) G.ui.toast(r, 1600); }
+  }
+  const leave = (n) => { sfx('click'); G.setState(n); };
+  const s = Sc.upgrades; if (!s) return;
+  let mx = 0, my = 0;
+  s.enter = function () { UP.t = 0; UP.parts.length = 0; if (UP.sel > 9) UP.sel = 0; if (G.ui.reset) G.ui.reset(); };
+  s.update = function (dt, rd) {
+    UP.t += rd; UP.fl = Math.max(0, UP.fl - rd); UP.no = Math.max(0, UP.no - rd);
+    for (const q of UP.parts) { q.t += rd; q.x += q.vx * rd; q.y += q.vy * rd; q.vy += 260 * rd; } UP.parts = UP.parts.filter((q) => q.t < 0.8);
+    const n = P().upgrades().length, m = G.input.mouse, mv = m.x !== mx || m.y !== my; mx = m.x; my = m.y;
+    if (pr('pause') || pr('back')) { G.input.consume('pause'); leave('menu'); return; }
+    const o = UP.sel;
+    if (UP.sel < n) {
+      if (pr('left') && UP.sel % 4) UP.sel--; else if (pr('right') && UP.sel % 4 < 3) UP.sel++;
+      if (pr('up') && UP.sel > 3) UP.sel -= 4; else if (pr('down')) UP.sel = UP.sel < 4 ? UP.sel + 4 : n;
+    } else if (pr('up')) UP.sel = 4; else if (pr('left') || pr('right')) UP.sel = UP.sel === n ? n + 1 : n;
+    if (UP.sel !== o) sfx('click');
+    for (let i = 0; i < n; i++) if (inR(m, card(i))) { if (mv) UP.sel = i; if (m.clicked) { UP.sel = i; buy(i); return; } }
+    const B = btns(); for (let i = 0; i < B.length; i++) if (inR(m, B[i].r)) { if (mv) UP.sel = n + i; if (m.clicked) { leave(i ? 'achievements' : 'menu'); return; } }
+    if (ok()) { if (UP.sel < n) buy(UP.sel); else leave(UP.sel === n ? 'menu' : 'achievements'); }
+  };
+  const fit = (u, t, w, a, b) => { for (let z = a; z > b; z--) if (u.measure(t, z) <= w) return z; return b; };
+  s.draw = function (ctx) {
+    const u = U(), W = G.cfg.VIEW_W, H = G.cfg.VIEW_H, L = P().upgrades(), T = UP.t, R = u.rect;
+    // тло: на всю ширину (сцена центрована на 480), теплий градієнт і промені
+    const g0 = ctx.createLinearGradient(0, 0, 0, H); g0.addColorStop(0, '#3a2348'); g0.addColorStop(0.55, '#241a38'); g0.addColorStop(1, '#141020');
+    ctx.fillStyle = g0; ctx.fillRect(-400, 0, W + 800, H);
+    ctx.save(); ctx.globalAlpha = 0.05; ctx.fillStyle = '#ffd98a';
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI + (T * 0.04) % (Math.PI / 9); ctx.beginPath(); ctx.moveTo(W / 2, -30); ctx.lineTo(W / 2 + Math.cos(a) * 700, -30 + Math.sin(a) * 700); ctx.lineTo(W / 2 + Math.cos(a + 0.14) * 700, -30 + Math.sin(a + 0.14) * 700); ctx.fill(); }
+    ctx.restore();
+    u.text(ctx, 'ПРОКАЧКА', 11, 7, { size: 18, color: '#ffd23a', shadow: true, outline: '#2a1420' });
+    const mt = P().money + ' грн', mw = u.measure(mt, 12) + 26; u.panel(ctx, 470 - mw, 6, mw, 20, { fill: '#1c2a1c', border: '#5f8a4a' });
+    u.icon(ctx, 'coin', 470 - mw + 6, 12); u.text(ctx, mt, 464, 10, { size: 12, align: 'right', color: '#a8e070', shadow: true });
+
+    L.forEach((g, i) => {
+      const c = card(i), sel = i === UP.sel, col = COL[g.id], hit = UP.id === g.id && UP.fl > 0, sh = UP.id === g.id && UP.no > 0 ? Math.round(Math.sin(UP.no * 70) * 2) : 0;
+      const k = Math.min(1, Math.max(0, T * 5 - i * 0.22)), y = c.y + Math.round((1 - k) * 14), x = c.x + sh; ctx.save(); ctx.globalAlpha = k;
+      u.panel(ctx, x, y, c.w, c.h, { fill: hit ? '#4a6a38' : sel ? '#4a3560' : '#31243f', border: sel ? '#fde98f' : g.maxed ? '#c8a030' : '#120a1a' });
+      R(ctx, col, x + 2, y + 2, 3, c.h - 4);
+      // іконка у підсвіченій плитці
+      R(ctx, '#1a1026', x + 9, y + 6, 32, 32); ctx.globalAlpha = k * (0.18 + (sel ? 0.12 : 0) + (hit ? 0.4 : 0)); R(ctx, col, x + 10, y + 7, 30, 30); ctx.globalAlpha = k;
+      ctx.imageSmoothingEnabled = false; const bob = sel ? Math.round(Math.sin(T * 5)) : 0; ctx.drawImage(icon(g.id), x + 11, y + 8 + bob, 28, 28);
+      const nm = g.name; u.text(ctx, nm, x + 46, y + 7, { size: fit(u, nm, c.w - 50, 10, 7), color: '#fff3d0', shadow: true });
+      u.text(ctx, g.maxed ? 'МАКС' : g.lvl + '/' + g.max, x + 46, y + 20, { size: 8, color: g.maxed ? '#ffd23a' : '#b4a8c0' });
+      const ef = g.lvl ? (g.maxed ? g.effText : g.effText.replace(' HP', '') + ' > ' + g.nextText) : g.nextText;
+      u.text(ctx, ef, x + 46, y + 31, { size: fit(u, ef, c.w - 50, 8, 6), color: col });
+      // рівні
+      const pw = (c.w - 18) / g.max; for (let q = 0; q < g.max; q++) { const px = Math.round(x + 9 + q * pw), wq = Math.round(pw) - 2; R(ctx, q < g.lvl ? col : '#170e20', px, y + 44, wq, 6); if (q < g.lvl) R(ctx, 'rgba(255,255,255,0.4)', px, y + 44, wq, 2); else if (q === g.lvl && g.canBuy && Math.floor(T * 2.5) % 2) R(ctx, 'rgba(255,255,255,0.35)', px, y + 44, wq, 6); }
+      // ціна-кнопка
+      const by = y + 56;
+      if (g.maxed) { R(ctx, '#4a3a14', x + 9, by, c.w - 18, 20); u.text(ctx, 'МАКСИМУМ', x + c.w / 2, by + 5, { size: 9, align: 'center', color: '#ffd23a', shadow: true }); }
+      else {
+        R(ctx, '#0e0814', x + 8, by - 1, c.w - 16, 22); R(ctx, g.canBuy ? '#5fa040' : '#4a4054', x + 9, by, c.w - 18, 20); R(ctx, g.canBuy ? '#8ad060' : '#5c5268', x + 9, by, c.w - 18, 2); R(ctx, g.canBuy ? '#3f7028' : '#362e40', x + 9, by + 17, c.w - 18, 3);
+        const pt = g.price + ' грн', tw = u.measure(pt, 11); u.icon(ctx, 'coin', x + c.w / 2 - tw / 2 - 8, by + 6); u.text(ctx, pt, x + c.w / 2 + 4, by + 4, { size: 11, align: 'center', color: g.canBuy ? '#ffffff' : '#b0a6ba', shadow: true });
+      }
+      ctx.restore();
+    });
+    for (const q of UP.parts) { ctx.globalAlpha = 1 - q.t / 0.8; R(ctx, q.c, Math.round(q.x), Math.round(q.y), 2, 2); } ctx.globalAlpha = 1;
+
+    // ── шлях до босів: твоя сила і скільки бажано на кожного ──
+    const all = L.reduce((a, q) => a + q.max, 0), pw = total(L), bx = 100, bw = 366, y = 216, px = (v) => bx + Math.round(bw * Math.min(1, v / RECO[50]));
+    u.text(ctx, 'ТВОЯ СИЛА', 11, 207, { size: 8, color: '#b4a8c0' }); u.text(ctx, pw + '/' + all, 11, 218, { size: 12, color: '#ffd23a', shadow: true });
+    R(ctx, '#0e0814', bx - 1, y - 1, bw + 2, 8); R(ctx, '#3a2c48', bx, y, bw, 6); const fw = px(pw) - bx; if (fw > 0) { R(ctx, '#ef8a3b', bx, y, fw, 6); R(ctx, '#ffd08a', bx, y, fw, 2); }
+    let next = null;
+    for (const w of WAVES) {
+      const X = px(RECO[w]), done = !!beat[w], can = pw >= RECO[w]; if (!done && !next) next = w; const nx = next === w && !done, r = nx ? 8 : 7, pul = nx ? Math.round(Math.sin(T * 5)) : 0;
+      R(ctx, '#0e0814', X - r - 1, y - r + 2 - pul, r * 2 + 2, r * 2 + 2); R(ctx, done ? '#5fa040' : can ? '#e0922a' : nx ? '#a83440' : '#54465f', X - r, y - r + 3 - pul, r * 2, r * 2);
+      u.text(ctx, String(w), X, y - 1 - pul, { size: 8, align: 'center', color: '#ffffff', shadow: true });
+    }
+    let tx;
+    if (!next) tx = 'Усіх босів пройдено!'; else { const need = RECO[next]; tx = 'Бос хвилі ' + next + ': ' + (pw >= need ? 'сили досить — йди бий!' : 'бажано ще +' + (need - pw) + ' рівн.') + '  Приз ' + PAY[next] * 2 + ' грн'; }
+    u.text(ctx, tx, 468, 230, { size: 8, align: 'right', color: next && pw < RECO[next] ? '#ffb070' : '#a8e070' });
+    const B = btns(); B.forEach((b, i) => u.button(ctx, b.r, b.label, UP.sel === L.length + i, { size: 9 }));
+    if (P().badges().achievements) u.text(ctx, 'НОВЕ!', 200, 240, { size: 7, align: 'right', color: '#ff6050' });
+    const sl = L[UP.sel]; if (sl) u.text(ctx, sl.desc, 468, 250, { size: fit(u, sl.desc, 256, 9, 7), align: 'right', color: '#e8dcc8' });
+    G.ui.drawOverlay(ctx);
+  };
+  G.upgScreen = { RECO, PAY, get beaten() { return beat; } };
+})();
+
+
 /* ===== 84_brawl.js ===== */
 // 84_brawl.js — Round 22: живіша погоня.
 // G.brawl.grab      — поточний захват (null | {t, T, need, taps, dmg, t0, net}); під час захвату гравець стоїть і тапає УДАР
@@ -47900,10 +49073,11 @@ G.RU = {
     startGrab(t, dmg, net) {
       const p = P();
       // Round 25: чим далі, тим важче вирватись (раніше швидке тапання давало повну невразливість)
-      const lv = Math.min(4, Math.floor(level() / 3));
+      const lv = Math.min(4, Math.floor(level() / 4)), grip = G.progress && G.progress.bonus ? +G.progress.bonus('grip') || 0 : 0; // «Хватка»: менше натискань, менша шкода
       const near = tcks().filter((o) => o !== t && Math.hypot(o.x - p.x, o.y - p.y) < 44).length; // чим більше ТЦК навколо, тим важче
-      const need = (net ? 5 : t && t.type === 'rude' ? 6 : t && t.type === 'tired' ? 4 : 5) + lv + Math.min(4, near * 2);
-      B.grab = { t, T: 1.5, need, taps: 0, dmg, t0: G.realTime, net: !!net, cost: 4 + Math.floor(level() / 2) + 3 * near };
+      const need = (net ? 5 : t && t.type === 'rude' ? 6 : t && t.type === 'tired' ? 4 : 5) + lv + Math.min(3, near * 2);
+      const gk = 1 - 0.05 * grip; // рівень 10 → удвічі легше
+      B.grab = { t, T: 1.6, need: Math.max(3, Math.round(need * gk)), taps: 0, dmg: dmg * (0.4 + 0.6 * gk), t0: G.realTime, net: !!net, cost: Math.round((4 + Math.min(12, Math.floor(level() / 2)) + 3 * near) * gk) };
       if (t) { t.grabbing = true; t.face(p.x, p.y); }
       if (G.juice && G.juice.slowmo) G.juice.slowmo(0.4, 260);
       shake(2.5, 180);
@@ -48152,7 +49326,7 @@ G.RU = {
   function updateNets(dt, p) {
     const lvl = level();
     for (const t of tcks()) {
-      if (t._netChk === undefined) { t._netChk = 1; t.netter = lvl >= 5 && t.type !== 'sprinter' && t.type !== 'driver' && rnd() < 0.22; t.netCd = 2 + rnd() * 2; }
+      if (t._netChk === undefined) { t._netChk = 1; t.netter = false; /* сітку прибрано 2026-12-21: незрозуміла «решітка» */ t.netCd = 2 + rnd() * 2; }
       if (!t.netter || t.state !== 'chase' || t.stun > 0) { if (t.netWind) { t.netWind = 0; t.grabbing = false; } continue; }
       t.netCd -= dt;
       const d = Math.hypot(p.x - t.x, p.y - t.y);
@@ -49251,6 +50425,121 @@ G.RU = {
 })();
 
 
+/* ===== 85b_season.js ===== */
+// 85b_season.js — пори року для ВТЕЧІ (весна / літо / осінь; зима — 85_winter). G.cfg.SEASON задає 00_core з localStorage 'tck_season'.
+//   • G.seasonPx(d, S, ox, oy) — перефарбування чанка землі (30_world, перед putImageData): осіння трава й листя, весняні квіти;
+//   • обгортка G.sprites.get — крони й кущі (жовто-руді восени, цвіт навесні);
+//   • Львів без зими: замість новорічної ялинки — звичайне дерево, ятки без снігу.
+(function () {
+  const G = window.G, SEA = G.cfg.SEASON;
+  if (!SEA || SEA === 'winter' || G.cfg.WINTER) return;
+  const hsh = (x, y, s) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const hx = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const smooth = (t) => t * t * (3 - 2 * t);
+  function vn(x, y, s) { // плавний шум
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = smooth(x - x0), fy = smooth(y - y0);
+    const a = hsh(x0, y0, s), b = hsh(x0 + 1, y0, s), c = hsh(x0, y0 + 1, s), d = hsh(x0 + 1, y0 + 1, s);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+  // колір з палітри (6 тонів, темний → світлий) за яскравістю пікселя
+  function rampPx(d, i, pal, lum, k) {
+    const f = Math.max(0, Math.min(pal.length - 1.001, (lum - 32) / 150 * (pal.length - 1))), n = f | 0, t = f - n, A = pal[n], B = pal[n + 1];
+    for (let c = 0; c < 3; c++) d[i + c] += (A[c] + (B[c] - A[c]) * t - d[i + c]) * k;
+  }
+  const green = (d, i) => d[i + 1] > d[i] + 6 && d[i + 1] > d[i + 2] + 14;
+  const P = (a) => a.map(hx);
+  const GRASS_A = P(['#3f3a1e', '#5d5426', '#7c6c2e', '#9c8638', '#bda24a', '#d8c06a']);
+  const GRASS_S = P(['#1f4a26', '#2f6e2c', '#469234', '#66b43e', '#90d052', '#c4ec84']);
+  const LEAVES = P(['#c2571f', '#d9822a', '#e8b03c', '#a83a1e', '#b98a2c']);
+  const FLOW = P(['#ffffff', '#ffe25a', '#f39ac0', '#b99cf0', '#ffffff']);
+
+  if (SEA !== 'summer') G.seasonPx = function (d, S, ox, oy) {
+    for (let y = 0, i = 0; y < S; y++) for (let x = 0; x < S; x++, i += 4) {
+      const wx = ox + x, wy = oy + y;
+      const g = green(d, i);
+      if (g) {
+        const lum = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+        if (SEA === 'autumn') {
+          rampPx(d, i, GRASS_A, lum + 8, 0.55 + vn(wx / 34, wy / 34, 11) * 0.4);
+          // килим листя: плямами, по 2 px
+          const m = vn(wx / 26, wy / 26, 12), h = hsh(wx >> 1, wy, 13);
+          if (h < (m > 0.58 ? 0.2 : 0.035)) { const c = LEAVES[(hsh(wx >> 1, wy, 14) * 5) | 0], k = 0.85; d[i] += (c[0] - d[i]) * k; d[i + 1] += (c[1] - d[i + 1]) * k; d[i + 2] += (c[2] - d[i + 2]) * k; }
+        } else {
+          rampPx(d, i, GRASS_S, lum + 6, 0.7);
+          const m = vn(wx / 20, wy / 20, 15);
+          if (m > 0.6 && hsh(wx, wy, 16) < 0.035) { const c = FLOW[(vn(wx / 60, wy / 60, 17) * 4.99) | 0]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; }
+        }
+      } else if (SEA === 'autumn') { // листя на тротуарах і узбіччях
+        if (vn(wx / 40, wy / 40, 18) > 0.55 && hsh(wx >> 1, wy, 19) < 0.012) { const c = LEAVES[(hsh(wx >> 1, wy, 20) * 5) | 0]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; }
+      }
+    }
+  };
+
+  // ── крони й кущі ──
+  const CROWN = {
+    autumn: {
+      chestnut: [P(['#3a1610', '#6a2416', '#9a3a1a', '#c85a22', '#e8862e', '#f8b85a']), P(['#3a1e10', '#6e3a16', '#a45c1e', '#d08428', '#eeb03c', '#fbd878'])],
+      linden: [P(['#3c2c10', '#6c5216', '#a07c1e', '#d0a62a', '#eec844', '#fbe88a']), P(['#3a2010', '#74401a', '#ac6420', '#d68e2c', '#f0b844', '#fbdc84'])],
+      birch: [P(['#40340f', '#75611a', '#ab8e22', '#dcb830', '#f4d650', '#fff09a'])],
+      apple: [P(['#321a16', '#5c2c1c', '#8a4a22', '#b4702c', '#d89a40', '#f0c878'])],
+      oak: [P(['#2e1a10', '#553016', '#7e4a1e', '#a86a2a', '#cc9040', '#e8bc70'])],
+      bush: [P(['#3a1814', '#6c2a1a', '#9c4420', '#c86a2a', '#e29a40', '#f4c874']), P(['#33300f', '#5c5618', '#8a7e24', '#b4a232', '#d6c24c', '#f0e084'])],
+    },
+    spring: {
+      apple: [P(['#6a4050', '#a86a80', '#dc9ab2', '#f4c0d0', '#fce0e8', '#ffffff'])],
+      chestnut: [P(['#1f4a26', '#33702c', '#4f9636', '#74b844', '#a2d85c', '#d6f29a'])],
+      linden: [P(['#6a4a60', '#a4748e', '#d6a2ba', '#f0c8d6', '#fbe4ea', '#ffffff']), P(['#234e28', '#3a7a30', '#58a03a', '#80c248', '#aee064', '#dcf6a2'])],
+      birch: [P(['#2a5a2c', '#458a38', '#69b046', '#94d058', '#c0ea7c', '#e8fab4'])],
+      oak: [P(['#1f4a26', '#33702c', '#4f9636', '#74b844', '#a2d85c', '#d6f29a'])],
+      bush: [P(['#1f4a26', '#33702c', '#4f9636', '#74b844', '#a2d85c', '#d6f29a'])],
+    },
+  }[SEA];
+  const TREEISH = { tree_crown: 1, tree: 1, bush: 1, shrub: 1 };
+  function tint(src, o) {
+    const kind = o.variant === 'bush' || o.variant === 'shrub' ? 'bush' : CROWN[o.type] ? o.type : /pine|spruce|fir/.test(o.type || '') ? null : 'chestnut';
+    if (!kind) return src; // хвойні — вічнозелені
+    const pals = CROWN[kind], pal = pals[(o.frame | 0) % pals.length];
+    const c = G.util.makeCanvas(src.width, src.height), g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(src, 0, 0);
+    const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 40 || !(d[i + 1] > d[i] && d[i + 1] >= d[i + 2])) continue;
+      rampPx(d, i, pal, (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) * 1.12, 0.94);
+    }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+  if (CROWN) {
+    const cache = new WeakMap(), orig = G.sprites.get.bind(G.sprites);
+    G.sprites.get = function (key, opts) {
+      const img = orig(key, opts);
+      if (!img || key !== 'prop' || !opts || !TREEISH[opts.variant] || opts.layer === 'glow') return img;
+      let out = cache.get(img);
+      if (!out) { try { out = tint(img, opts); } catch (e) { out = img; } cache.set(img, out); }
+      return out;
+    };
+  }
+
+  // ── Львів: новорічні ялинки й ятки ──
+  function unXmas() {
+    for (const e of G.entities || []) {
+      const pr = e.prop; if (!pr || e._unx) continue;
+      if (pr.kind === 'xmas_tree') {
+        e._unx = true; e._fadePatched = true;
+        e.draw = function (ctx) {
+          const T = G.cfg.TILE, cx = Math.round((pr.x + pr.w / 2) * T), yb = Math.round((pr.y + pr.h) * T);
+          const bush = G.sprites.get('prop', { variant: 'bush', frame: 1 }), t = G.sprites.get('prop', { variant: 'tree', type: 'linden', frame: 0 });
+          if (t) ctx.drawImage(t, Math.round(cx - t.width / 2), yb - 6 - t.height);
+          if (bush) { ctx.drawImage(bush, cx - 24, yb - bush.height); ctx.drawImage(bush, cx + 24 - bush.width, yb - bush.height); }
+        };
+      }
+    }
+  }
+  G.events.on('run:start', () => setTimeout(unXmas, 0));
+  G.events.on('state:change', unXmas);
+})();
+
+
 /* ===== 86_outfit.js ===== */
 // 86_outfit.js — одяг героя (Round 33): шапка, борода, кофта поверх спрайта 'player' (будь-який скін і герой).
 // Дані й покупки — G.progress.accItems/buyAcc/equipAcc/outfit (80_progress). Тут лише малювання.
@@ -49560,7 +50849,7 @@ G.RU = {
   const SUPA_KEY = 'sb_publishable_kIaW_XU1aX1MhX81pfiq8A_Y1QmFIye';
 
   const LS = 'tck_online';
-  const enabled = !!(SUPA_URL && SUPA_KEY);
+  const enabled = !!(SUPA_URL && SUPA_KEY) && !/[?&]coop=local\b/.test(location.search); // локальний тест онлайну не шле нічого на справжній сервер
   let st = { id: '', name: '', best: 0, sent: 0 };
   try { const raw = localStorage.getItem(LS); if (raw) st = Object.assign(st, JSON.parse(raw)); } catch (e) {}
   if (!st.id) st.id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
@@ -49690,7 +50979,7 @@ G.RU = {
     // Round 69: вікно підлаштовується під ВИДИМУ висоту (visualViewport): у горизонталі на телефоні клавіатура
     // з адресним рядком лишають ~70–150 px — тоді компактно: усе в один-два рядки над клавіатурою
     box.style.cssText = 'position:fixed;left:0;right:0;top:0;height:100%;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.78);font-family:monospace;overflow:auto';
-    box.innerHTML = '<style>' +
+    box.innerHTML = G.trHtml('<style>' +
       '.tn-p{background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px 18px 14px;width:min(320px,86vw);color:#fbf6ea;text-align:center;box-sizing:border-box}' +
       '.tn-t{color:#fde98f;font-size:18px;font-weight:bold;margin-bottom:6px}.tn-h{font-size:12px;color:#b4abb2;margin-bottom:10px}' +
       '.tn-r{display:flex;gap:8px;align-items:center}.tn-i{flex:1;min-width:0;box-sizing:border-box;font:16px monospace;padding:8px;background:#120a18;color:#fbf6ea;border:2px solid #8fc7e4;outline:none}' +
@@ -49714,7 +51003,7 @@ G.RU = {
       '<div class="tn-e e"></div>' +
       '<div class="tn-b"><button class="c" style="background:#3a2a46;color:#e8dcc8">Скасувати</button>' +
       '<button class="o" style="background:#93c25b;color:#1a0e20">ГОТОВО</button></div>' +
-      '<button class="tn-x" aria-label="Скасувати">✕</button></div>';
+      '<button class="tn-x" aria-label="Скасувати">✕</button></div>');
     document.body.appendChild(box);
     const inp = box.querySelector('input.tn-i'), err = box.querySelector('.e');
     inp.value = st.auto ? '' : (st.name || '');
@@ -50194,13 +51483,18 @@ G.RU = {
       toast(name + ' закрив кімнату', 3000);
     }
   }
+  // онлайн — завжди зимовий Київ. Сторінка в іншому місті/порі року → спершу туди (перезавантаження), потім та сама дія
+  C.ready = (pend) => { if (!G.worldReady || G.worldReady()) return true; G.toCoopWorld(Object.assign({ kind: 'coop' }, pend)); return false; };
+  C.resume = (q) => { G.setState(q.menu ? 'menu' : 'coop'); if (q.act === 'join') join(String(q.code)); else if (q.act === 'invite') { if (G.social && G.social.invite) G.social.invite({ pid: q.pid, name: q.name }); } else if (q.act === 'quick') quick(); else create(); };
   function create() {
+    if (!C.ready({ act: 'create' })) return;
     leave(true);
     C.role = 'host'; C.room = String(1000 + Math.floor(Math.random() * 9000)); C.status = 'wait';
     sig = signal(C.room, onSig);
     openLobby(); advertise();
   }
   function join(code) {
+    if (!C.ready({ act: 'join', code, menu: G.state === 'menu' })) return;
     leave(true);
     C.role = 'guest'; C.room = code; C.status = 'join';
     sig = signal(code, onSig);
@@ -50213,6 +51507,7 @@ G.RU = {
     setTimeout(tryHello, 300);
   }
   function quick() {
+    if (!C.ready({ act: 'quick' })) return;
     const free = roomList().filter((r) => !r.inGame && r.n < MAXP);
     if (free.length) { free.sort((a, b) => b.n - a.n); join(free[0].code); toast('Заходимо до ' + free[0].name + '…', 1500); }
     else { create(); toast('Вільних кімнат нема — створили твою!', 2200); }
@@ -50282,7 +51577,9 @@ G.RU = {
     }
     get shadow() { return !this.hidden && !this.out; }
     get up() { return this.alive && !this.caught && !this.out; }
-    apply(a, t) { // [x, y, dir, frame, flags, hp, maxHp, vis, skin, pet]
+    apply(a, t) { // [x, y, dir, frame, flags, hp, maxHp, vis, skin, pet, анімація, атака улюбленця]
+      if (a[10]) this.extApply(a[10]);
+      this.petA = a[11] || null;
       if (t != null) addS(this, t, a[0], a[1]);
       this.tx = a[0]; this.ty = a[1]; this.dir = DIRS[a[2]] || 'down'; this.frame = a[3];
       const f = a[4]; this.punch = !!(f & 1); this.hidden = !!(f & 2); this.running = !!(f & 4); this.riding = (f & 8) ? {} : null; this.invuln = (f & 16) ? 0.5 : 0;
@@ -50297,7 +51594,7 @@ G.RU = {
     }
     arr() {
       const f = (this.punch ? 1 : 0) | (this.hidden ? 2 : 0) | (this.running ? 4 : 0) | (this.riding ? 8 : 0) | (this.invuln > 0 ? 16 : 0) | (this.caught ? 32 : 0) | (this.out ? 64 : 0);
-      return [r1(this.x), r1(this.y), dirI(this.dir), this.frame | 0, f, this.hp, this.maxHp, Math.round(this.visibility * 100), this.info.skin || null, this.info.pet || null];
+      return [r1(this.x), r1(this.y), dirI(this.dir), this.frame | 0, f, this.hp, this.maxHp, Math.round(this.visibility * 100), this.info.skin || null, this.info.pet || null, this.ext || null, this.petA || null];
     }
     update(dt) {
       const ip = interp(this);
@@ -50308,16 +51605,43 @@ G.RU = {
         this.vx = dx * 6; this.vy = dy * 6;
       }
       if (this.caught && this.kind === 'buddy') this.caughtT += dt;
-      // улюбленець друга: біжить слідом трохи позаду
-      if (this.info.pet) {
-        const face = this.dir === 'left' ? -1 : this.dir === 'right' ? 1 : (this.pFace || 1);
-        if (this.dir === 'left' || this.dir === 'right') this.pFace = face;
-        if (this.px == null || Math.hypot(this.px - this.x, this.py - this.y) > 160) { this.px = this.x - face * 14; this.py = this.y + 3; }
-        const tx = this.x - face * 14, ty = this.y + 3, dx = tx - this.px, dy = ty - this.py, d = Math.hypot(dx, dy);
-        this.pMove = d > 3;
-        if (d > 2) { const sp = Math.min(d, (d > 40 ? 230 : 120) * dt); this.px += dx / d * sp; this.py += dy / d * sp; if (Math.abs(dx) > 1) this.pLeft = dx < 0; }
-        this.pT = (this.pT || 0) + dt;
+      this.moving = Math.hypot(this.vx || 0, this.vy || 0) > 8;
+      this.figUpdate(dt); this.petUpdate();
+    }
+    // «фігура» — те, що малює Player.prototype.draw: усі анімації скіна напарника такі самі, як у нього на екрані
+    figUpdate(dt) {
+      const f = this.fig || (this.fig = { trail: [], punchT: 0, throwT: 0, fx: 0, fy: 1, h: this.h, z: 0, dashCd: 0, dashT: 0, readyFlash: 0, invuln: 0, stunT: 0, walkDist: 0, vault: null, tumble: null, scoot: null, inventory: null, exhausted: false, hidden: false, inMetro: false, caught: false });
+      const x0 = f.x, y0 = f.y;
+      f.x = this.x; f.y = this.y; f.dir = this.dir; f.frame = this.frame; f.skin = this.info.skin || 'office'; f.moving = this.moving; f.hidden = this.hidden;
+      if (x0 != null) f.walkDist += Math.hypot(f.x - x0, f.y - y0);
+      if (f._cfxPX != null && x0 != null && Math.hypot(f.x - x0, f.y - y0) < 90) { f._cfxPX = f.x; f._cfxPY = f.y + f.h / 2; } // за кадром теж стежимо, щоб «поява» не грала щоразу
+      f.punchT = Math.max(0, f.punchT - dt); f.throwT = Math.max(0, f.throwT - dt);
+      const e = this.ext;
+      if (!e) { if (this.punch) f.punchT = Math.max(f.punchT, 0.1); } // друг на старій версії гри
+      f.z = e ? e[5] || 0 : 0;
+      f.scoot = e && e[6] ? (f.scoot && f.scoot.kind === e[6] ? f.scoot : { kind: e[6] }) : null;
+      f.tumble = e && e[7] ? { t: e[7][0], T: 1, dx: e[7][1] } : null; f.stunT = f.tumble ? 1 : 0;
+      for (const q of f.trail) q.a -= dt * 3;
+      f.trail = f.trail.filter((q) => q.a > 0);
+      if (e && e[8] && (f.trT = (f.trT || 0) - dt) <= 0) { f.trT = 0.035; f.trail.push({ x: f.x, y: f.y, z: f.z, dir: f.dir, frame: f.frame, a: 0.6 }); }
+    }
+    extApply(e) { // [№ удару, fx, fy, влучань, кидок, z, самокат, падіння, ривок, предмет]
+      const first = !this.ext; this.ext = e; const f = this.fig; if (!f) return;
+      if (!first && this.pn !== e[0]) {
+        f.fx = e[1]; f.fy = e[2]; f.punchT = 0.2;
+        if (G.cases && G.cases.atk && G.cases.hasFx(f.skin)) G.cases.atk(f, e[1], e[2], e[3]);
       }
+      this.pn = e[0]; if (e[4] && f.throwT <= 0) f.throwT = 0.2; f.inventory = e[9] || null;
+    }
+    // улюбленець напарника — справжній Pet з 76_pass: бігає за ним і кидається на ТЦК так само, як у нього на екрані
+    petUpdate() {
+      const id = this.info.pet, Pt = G.pass && G.pass.Pet; let e = this.petE;
+      if (e && (!e.alive || e.id !== id || this.out)) { e.alive = false; e = this.petE = null; }
+      if (!e && id && Pt && !this.out && G.pass.PETS && G.pass.PETS[id]) e = this.petE = G.addEntity(new Pt(id, this.x - 14, this.y + 5, this));
+      if (e && Math.hypot(e.x - this.x, e.y - this.y) > 220) { e.x = this.x - 14; e.y = this.y + 5; e.st = 'follow'; }
+      const n = this.petA; if (!n) return;
+      if (this.petN == null) { this.petN = n[0]; return; }
+      if (this.petN !== n[0]) { this.petN = n[0]; if (e) e.netAttack(n[1], n[2], n[3]); }
     }
     // протокол «гравця» для ШІ ТЦК (лише аватари гостей на хості)
     hurt(dmg, o) { if (this.caught || this.out || this.hidden || this.invuln > 0) return false; C.dbg.hurt++; sendTo(this.peer, { t: 'hurt', dmg, x: o && o.x, y: o && o.y, k: o && o.knock }); this.invuln = 0.6; return true; }
@@ -50325,31 +51649,21 @@ G.RU = {
     unhide() { if (this.hidden) sendTo(this.peer, { t: 'unhide' }); }
     forceUnhide() { this.unhide(); }
     exposed() { if (!this.hidden) return false; this.unhide(); return true; }
-    drawPetOf(ctx) {
-      if (!this.info.pet || this.px == null || !G.pass || !G.pass.drawPet || this.out) return;
-      const hop = this.pMove ? Math.abs(Math.sin(this.pT * 12)) * 2 : 0;
-      ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(Math.round(this.px), Math.round(this.py), 6, 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-      G.pass.drawPet(ctx, this.info.pet, Math.round(this.px), Math.round(this.py - hop), 1, this.pMove ? Math.floor(this.pT * 8) : 0, !!this.pLeft);
-    }
-    draw(ctx) {
-      if (this.py != null && this.py < this.y) this.drawPetOf(ctx);
-      try { this.drawBody(ctx); } finally { if (this.py != null && this.py >= this.y) this.drawPetOf(ctx); }
-    }
+    draw(ctx) { this.drawBody(ctx); }
     drawBody(ctx) {
       if (this.hidden || this.out) return;
       if (this.invuln > 0 && !this.caught && Math.floor(G.realTime * 16) % 2 === 0) return;
-      const O = G.outfit, prev = O ? O.override : null;
-      let img = null;
-      try { if (O) O.override = this.info.outfit || null; img = G.sprites.get('player', { skin: this.info.skin || 'office', dir: this.dir, frame: this.punch ? 4 : this.frame }); } catch (e) { img = null; } finally { if (O) O.override = prev; }
-      const bx = Math.round(this.x), by = Math.round(this.y + this.h / 2);
-      if (img && img.width) {
-        if (this.caught) { ctx.save(); ctx.translate(bx, by - 2); ctx.rotate(Math.PI / 2); ctx.drawImage(img, -(img.width >> 1), -img.height + 3); ctx.restore(); }
-        else if (G.pass && G.pass.isLegend && G.pass.isLegend(this.info.skin)) { // легендарний скін напарника теж світиться (і коти дряпаються)
-          const D = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] }[this.dir] || [0, 1];
-          this.fx = D[0]; this.fy = D[1]; this.punchT = this.punch ? 0.1 : 0;
-          G.pass.legendDraw(this, ctx, this.info.skin, () => ctx.drawImage(img, bx - (img.width >> 1), by - img.height));
-        } else ctx.drawImage(img, bx - (img.width >> 1), by - img.height);
-      }
+      const O = G.outfit, prev = O ? O.override : null, bx = Math.round(this.x), by = Math.round(this.y + this.h / 2);
+      try {
+        if (O) O.override = this.info.outfit || null;
+        if (this.caught || !this.fig || !G.Player) {
+          let img = null; try { img = G.sprites.get('player', { skin: this.info.skin || 'office', dir: this.dir, frame: this.frame }); } catch (e) { img = null; }
+          if (img && img.width) {
+            if (this.caught) { ctx.save(); ctx.translate(bx, by - 2); ctx.rotate(Math.PI / 2); ctx.drawImage(img, -(img.width >> 1), -img.height + 3); ctx.restore(); }
+            else ctx.drawImage(img, bx - (img.width >> 1), by - img.height);
+          }
+        } else G.Player.prototype.draw.call(this.fig, ctx); // аура, поява, удари, шлейф, кидок, самокат — як у свого героя
+      } finally { if (O) O.override = prev; }
       const nm = this.info.name || 'Гравець', U = G.ui && G.ui.gfx;
       const ty = by - (this.caught ? 22 : 34);
       if (U) {
@@ -50366,6 +51680,11 @@ G.RU = {
     ctx.fillStyle = '#ff6050'; ctx.fillRect(bx - 10, y + 1, Math.round(20 * left), 1);
     if (revT > 0) { ctx.fillStyle = '#93c25b'; ctx.fillRect(bx - 10, y + 1, Math.round(20 * Math.min(1, revT / REV_T)), 1); }
   }
+  // свої анімації для знімка: удар (номер, напрям, влучання), кидок, стрибок, самокат, падіння, ривок, предмет у руці
+  let punN = 0, punD = [0, 1, 0];
+  G.events.on('player:punch', (d) => { if (!d) return; punN = (punN + 1) % 10000; punD = [r1(d.fx || 0), r1(d.fy || 0), d.hits | 0]; });
+  const myExt = (p) => [punN, punD[0], punD[1], punD[2], p.throwT > 0 ? 1 : 0, Math.round(p.z || 0), p.scoot ? p.scoot.kind : 0, p.tumble ? [Math.round(Math.min(1, p.tumble.t / (p.tumble.T || 1)) * 100) / 100, p.tumble.dx < 0 ? -1 : 1] : 0, p.dashT > 0 || p.vault ? 1 : 0, p.inventory || 0];
+  const myPetNet = () => (G.pass && G.pass.petNet) || null;
   const REV_T = 1.5, REV_MAX = 15, REV_R = 22, PICK_T = 7; // PICK_T — секунд на вибір перка (уся команда)
   const EV_SYNC = { air_raid: 1, blackout: 1, rain: 1 };
   let snapSeq = 0, lastSeq = 0;
@@ -50386,7 +51705,7 @@ G.RU = {
   function hostSnap() {
     const p = G.player, S = G.modes && G.modes.state;
     const out = { t: 's', q: ++snapSeq, st: G.state, tm: Math.round(G.time * 100) / 100, ts: Math.round(performance.now()) };
-    if (p) out.p = [r1(p.x), r1(p.y), dirI(p.dir), p.frame | 0, (p.punchT > 0 ? 1 : 0) | (p.hidden ? 2 : 0) | (p.running ? 4 : 0) | (p.riding ? 8 : 0) | (p.invuln > 0 ? 16 : 0) | (p.caught ? 32 : 0) | (hostOut ? 64 : 0), p.hp, p.maxHp, 100, p.skin || mySkin(), myPet()];
+    if (p) out.p = [r1(p.x), r1(p.y), dirI(p.dir), p.frame | 0, (p.punchT > 0 ? 1 : 0) | (p.hidden ? 2 : 0) | (p.running ? 4 : 0) | (p.riding ? 8 : 0) | (p.invuln > 0 ? 16 : 0) | (p.caught ? 32 : 0) | (hostOut ? 64 : 0), p.hp, p.maxHp, 100, p.skin || mySkin(), myPet(), myExt(p), myPetNet()];
     if (snapSeq % 10 === 1) out.of = myOutfit();
     const bs = buddies(), near = (x, y) => (p && Math.abs(x - p.x) < 900) || bs.some((b) => Math.abs(x - b.x) < 900);
     const k = [];
@@ -50402,6 +51721,7 @@ G.RU = {
     for (const P of peers.values()) if (P.av && P.av.alive) out.o.push([P.id].concat(P.av.arr()));
     out.bc = {};
     for (const P of peers.values()) if (P.av && P.av.caught && !P.av.out) out.bc[P.id] = [r1(P.av.caughtT), r1(P.av.revT)];
+    if (S && S.bossEnts) { const L = []; for (const e of S.bossEnts) if (e.alive && e.sp && e.fl) L.push([e.kind, r1(e.x), r1(e.y), Math.round(e.z), Math.round(e.vx), Math.round(e.vy)]); if (L.length) out.bp = L.slice(0, 24); }
     if (hostDown) out.bc.H = [r1(hostDown.t), r1(hostDown.rev)];
     if (S) {
       const g = G.modes.goal;
@@ -50410,7 +51730,7 @@ G.RU = {
       if (ov) {
         const o = S.obj, c = o && (o.carrier || o.fol);
         const cid = !c ? '' : c === G.player ? 'H' : (c.peer && c.peer.id) || '';
-        out.m.o = [ov.type, ov.ph, r1(ov.x), r1(ov.y), Math.round(ov.r || 0), Math.round((ov.prog || 0) * 10) / 10, ov.need || 0, ov.carried ? 1 : 0, cid, ov.mv ? 1 : 0, ov.left ? 1 : 0];
+        out.m.o = [ov.type, ov.ph, r1(ov.x), r1(ov.y), Math.round(ov.r || 0), Math.round((ov.prog || 0) * 10) / 10, ov.need || 0, ov.carried ? 1 : 0, cid, ov.mv ? 1 : 0, ov.left ? 1 : 0, ov.ex || 0];
         out.m.ot = G.modes.objLine ? G.modes.objLine() : '';
       }
       if (S.ann && S.ann.t < 0.3) out.m.as = [S.wave, S.ann.sub || ''];
@@ -50438,7 +51758,8 @@ G.RU = {
       const t = G.tck.list.find((x) => x.id === d.id && x.alive);
       if (!t) return;
       const info = Object.assign({}, d.i || {}, { x: P.av ? P.av.x : t.x, y: P.av ? P.av.y : t.y, coop: true });
-      if (d.k === 'slip' && t.slip) t.slip(info); else if (d.k === 'hurt' && t.hurt) t.hurt(info.damage || 1, info.x, info.y, { stun: info.stun }); else if (t.takeHit) t.takeHit(info);
+      if (d.k === 'pet') { if (!t.ko && (t.stunImmune || 0) <= 0) { t.stun = Math.max(t.stun || 0, 1.1); t.kx = (d.i && d.i.kx) || 0; t.ky = 0; } }
+      else if (d.k === 'slip' && t.slip) t.slip(info); else if (d.k === 'hurt' && t.hurt) t.hurt(info.damage || 1, info.x, info.y, { stun: info.stun }); else if (t.takeHit) t.takeHit(info);
     } else if (d.t === 'caught') {
       C.dbg.caught++;
       if (P.av && !P.av.caught) {
@@ -50600,10 +51921,12 @@ G.RU = {
     msgAll(myName() + ' скрутили! Біжи відбий!');
   }
   function allDown() { return !hostUp() && !buddiesUp().length; }
+  const PDMG = { snow: 4, fish: 8, kettle: 14, anchor: 10, pigeon: 3, note: 4 };
   function hostTick(dt) {
     const p = G.player;
     wrapHostCatch(p);
-    const bs = buddies();
+    const bs = buddies(), S0 = G.modes && G.modes.state;
+    if (S0 && S0.bossEnts) for (const e of S0.bossEnts) if (e.alive && e.sp && e.fl && e.z < 14) for (const b of bs) if (b.up && !b.hidden && !b.riding && Math.hypot(b.x - e.x, b.y - e.y) < 11 && b.hurt(PDMG[e.kind] || 6, { x: e.x, y: e.y, knock: 90 })) { e.alive = false; break; }
     for (const b of bs) {
       b.update(dt);
       if (b._revived > 0) b._revived -= dt;
@@ -50682,7 +52005,7 @@ G.RU = {
   function guestSnap() {
     const p = G.player;
     if (!p || !G.run) return { t: 'ping' };
-    return { t: 'p', a: [r1(p.x), r1(p.y), dirI(p.dir), p.frame | 0, (p.punchT > 0 ? 1 : 0) | (p.hidden || p.inMetro ? 2 : 0) | (p.running ? 4 : 0) | (p.riding || p.inMetro ? 8 : 0) | (p.invuln > 0 ? 16 : 0) | (guestCaught ? 32 : 0) | (guestOut ? 64 : 0), p.hp, p.maxHp, Math.round((p.visibility == null ? 1 : p.visibility) * 100), p.skin || null, myPet()], ts: Math.round(performance.now()), of: (++gSeq % 10 === 1) ? myOutfit() : undefined };
+    return { t: 'p', a: [r1(p.x), r1(p.y), dirI(p.dir), p.frame | 0, (p.punchT > 0 ? 1 : 0) | (p.hidden || p.inMetro ? 2 : 0) | (p.running ? 4 : 0) | (p.riding || p.inMetro ? 8 : 0) | (p.invuln > 0 ? 16 : 0) | (guestCaught ? 32 : 0) | (guestOut ? 64 : 0), p.hp, p.maxHp, Math.round((p.visibility == null ? 1 : p.visibility) * 100), p.skin || null, myPet(), myExt(p), myPetNet()], ts: Math.round(performance.now()), of: (++gSeq % 10 === 1) ? myOutfit() : undefined };
   }
   function mirrorTck(dt) {
     const ip = interp(this); if (ip) { this.x = ip.x; this.y = ip.y; return; }
@@ -50739,6 +52062,7 @@ G.RU = {
         t.takeHit = function (info) { sendTo(hostP(), { t: 'hit', id: this.id, i: cleanInfo(info) }); return !this.ko; };
         t.slip = function (info) { sendTo(hostP(), { t: 'hit', id: this.id, k: 'slip', i: cleanInfo(info) }); return !this.ko; };
         t.hurt = function (dmg, fx, fy, o) { sendTo(hostP(), { t: 'hit', id: this.id, k: 'hurt', i: { damage: dmg, stun: o && o.stun } }); return true; };
+        t.petHit = function (kx) { sendTo(hostP(), { t: 'hit', id: this.id, k: 'pet', i: { kx } }); };
         mirrors.set(id, t); G.addEntity(t); G.tck.list.push(t);
       }
       addS(t, sT, a[2], a[3]); t._tx = a[2]; t._ty = a[3]; t.type = a[1]; t.dir = DIRS[a[4]] || 'down'; t.frame = a[5]; t.state = a[6];
@@ -50760,6 +52084,7 @@ G.RU = {
     }
     for (const [id, v] of busM) if (!seenB.has(id)) { v.alive = false; busM.delete(id); }
     G.bus.list = G.bus.list.filter((v) => v.alive);
+    guestProj(s.bp);
     syncEvents(s.ev || []);
     if (pick && (pick.wave !== m0(s) || N.hostState !== 'perk')) choose(Math.floor(Math.random() * pick.ids.length)); // хвиля вже інша — старий вибір закриваємо
     if (s.pk && N.hostState === 'perk' && !gPicked[m0(s)]) openPick(s);
@@ -50774,6 +52099,19 @@ G.RU = {
     // забрали — камера на когось, хто ще тікає
     if (guestOut && G.camera) { const t = G.camera.target; if (!t || t === G.player || !t.alive || t.caught || t.out) { const u = [...avs.values()].find((a) => a.alive && !a.caught && !a.out); if (u) G.camera.follow(u); } }
   }
+  // гість: снаряди боса (сніжки, пампухи, якорі…) — лише картинка, влучання рахує хост
+  let gpE = [];
+  function guestProj(L) {
+    const BP = G.modes && G.modes.BProj; if (!BP) return;
+    L = L || [];
+    gpE = gpE.filter((e) => e.alive);
+    while (gpE.length > L.length) gpE.pop().alive = false;
+    for (let i = 0; i < L.length; i++) {
+      const a = L[i]; let e = gpE[i];
+      if (!e) { e = G.addEntity(new BP(a[1], a[2], a[1] + 1, a[2], a[0], {})); e.update = function (dt) { this.t += dt; this.rot += dt * 14; this.x += this.vx * dt; this.y += this.vy * dt; if (performance.now() - this.at > 600) this.alive = false; }; gpE.push(e); }
+      e.kind = a[0]; e.x = a[1]; e.y = a[2]; e.z = a[3]; e.vx = a[4]; e.vy = a[5]; e.at = performance.now();
+    }
+  }
   // гість: посилка / кум / ключ — дзеркало зі знімка хоста (носій — свій герой або аватар друга)
   let gObj = null, gObjS = null;
   function guestObj(m) {
@@ -50782,7 +52120,7 @@ G.RU = {
     const me = sig && sig.id, cid = a[8];
     const carrier = !cid ? null : cid === me ? G.player : avs.get(cid) || null;
     const prev = gObjS;
-    gObjS = { type: a[0], ph: a[1], x: a[2], y: a[3], r: a[4], prog: a[5], need: a[6], carried: !!a[7], mv: !!a[9], left: !!a[10], carrier, tx: a[2], ty: a[3] };
+    gObjS = { type: a[0], ph: a[1], x: a[2], y: a[3], r: a[4], prog: a[5], need: a[6], carried: !!a[7], mv: !!a[9], left: !!a[10], ex: a[11] || null, carrier, tx: a[2], ty: a[3] };
     if (prev && prev.type === gObjS.type) { gObjS.x = prev.x; gObjS.y = prev.y; }
     if (!gObj || !gObj.alive) {
       if (!G.modes || !G.modes.ObjEnt) return;
@@ -50887,6 +52225,7 @@ G.RU = {
         if (pick) { pickUpdate(dt); G.camera && G.camera.update(dt); return; }
         if (N.hostState === 'perk' || N.hostState === 'paused' || N.hostState === 'cutscene') { G.camera && G.camera.update(dt); return; }
         for (const a of avs.values()) if (a.alive) a.update(dt);
+        for (const e of gpE) if (e.alive) e.update(dt);
       }
       up(dt);
       if (C.role === 'host' && C.inGame) hostTick(dt);
@@ -51073,7 +52412,7 @@ G.RU = {
       const w = U.measure(txt, 8) + 12, x = Math.round(W / 2 - w / 2), y = 4 + ((G.safe && G.safe.t) || 0);
       U.rect(ctx, '#120a18', x - 1, y - 1, w + 2, 14); U.rect(ctx, 'rgba(36,20,42,0.92)', x, y, w, 12);
       U.text(ctx, txt, W / 2, y + 2, { size: 8, align: 'center', color: m.late ? '#ff6050' : '#fde98f' });
-      if (m.o && !m.cl && G.modes && G.modes.drawZone && m.o[0] === 'zone') G.modes.drawZone(ctx, { type: 'zone', x: m.o[2], y: m.o[3], r: m.o[4], ph: m.o[1], prog: m.o[5], need: m.o[6] });
+      if (m.o && !m.cl && G.modes && G.modes.drawZone && (m.o[0] === 'zone' || m.o[0] === 'charge')) G.modes.drawZone(ctx, { type: 'zone', x: m.o[2], y: m.o[3], r: m.o[4], ph: m.o[1], prog: m.o[5], need: m.o[6] });
       if (m.g && !m.cl) goalMark(ctx, m);
       if (m.ot && !m.cl) { // що робити в цій хвилі (у хоста — у панелі ВТЕЧІ)
         const col = (G.modes && G.modes.OBJ && m.o && G.modes.OBJ[m.o[0]]) ? G.modes.OBJ[m.o[0]].col : '#fde98f';
@@ -51155,12 +52494,12 @@ G.RU = {
     if (codeBox) return;
     codeBox = document.createElement('div');
     codeBox.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.78);font-family:monospace';
-    codeBox.innerHTML = '<div style="background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px;width:min(300px,86vw);color:#fbf6ea;text-align:center">' +
+    codeBox.innerHTML = G.trHtml('<div style="background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px;width:min(300px,86vw);color:#fbf6ea;text-align:center">' +
       '<div style="color:#fde98f;font-size:18px;font-weight:bold;margin-bottom:6px">КОД КІМНАТИ</div>' +
       '<div style="font-size:12px;color:#b4abb2;margin-bottom:10px">4 цифри, які бачить друг у своїй кімнаті</div>' +
       '<input inputmode="numeric" maxlength="4" style="width:100%;box-sizing:border-box;font:bold 28px monospace;letter-spacing:10px;text-align:center;padding:8px;background:#120a18;color:#fde98f;border:2px solid #8fc7e4;outline:none" />' +
       '<div style="display:flex;gap:8px;margin-top:12px"><button class="c" style="flex:1;font:bold 14px monospace;padding:9px;background:#3a2a46;color:#e8dcc8;border:2px solid #120a18">Скасувати</button>' +
-      '<button class="o" style="flex:1;font:bold 14px monospace;padding:9px;background:#93c25b;color:#1a0e20;border:2px solid #120a18">ЗАЙТИ</button></div></div>';
+      '<button class="o" style="flex:1;font:bold 14px monospace;padding:9px;background:#93c25b;color:#1a0e20;border:2px solid #120a18">ЗАЙТИ</button></div></div>');
     document.body.appendChild(codeBox);
     const inp = codeBox.querySelector('input');
     const close = (v) => { if (codeBox) { codeBox.remove(); codeBox = null; } done(v); };
@@ -51359,7 +52698,6 @@ G.RU = {
 })();
 
 
-
 /* ===== 89_social.js ===== */
 // ═══════════════════════════ 89_social — профіль гравця: ID, аватарка, рамка, друзі ═══════════════════════════
 // Сервер: online/friends.sql (таблиці tck_players / tck_friends, функції tck_hello/find/add/answer/unfriend/friends).
@@ -51405,11 +52743,11 @@ G.RU = {
   // ── аватарки: відкриті скіни (голова) і улюбленці ──
   function avatarList() {
     const out = [], P = G.progress;
-    if (P && P.skins) for (const s of P.skins) out.push({ id: 'skin:' + s.id, name: s.unlocked ? s.realName : s.name, open: s.unlocked, cond: s.cond });
+    if (P && P.skins) for (const s of P.skins) out.push({ id: 'skin:' + s.id, name: s.unlocked ? s.realName : s.name, open: s.unlocked, cond: s.cond, rar: s.rar || 'common' });
     const PS = G.pass, own = PS && PS.pets ? PS.pets : [];
     for (const id of ['patron', 'cat', 'pigeon']) {
       const nm = { patron: 'Пес Патрон', cat: 'Кіт Бублик', pigeon: 'Голуб Валера' }[id];
-      out.push({ id: 'pet:' + id, name: nm, open: own.indexOf(id) >= 0, cond: 'Улюбленець із преміуму «Білого квитка»' });
+      out.push({ id: 'pet:' + id, name: nm, open: own.indexOf(id) >= 0, cond: 'Улюбленець із преміуму «Білого квитка»', rar: 'epic' });
     }
     return out;
   }
@@ -51549,12 +52887,12 @@ G.RU = {
     if (box) return;
     box = document.createElement('div');
     box.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.78);font-family:monospace';
-    box.innerHTML = '<div style="background:#24142a;border:3px solid #8fc7e4;box-shadow:0 0 0 3px #120a18;padding:18px 18px 14px;width:min(320px,86vw);color:#fbf6ea;text-align:center">' +
+    box.innerHTML = G.trHtml('<div style="background:#24142a;border:3px solid #8fc7e4;box-shadow:0 0 0 3px #120a18;padding:18px 18px 14px;width:min(320px,86vw);color:#fbf6ea;text-align:center">' +
       '<div class="t" style="color:#8fc7e4;font-size:18px;font-weight:bold;margin-bottom:6px"></div>' +
       '<div class="h" style="font-size:12px;color:#b4abb2;margin-bottom:10px"></div>' +
       '<input maxlength="16" autocomplete="off" style="width:100%;box-sizing:border-box;font:16px monospace;padding:8px;background:#120a18;color:#fbf6ea;border:2px solid #fde98f;outline:none" />' +
       '<div style="display:flex;gap:8px;margin-top:12px"><button class="c" style="flex:1;font:bold 14px monospace;padding:9px;background:#3a2a46;color:#e8dcc8;border:2px solid #120a18">Скасувати</button>' +
-      '<button class="o" style="flex:1;font:bold 14px monospace;padding:9px;background:#93c25b;color:#1a0e20;border:2px solid #120a18">ЗНАЙТИ</button></div></div>';
+      '<button class="o" style="flex:1;font:bold 14px monospace;padding:9px;background:#93c25b;color:#1a0e20;border:2px solid #120a18">ЗНАЙТИ</button></div></div>');
     box.querySelector('.t').textContent = title; box.querySelector('.h').textContent = hint;
     document.body.appendChild(box);
     const inp = box.querySelector('input'); inp.placeholder = ph || '';
@@ -51615,7 +52953,7 @@ G.RU = {
   }
   function enterScene(solo) {
     LS_.solo = solo; if (solo) LS_.tab = 'friends';
-    LS_.t = 0; LS_.scroll = 0; LS_.confirm = null; LS_.card = null;
+    LS_.t = 0; LS_.scroll = 0; LS_.confirm = null; LS_.card = null; LS_.avPage = null;
     if (G.ui) G.ui.reset();
     if (ON()) { hello(true); loadFriends(); }
     pollT = 0;
@@ -51813,23 +53151,53 @@ G.RU = {
     // вибір аватарки й рамки
     const p = PICK_R();
     u.panel(ctx, p.x, p.y, p.w, p.h, { fill: 'rgba(30,26,52,0.94)' });
-    const T = 30, G2 = 4, cols = Math.max(1, Math.floor((p.w - 12 + G2) / (T + G2)));
+    // аватарки сторінками: великі плитки, рамка за рідкістю, відкриті — спершу; рамки завжди видно знизу
+    const all = avatarList(), m = G.input.mouse, G2 = 5;
+    const list = all.filter((it) => it.open).concat(all.filter((it) => !it.open));
+    const TF = 30, colsF = Math.max(1, Math.floor((p.w - 12 + 4) / (TF + 4)));
+    const framesH = 12 + Math.ceil(FRAMES.length / colsF) * (TF + 4 + 8);
+    const areaH = p.h - 6 - 16 - 8 - framesH - 4, rows = Math.max(1, Math.floor((areaH + G2) / (34 + G2)));
+    const T = Math.max(26, Math.min(44, Math.floor((areaH + G2) / rows - G2))), cols = Math.max(1, Math.floor((p.w - 16 + G2) / (T + G2)));
+    const per = cols * rows, pages = Math.max(1, Math.ceil(list.length / per));
+    if (LS_.avPage == null) { const ix = list.findIndex((it) => it.id === av); LS_.avPage = ix > 0 ? Math.floor(ix / per) : 0; }
+    LS_.avPage = Math.max(0, Math.min(pages - 1, LS_.avPage));
     let yy = p.y + 6;
-    u.text(ctx, 'АВАТАРКА', p.x + 8, yy, { size: 8, color: '#8fc7e4' }); yy += 12;
-    const list = avatarList(), m = G.input.mouse;
+    const nOpen = all.filter((it) => it.open).length;
+    u.text(ctx, 'АВАТАРКА', p.x + 8, yy, { size: 8, color: '#8fc7e4' });
+    u.text(ctx, 'відкрито ' + nOpen + ' з ' + all.length, p.x + 8 + u.measure('АВАТАРКА', 8) + 8, yy + 1, { size: 7, color: '#7a7290' });
+    if (pages > 1) {
+      const bw = 22, bx = p.x + p.w - 8 - bw * 2 - 44;
+      smallBtn(ctx, { x: bx, y: yy - 2, w: bw, h: 13 }, '◀', LS_.avPage > 0 ? '#3f7fae' : '#2a2a3e', () => { if (LS_.avPage > 0) { LS_.avPage--; sfx(); } });
+      u.text(ctx, (LS_.avPage + 1) + ' / ' + pages, bx + bw + 22, yy + 1, { size: 7, align: 'center', color: '#fde98f' });
+      smallBtn(ctx, { x: bx + bw + 44, y: yy - 2, w: bw, h: 13 }, '▶', LS_.avPage < pages - 1 ? '#3f7fae' : '#2a2a3e', () => { if (LS_.avPage < pages - 1) { LS_.avPage++; sfx(); } });
+    }
+    yy += 16;
+    const RC = { common: '#8fc7e4', rare: '#c08af0', epic: '#f7a830', legend: '#ffd23a' };
     let tip = null;
-    list.forEach((it, i) => {
-      const x = p.x + 8 + (i % cols) * (T + G2), ty = yy + Math.floor(i / cols) * (T + G2), r = { x, y: ty, w: T, h: T };
+    const gx = p.x + Math.round((p.w - (cols * (T + G2) - G2)) / 2);
+    list.slice(LS_.avPage * per, LS_.avPage * per + per).forEach((it, i) => {
+      const x = gx + (i % cols) * (T + G2), ty = yy + Math.floor(i / cols) * (T + G2), r = { x, y: ty, w: T, h: T };
+      const rc = RC[it.rar] || RC.common;
+      u.rect(ctx, '#120a18', x - 1, ty - 1, T + 2, T + 2);
       if (it.open) drawAvatar(ctx, it.id, 'none', x, ty, T);
-      else { ctx.save(); ctx.globalAlpha = 0.35; drawAvatar(ctx, it.id, 'none', x, ty, T); ctx.restore(); lock(ctx, x + T - 9, ty + T - 10); }
-      if (it.id === av) { u.rect(ctx, '#fde98f', x - 2, ty - 2, T + 4, 2); u.rect(ctx, '#fde98f', x - 2, ty + T, T + 4, 2); u.rect(ctx, '#fde98f', x - 2, ty, 2, T); u.rect(ctx, '#fde98f', x + T, ty, 2, T); }
-      if (u.inRect(m.x, m.y, r)) tip = it.open ? it.name : it.name + ' — ' + it.cond;
+      else { ctx.save(); ctx.globalAlpha = 0.3; drawAvatar(ctx, it.id, 'none', x, ty, T); ctx.restore(); lock(ctx, x + T - 10, ty + T - 11); }
+      u.rect(ctx, it.open ? rc : 'rgba(120,110,140,0.5)', x, ty + T - 2, T, 2); // смужка рідкості
+      if (it.rar === 'legend' && it.open && G.pass && G.pass.legendFx) { ctx.save(); ctx.beginPath(); ctx.rect(x, ty, T, T); ctx.clip(); G.pass.legendFx(ctx, x + T / 2, ty + T / 2, T * 0.6, G.realTime); ctx.restore(); }
+      const hov = u.inRect(m.x, m.y, r);
+      if (it.id === av) { u.rect(ctx, '#fde98f', x - 3, ty - 3, T + 6, 2); u.rect(ctx, '#fde98f', x - 3, ty + T + 1, T + 6, 2); u.rect(ctx, '#fde98f', x - 3, ty - 1, 2, T + 2); u.rect(ctx, '#fde98f', x + T + 1, ty - 1, 2, T + 2); }
+      else if (hov) { u.rect(ctx, 'rgba(255,255,255,0.5)', x - 2, ty - 2, T + 4, 1); u.rect(ctx, 'rgba(255,255,255,0.5)', x - 2, ty + T + 1, T + 4, 1); }
+      if (hov) tip = it.open ? it.name : it.name + ' — ' + it.cond;
       hit(r, () => {
-        if (!it.open) { toast(it.cond || 'Ще закрито', 2400); return; }
+        if (!it.open) { toast(it.name + ': ' + (it.cond || 'Ще закрито'), 2400); return; }
         if (st.av !== it.id) { st.av = it.id; save(); sfx('pickup'); helloSoon(); }
       });
     });
-    yy += Math.ceil(list.length / cols) * (T + G2) + 6;
+    // свайп по сітці гортає сторінки
+    const gridR = { x: p.x, y: yy, w: p.w, h: rows * (T + G2) };
+    if (m.down && u.inRect(m.x, m.y, gridR)) { if (LS_.avSw == null) LS_.avSw = m.x; else if (Math.abs(m.x - LS_.avSw) > 40) { const d = m.x < LS_.avSw ? 1 : -1; if (LS_.avPage + d >= 0 && LS_.avPage + d < pages) { LS_.avPage += d; sfx(); LS_.dragEnd = { moved: 99 }; } LS_.avSw = m.x + 1e5; } }
+    else if (!m.down) LS_.avSw = null;
+    yy = p.y + p.h - 4 - framesH;
+    { const T = TF, cols = colsF, G2 = 4;
     u.text(ctx, 'РАМКА · ' + frameDef(fr).name, p.x + 8, yy, { size: 8, color: '#8fc7e4' }); yy += 12;
     FRAMES.forEach((f, i) => {
       const x = p.x + 8 + (i % cols) * (T + G2), ty = yy + Math.floor(i / cols) * (T + G2 + 8), r = { x, y: ty, w: T, h: T }, open = frameOpen(f);
@@ -51843,6 +53211,7 @@ G.RU = {
         if (st.fr !== f.id) { st.fr = f.id; save(); sfx('pickup'); helloSoon(); }
       });
     });
+    }
     if (tip && !(typeof window !== 'undefined' && 'ontouchstart' in window)) {
       const tw = u.measure(tip, 7) + 10, tx = Math.min(p.x + p.w - tw - 4, Math.max(p.x + 4, m.x - tw / 2)), tyy = p.y + p.h - 16;
       u.rect(ctx, '#120a18', tx - 1, tyy - 1, tw + 2, 13); u.rect(ctx, 'rgba(36,20,42,0.97)', tx, tyy, tw, 11);
@@ -51992,6 +53361,7 @@ G.RU = {
     if (C.inGame) { toast('Ви вже в грі'); return; }
     if (invSent[row.pid] && Date.now() - invSent[row.pid] < 5000) { toast('Запрошення вже летить до ' + row.name); return; }
     sfx('pickup');
+    if (!C.role && C.ready && !C.ready({ act: 'invite', pid: row.pid, name: row.name, menu: true })) return;
     if (!C.role) { C.create(); C.setPrivate(true); }      // своя закрита кімната — друг зайде за запрошенням
     const code = C.room, ch = C._signal('u' + row.pid, () => {});
     ch.send({ t: 'inv', code, name: G.online.realName, pid: st.pid, av: myAvatar(), fr: myFrame() });
@@ -52074,7 +53444,7 @@ G.RU = {
   'use strict';
   const cfg = () => (G.online && G.online.cfg) || null;
   const LS = 'tck_acct';
-  const SKIP = { tck_acct: 1, tck_author: 1, tck_wipe: 1, tck_lang: 1 };
+  const SKIP = { tck_acct: 1, tck_author: 1, tck_author_nb: 1, tck_wipe: 1, tck_lang: 1 };
   let A = {}; try { A = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { A = {}; }
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(A)); } catch (e) { /* */ } };
   const toast = (t, ms) => { try { G.ui && G.ui.toast && G.ui.toast(t, ms || 2600); } catch (e) { /* */ } };
@@ -52160,7 +53530,7 @@ G.RU = {
     box = document.createElement('div');
     box.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.8);font-family:monospace';
     acctCss();
-    box.innerHTML = '<div class="acd" style="background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px 18px 14px;width:min(340px,88vw);color:#fbf6ea;text-align:center">' + html + '</div>';
+    box.innerHTML = G.trHtml('<div class="acd" style="background:#24142a;border:3px solid #fde98f;box-shadow:0 0 0 3px #120a18;padding:18px 18px 14px;width:min(340px,88vw);color:#fbf6ea;text-align:center">' + html + '</div>');
     document.body.appendChild(box);
     ['keydown', 'keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
     eyes(box);
@@ -53541,15 +54911,18 @@ G.RU = {
     G.addEntity(m);
   }
 
+  G.events.on('run:end', () => { if (G.audio && G.audio.musicNear) G.audio.musicNear(1); });
+  G.events.on('state:change', (d) => { if (d && (d.to === 'menu' || d.to === 'missions' || d.to === 'result') && G.audio && G.audio.musicNear) G.audio.musicNear(1); });
   function tickMusician(dt) {
-    const m = musician, p = G.player;
-    if (!m || !p) return;
+    const m = musician, p = G.player, AU = G.audio;
+    if (!m || !p) { if (AU && AU.musicNear) AU.musicNear(1); return; }
     const d = Math.hypot(p.x - m.x, p.y - m.y);
     // під час тривоги скрипаль ховає скрипку і йде в укриття — ніякої музики
     const MS = G.missions && G.missions.state, raid = !!(MS && MS.ev && MS.ev.air_raid);
     if (!m._wrapD) { const od = m.draw; m.draw = function (ctx) { if (this.gone) return; od.call(this, ctx); }; m._wrapD = true; }
     m.gone = raid;
     m.playing = d < 240 && !raid;
+    if (AU && AU.musicNear) AU.musicNear(m.playing ? Math.pow(Math.max(0, Math.min(1, (d - 36) / 190)), 1.3) : 1); // ближче до скрипаля — головна музика стихає, впритул її не чути
     // ── чайові скрипалю: постій поруч ~0.8 с → кидаєш гривні, він дякує (щоразу по-різному) ──
     m.tipCD = Math.max(0, m.tipCD - dt);
     for (const c of m.coins) c.t += dt;
@@ -53585,7 +54958,7 @@ G.RU = {
       const BEAT = 0.34;
       m.beat = len * BEAT;
       if (n) {
-        sfx('violin', { f: freq(n), d: len * BEAT * 0.95, x: m.x, y: m.y, r: 230, vol: 0.85 });
+        sfx('violin', { f: freq(n), d: len * BEAT * 0.95, x: m.x, y: m.y, r: 230, vol: 1.15 });
         if (Math.random() < 0.6) m.notes.push({ x: m.x - 8 + Math.random() * 8, y: m.y - 28, t: 0 });
       }
     }
@@ -56548,7 +57921,7 @@ G.RU = {
 (function () {
   const G = window.G;
   const T = G.cfg.TILE;
-  const W = G.weather = { kind: null };
+  const W = G.weather = { kind: null, drift: 0 };
   const MSG = {
     clear: 'Мороз і сонце. Сніг рипить під ногами.',
     fall: 'Падає лапатий сніг.',
@@ -56557,9 +57930,31 @@ G.RU = {
     storm: 'Хуртовина. Вітер збиває з ніг.',
     slush: 'Мокрий сніг. На дорогах сльота і калюжі.',
     frost: 'Тріскучий мороз. На тротуарах ожеледь.',
+    fog: 'Густий туман. Далі носа нічого не видно.',
+    sun: 'Розпогодилось. Видно тебе здалеку.', rain: 'Пішов дощ. ТЦК гірше бачать.', thunder: 'Гроза! Грім глушить кроки.',
+    wind: 'Здійнявся вітер. Несе все підряд.', dust: 'Пилова буря! Майже нічого не видно.', heat: 'Спека. Асфальт плавиться.',
   };
-  const FALL = { clear: 0, fall: 0.5, light: 0.28, deep: 0.85, storm: 1, slush: 0.35, frost: 0 };
+  const FALL = { clear: 0, fall: 0.5, light: 0.28, deep: 0.85, storm: 1, slush: 0.35, frost: 0, fog: 0.12 };
   const MUL = { deep: 0.88, storm: 0.93 };
+  Object.assign(MUL, { dust: 0.94, heat: 0.96 });
+  const SIGHT = { storm: 0.7, fog: 0.62, deep: 0.95, fall: 0.92, rain: 0.86, thunder: 0.76, dust: 0.62, slush: 0.92 }; // ТЦК гірше бачать
+  const NAME = { clear: 'МОРОЗ І СОНЦЕ', fall: 'СНІГОПАД', light: 'ЛЕГКИЙ СНІЖОК', deep: 'ЗАМЕТИ', storm: 'ХУРТОВИНА', slush: 'МОКРИЙ СНІГ', frost: 'ТРІСКУЧИЙ МОРОЗ', fog: 'ТУМАН',
+    sun: 'ЯСНО', rain: 'ДОЩ', thunder: 'ГРОЗА', wind: 'ВІТЕР', dust: 'ПИЛОВА БУРЯ', heat: 'СПЕКА' };
+  // погода за порою року: [вид, вага]
+  const BAGS = {
+    winter: [['fall', 3], ['light', 2], ['clear', 2], ['storm', 2], ['fog', 1.6], ['frost', 1.4], ['slush', 1], ['deep', 0.8]],
+    spring: [['sun', 3], ['rain', 2.5], ['thunder', 1.6], ['wind', 1.6], ['fog', 1.4]],
+    summer: [['sun', 2.5], ['heat', 1.6], ['thunder', 2.2], ['rain', 1.6], ['dust', 1.6]],
+    autumn: [['rain', 3], ['wind', 2.4], ['fog', 2.2], ['sun', 2], ['thunder', 1.2]],
+  };
+  W.name = (k, night) => (night && (k === 'sun' || k === 'clear') ? 'ЯСНА НІЧ' : NAME[k] || '');
+  const isNight = () => ((G.lighting && G.lighting.night) || 0) > 0.5;
+  W.pick = (season, prev, night) => {
+    const B = (BAGS[season] || BAGS.winter).filter((q) => q[0] !== prev && !(night && q[0] === 'heat'));
+    let r = Math.random() * B.reduce((a, q) => a + q[1], 0);
+    for (const q of B) { r -= q[1]; if (r <= 0) return q[0]; }
+    return B[0][0];
+  };
   W.msg = (k) => MSG[k] || '';
   const hsh = (x, y, s) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const rt = () => G.realTime || 0;
@@ -56567,16 +57962,57 @@ G.RU = {
 
   G.events.on('run:start', () => {
     const m = G.run && G.run.mission;
-    const k = m && !m.mode && !m.endless && m.weather ? m.weather : null;
-    W.kind = k; told = false;
-    G.weatherMul = (k && MUL[k]) || 1;
+    let k = m && !m.mode && !m.endless && m.weather ? m.weather : null;
+    // ВТЕЧА (Київ / Львів / Одеса): щоразу випадкова зимова погода
+    if (!k && m && m.mode === 'escape' && G.cfg.WINTER) {
+      const BAG = [['fall', 3], ['light', 2], ['clear', 2], ['storm', 1.2], ['fog', 1.6], ['frost', 1.4], ['slush', 1], ['deep', 0.8]];
+      let r = Math.random() * BAG.reduce((a, q) => a + q[1], 0);
+      for (const [kk, w] of BAG) { r -= w; if (r <= 0) { k = kk; break; } }
+      if (!k) k = 'fall';
+    }
+    const E = m && m.mode === 'escape' && G._escEnv; // ВТЕЧА з порами року: погода задана і міняється під час забігу
+    W.auto = !!E; W.season = E ? E.season : null; W.prev = null; W.mix = 1; W.plate = null; W.nextT = 45 + Math.random() * 15; W.bolt = 0; W.boltT = 4;
+    if (E) k = E.weather;
+    W.kind = k; told = !!E;
+    for (const q in LV) LV[q] = 0;
+    if (k && LAY[k]) Object.assign(LV, LAY[k]);
+    G.weatherMul = (k && MUL[k]) || 1; G.weatherSight = E ? SIGHT[k] || 1 : 1;
     const WN = G.winter;
     if (k && WN && WN.on) { // 85_winter уже спланував — перевизначаємо
       const f = FALL[k] != null ? FALL[k] : 0;
       WN.base = f; WN.fall = f; WN.blizzardOn = k === 'storm';
     }
   });
-  G.events.on('run:end', () => { W.kind = null; G.weatherMul = 1; });
+  G.events.on('run:end', () => { W.kind = null; W.auto = false; G.weatherMul = 1; G.weatherSight = 1; hush(); });
+  // зміна погоди посеред забігу
+  W.set = (k) => {
+    if (!NAME[k] || k === W.kind) return;
+    W.prev = W.kind; W.mix = 0; W.kind = k;
+    G.weatherMul = MUL[k] || 1; G.weatherSight = SIGHT[k] || 1;
+    const WN = G.winter; if (WN && WN.on) { WN.base = FALL[k] || 0; WN.blizzardOn = k === 'storm'; }
+    W.plate = { k, t: 0 };
+  };
+  // шари безсніжної погоди 0..1: дощ, вітер, пил, спека, сонце, похмурість
+  const LAY = { rain: { rain: 0.6, gloom: 0.6, wind: 0.2 }, thunder: { rain: 1, gloom: 1, wind: 0.6, bolt: 1 }, wind: { wind: 1, gloom: 0.25 }, dust: { dust: 1, wind: 1 }, heat: { heat: 1, sun: 1 }, sun: { sun: 1 }, fog: { gloom: 0.3 } };
+  const LV = W.lv = { rain: 0, wind: 0, dust: 0, heat: 0, sun: 0, gloom: 0, bolt: 0 };
+  const sfx = (n, o) => { try { if (G.audio && G.audio.sfx) G.audio.sfx(n, o); } catch (e) { /* */ } };
+  const lp = (n, v) => { try { if (G.audio && G.audio.loop) G.audio.loop(n, v); } catch (e) { /* */ } };
+  function hush() { lp('rain', 0); }
+  G.updateWeather = (dt) => {
+    if (!W.auto || !W.kind) return;
+    W.drift += (16 + 150 * LV.wind) * dt;
+    W.mix = Math.min(1, W.mix + dt / 3); if (W.mix >= 1) W.prev = null;
+    const T0 = LAY[W.kind] || {};
+    for (const q in LV) LV[q] += ((T0[q] || 0) - LV[q]) * Math.min(1, dt * 0.7);
+    if (W.plate && (W.plate.t += dt) > 3.6) W.plate = null;
+    if (G.state !== 'play') return;
+    lp('rain', LV.rain * 0.8);
+    W.nextT -= dt;
+    if (W.nextT <= 0) { W.nextT = 35 + Math.random() * 25; W.set(W.pick(W.season, W.kind, isNight())); }
+    W.bolt = Math.max(0, W.bolt - dt * 2.6);
+    if (LV.bolt > 0.6) { W.boltT -= dt; if (W.boltT <= 0) { W.boltT = 6 + Math.random() * 8; W.bolt = 1; W.boltX = 0.12 + Math.random() * 0.76; W.boltS = (Math.random() * 1e6) | 0; setTimeout(() => sfx('thunder'), 350 + Math.random() * 900); } }
+  };
+  G.events.on('state:change', (d) => { if (d && d.to !== 'play') hush(); });
   G.events.on('state:change', (d) => {
     if (d && d.to === 'play' && W.kind && !told) { told = true; setTimeout(() => { if (G.state === 'play' && G.ui && G.ui.toast) G.ui.toast(MSG[W.kind], 3200); }, 900); }
     hook();
@@ -56588,16 +58024,22 @@ G.RU = {
   const OPEN = { road: 1, sidewalk: 1, plaza: 1, yard: 1, parking: 1, crosswalk: 1 };
   function tileType(tx, ty) { try { return G.world.tileAt(tx, ty).type; } catch (e) { return 'void'; } }
   function drawGroundFx(ctx, r) {
-    const k = W.kind;
-    if (k !== 'slush' && k !== 'deep' && k !== 'frost') return;
+    const wet = W.auto && !G.cfg.WINTER;
+    if (wet) { if (LV.rain > 0.05) { ctx.save(); ctx.globalAlpha = Math.min(1, LV.rain * 1.3); drawGroundK(ctx, r, 'puddle'); ctx.restore(); } return; }
+    if (W.prev && W.mix < 1) { ctx.save(); ctx.globalAlpha = 1 - W.mix; drawGroundK(ctx, r, W.prev); ctx.restore(); }
+    const a = W.auto ? W.mix : 1;
+    if (a < 1) { ctx.save(); ctx.globalAlpha = a; } drawGroundK(ctx, r, W.kind); if (a < 1) ctx.restore();
+  }
+  function drawGroundK(ctx, r, k) {
+    if (k !== 'puddle' && k !== 'slush' && k !== 'deep' && k !== 'frost') return;
     if (!r || !G.world || !G.world.tileAt) return;
     const tx0 = Math.floor(r.x / T) - 1, ty0 = Math.floor(r.y / T) - 1, tx1 = Math.ceil((r.x + r.w) / T) + 1, ty1 = Math.ceil((r.y + r.h) / T) + 1;
     const t = rt(), p = G.player;
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       const h = hsh(tx, ty, 71);
-      if (k === 'slush') {
+      if (k === 'slush' || k === 'puddle') {
         const ty_ = tileType(tx, ty);
-        if (ty_ === 'road' || ty_ === 'crosswalk' || ty_ === 'parking') { if (h < 0.35) { ctx.fillStyle = 'rgba(120,112,104,' + (0.18 + hsh(tx, ty, 81) * 0.14).toFixed(3) + ')'; ctx.fillRect(tx * T, ty * T + 2 + Math.round(hsh(tx, ty, 82) * 8), T, 4 + Math.round(hsh(tx, ty, 83) * 4)); } } // сльота в колії
+        if (k === 'slush') if (ty_ === 'road' || ty_ === 'crosswalk' || ty_ === 'parking') { if (h < 0.35) { ctx.fillStyle = 'rgba(120,112,104,' + (0.18 + hsh(tx, ty, 81) * 0.14).toFixed(3) + ')'; ctx.fillRect(tx * T, ty * T + 2 + Math.round(hsh(tx, ty, 82) * 8), T, 4 + Math.round(hsh(tx, ty, 83) * 4)); } } // сльота в колії
         if (h > 0.05) continue;
         if (!OPEN[ty_]) continue;
         const cx = tx * T + 8 + Math.round((hsh(tx, ty, 72) - 0.5) * 6), cy = ty * T + 9, rx = 6 + Math.round(hsh(tx, ty, 73) * 7), ry = 2 + Math.round(hsh(tx, ty, 74) * 2);
@@ -56635,19 +58077,92 @@ G.RU = {
 
   // ── екран: мряка (відлига), листя на вітрі (без снігу), кольорова гама ──
   function drawScreen(ctx) {
-    const k = W.kind;
-    if (k !== 'slush' && k !== 'frost') return;
-    const VW = G.cfg.VIEW_W, VH = G.cfg.VIEW_H, t = rt();
+    if (!W.auto) return drawScreenK(ctx, W.kind, 1);
+    if (W.prev && W.mix < 1) drawScreenK(ctx, W.prev, 1 - W.mix);
+    drawScreenK(ctx, W.kind, W.mix);
+    if (!G.cfg.WINTER) drawWarm(ctx);
+  }
+  // безсніжні пори: сонце, похмурість, дощ, гроза, вітер з листям / пелюстками, пилова буря, спека
+  function drawWarm(ctx) {
+    const VW = G.cfg.VIEW_W, VH = G.cfg.VIEW_H, t = rt(), nt = (G.lighting && G.lighting.night) || 0, day = 1 - nt, lite = G.fxLite ? G.fxLite() : 0, q = Math.min((G.gfx && G.gfx.p && G.gfx.p.snow) || 1, lite === 2 ? 0.4 : lite ? 0.55 : 9), N0 = VW / 480 * q;
+    const cam = G.camera || { x: 0, y: 0, zoom: 1 }, cx = cam.x * (cam.zoom || 1), cy = cam.y * (cam.zoom || 1), mod = (v, m) => ((v % m) + m) % m;
     ctx.save();
+    if (LV.gloom > 0.02) { ctx.fillStyle = 'rgba(38,50,78,' + (0.2 * LV.gloom * (0.5 + 0.5 * day)).toFixed(3) + ')'; ctx.fillRect(0, 0, VW, VH); }
+    if (!lite && LV.sun > 0.02 && day > 0.05) { ctx.fillStyle = 'rgba(255,214,130,' + ((0.05 + 0.07 * LV.heat) * LV.sun * day).toFixed(3) + ')'; ctx.fillRect(0, 0, VW, VH); }
+    // листя (осінь) / пелюстки (весна) / пух (літо) — завжди трохи, у вітер — багато
+    const P = W.season === 'autumn' ? ['#d9822a', '#e8b03c', '#c2571f', '#a83a1e'] : W.season === 'spring' ? ['#fbd6e2', '#ffffff', '#f3a8c4', '#fbe4ea'] : ['#fffbe8', '#e8f0c8', '#ffffff', '#cfe0a0'];
+    const nL = Math.round((W.season === 'summer' ? 5 : 14) * N0 + 60 * LV.wind * N0), WW = VW + 40, HH = VH + 40;
+    for (let i = 0; i < nL; i++) {
+      const a = 0.7 + hsh(i, 1, 601) * 0.6, x = mod(hsh(i, 2, 601) * WW + W.drift * a - cx, WW) - 20, y = mod(hsh(i, 3, 601) * HH + t * (14 + 12 * a) + Math.sin(t * 2 * a + i) * 7 - cy, HH) - 20;
+      ctx.fillStyle = P[i & 3]; const f = Math.sin(t * 6 * a + i * 2) > 0; ctx.fillRect(Math.round(x), Math.round(y), f ? 3 : 2, f ? 2 : 3); // вертиться
+    }
+    if (LV.wind > 0.3) { // смуги вітру
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.16 * LV.wind).toFixed(3) + ')';
+      for (let i = 0; i < 9; i++) { const sp = 260 + hsh(i, 4, 601) * 160, x = mod(hsh(i, 5, 601) * 2 * WW + t * sp, 2 * WW) - 60, y = hsh(i, 6, 601) * VH; ctx.fillRect(Math.round(x), Math.round(y), 26 + (i & 3) * 8, 1); }
+    }
+    if (LV.dust > 0.02) {
+      const tex = fogTexture(), tw = VW * 1.2, th = VH * 1.2, k = LV.dust;
+      ctx.fillStyle = (nt > 0.5 ? 'rgba(74,52,44,' : 'rgba(186,140,82,') + (0.36 * k).toFixed(3) + ')'; ctx.fillRect(0, 0, VW, VH);
+      if (!lite) { ctx.globalAlpha = (0.5 - 0.36 * nt) * k; const ox = -mod(-t * 120 + cx * 0.6, tw); for (let x = ox; x < VW; x += tw) ctx.drawImage(tex, Math.round(x), -10, Math.ceil(tw), Math.ceil(th)); ctx.globalAlpha = 1; }
+      ctx.fillStyle = 'rgba(240,206,150,' + (0.7 * k).toFixed(3) + ')';
+      for (let i = 0; i < 90 * N0 * k; i++) { const sp = 220 + hsh(i, 7, 601) * 200; ctx.fillRect(Math.round(mod(hsh(i, 8, 601) * WW + t * sp - cx, WW) - 20), Math.round(mod(hsh(i, 9, 601) * HH + Math.sin(t * 3 + i) * 6 - cy, HH) - 20), 2 + (i % 3), 1); }
+    }
+    if (!lite && LV.heat > 0.05 && day > 0.3) { // марево: теплі смуги тремтять
+      ctx.fillStyle = 'rgba(255,240,190,' + (0.055 * LV.heat * day).toFixed(3) + ')';
+      for (let i = 0; i < 12; i++) { const y = mod(i * 27 - t * 14, VH + 20) - 10; for (let x = 0; x < VW; x += 24) ctx.fillRect(x, Math.round(y + Math.sin(t * 5 + x * 0.05 + i) * 2.5), 24, 2); }
+    }
+    if (LV.rain > 0.02) {
+      const k = LV.rain, n = Math.round(150 * k * N0), sl = 0.18 + 0.45 * LV.wind;
+      ctx.fillStyle = 'rgba(200,216,238,' + (0.5 - 0.15 * nt).toFixed(3) + ')';
+      for (let i = 0; i < n; i++) {
+        const sp = 300 + hsh(i, 10, 601) * 170, len = 6 + ((hsh(i, 11, 601) * 6) | 0), x = Math.round(mod(hsh(i, 12, 601) * WW + t * sp * sl, WW) - 20), y = Math.round(mod(hsh(i, 13, 601) * HH + t * sp, HH) - 20), h2_ = len >> 1;
+        ctx.fillRect(x, y, 1, h2_); ctx.fillRect(x + 1, y + h2_, 1, len - h2_);
+      }
+      ctx.fillStyle = 'rgba(215,228,244,0.4)';
+      for (let i = 0; i < (lite ? 14 : 34) * k; i++) { const pe = 0.45 + hsh(i, 14, 601) * 0.4, u = t / pe + hsh(i, 15, 601), ph = u % 1, cy_ = u | 0; if (ph > 0.4) continue; const sx = Math.round(hsh(i, cy_, 616) * VW), sy = Math.round(hsh(i, cy_, 617) * VH), r = ph < 0.18 ? 1 : 2; ctx.fillRect(sx - r, sy, 1, 1); ctx.fillRect(sx + r, sy, 1, 1); ctx.fillRect(sx, sy - r, 1, 1); }
+    }
+    if (W.bolt > 0) { // блискавка
+      const b = W.bolt; if (!lite) { ctx.fillStyle = 'rgba(225,232,255,' + (0.55 * b * b).toFixed(3) + ')'; ctx.fillRect(0, 0, VW, VH); }
+      if (b > 0.45) { let x = W.boltX * VW; for (let y = 0, i = 0; y < VH * 0.62; y += 7, i++) { const nx = x + (hsh(i, 1, W.boltS) - 0.5) * 16; ctx.fillStyle = '#ffffff'; for (let j = 0; j < 7; j++) ctx.fillRect(Math.round(x + (nx - x) * j / 7), y + j, 2, 1); if (hsh(i, 2, W.boltS) > 0.8) { const s = hsh(i, 3, W.boltS) > 0.5 ? 1 : -1; ctx.fillStyle = '#cfd8ff'; for (let j = 0; j < 14; j++) ctx.fillRect(Math.round(nx + s * j * 0.9), y + j, 1, 1); } x = nx; } }
+    }
+    ctx.restore();
+  }
+  // табличка «погода змінилась» під верхньою панеллю; без тексту хвилі поверх
+  function drawPlate(ctx) {
+    const p = W.plate, u = G.ui && G.ui.gfx; if (!p || !u || !u.text || G.state !== 'play') return;
+    const VW = G.cfg.VIEW_W, a = Math.min(1, p.t / 0.25, (3.6 - p.t) / 0.4), nt = isNight() && (p.k === 'sun' || p.k === 'clear'), n = W.name(p.k, nt), m = nt ? 'Небо чисте. Місяць світить.' : MSG[p.k], w = Math.max(u.measure(n, 12), u.measure(m, 8)) + 40, x = Math.round(VW / 2 - w / 2), y = Math.round(68 - (1 - a) * 8);
+    ctx.save(); ctx.globalAlpha = Math.max(0, a);
+    ctx.fillStyle = 'rgba(16,8,22,0.8)'; ctx.fillRect(x, y, w, 30); ctx.fillStyle = '#8fc7e4'; ctx.fillRect(x, y, 2, 30);
+    W.icon(ctx, p.k, x + 8, y + 7, nt);
+    u.text(ctx, n, x + 32, y + 4, { size: 12, color: '#fde98f', outline: '#1a0e20' }); u.text(ctx, m, x + 32, y + 19, { size: 8, color: '#e8dcc8' });
+    ctx.restore();
+  }
+  // піктограма 16×16
+  W.icon = (c, k, x, y, night) => {
+    const R = (col, a, b, w, h) => { c.fillStyle = col; c.fillRect(x + a, y + b, w, h); };
+    const cloud = (m, d) => { R(d, 1, 6, 14, 4); R(m, 3, 3, 6, 6); R(m, 7, 1, 5, 7); R(m, 1, 6, 14, 3); };
+    if (night && (k === 'sun' || k === 'clear')) { const m = '#fbf0c0'; R(m, 5, 1, 5, 2); R(m, 3, 3, 5, 3); R(m, 2, 5, 5, 6); R(m, 3, 10, 6, 3); R(m, 5, 12, 7, 2); R(m, 10, 10, 3, 2); R('#ffffff', 12, 3, 1, 1); R('#ffffff', 14, 6, 1, 1); return; }
+    if (k === 'sun' || k === 'clear' || k === 'heat') { const m = k === 'heat' ? '#ff9a3a' : '#ffd23a'; R(m, 5, 4, 6, 8); R(m, 4, 5, 8, 6); R('#fff2a8', 6, 5, 2, 2); for (const q of [[7, 0, 2, 2], [7, 14, 2, 2], [0, 7, 2, 2], [14, 7, 2, 2], [2, 2, 2, 2], [12, 2, 2, 2], [2, 12, 2, 2], [12, 12, 2, 2]]) R(m, q[0], q[1], q[2], q[3]); }
+    else if (k === 'rain' || k === 'thunder' || k === 'slush') { cloud(k === 'thunder' ? '#8a90a8' : '#c8d0dc', '#6a7088'); if (k === 'thunder') { R('#ffe25a', 8, 9, 3, 3); R('#ffe25a', 6, 11, 4, 2); R('#ffe25a', 6, 13, 2, 3); } else { R('#6fb0ea', 3, 11, 1, 3); R('#6fb0ea', 7, 12, 1, 3); R(k === 'slush' ? '#ffffff' : '#6fb0ea', 11, 11, 1, 3); } }
+    else if (k === 'fog') { for (let i = 0; i < 5; i++) R(i & 1 ? '#b8c2d0' : '#e2e8f0', i & 1 ? 3 : 0, 2 + i * 3, 13, 2); }
+    else if (k === 'wind' || k === 'dust') { const m = k === 'dust' ? '#d8a860' : '#cfe1ec'; R(m, 0, 4, 11, 2); R(m, 10, 1, 2, 4); R(m, 3, 8, 13, 2); R(m, 0, 12, 9, 2); R(m, 8, 13, 2, 3); }
+    else { if (k !== 'frost') cloud('#c8d0dc', '#8a94a8'); const y0 = k === 'frost' ? 4 : 11, f = '#ffffff'; if (k === 'frost') { R('#bfe4ff', 7, 0, 2, 16); R('#bfe4ff', 0, 7, 16, 2); R(f, 3, 3, 2, 2); R(f, 11, 3, 2, 2); R(f, 3, 11, 2, 2); R(f, 11, 11, 2, 2); } else { R(f, 3, y0, 2, 2); R(f, 8, y0 + 2, 2, 2); R(f, 12, y0, 2, 2); } }
+  };
+  function drawScreenK(ctx, k, al) {
+    if (k !== 'slush' && k !== 'frost' && k !== 'fog') return;
+    const VW = G.cfg.VIEW_W, VH = G.cfg.VIEW_H, t = rt();
+    ctx.save(); ctx.globalAlpha = al;
+    if (k === 'fog') { drawFog(ctx, VW, VH, t, al); ctx.restore(); return; }
     if (k === 'slush') {
       ctx.fillStyle = 'rgba(70,85,105,0.08)'; ctx.fillRect(0, 0, VW, VH);
       ctx.strokeStyle = 'rgba(210,222,238,0.28)'; ctx.lineWidth = 1; ctx.beginPath();
-      for (let i = 0; i < 70; i++) {
+      for (let i = 0, n = G.fxLite && G.fxLite() ? 34 : 70; i < n; i++) {
         const sp = 0.8 + hsh(i, 1, 91) * 0.6, x = (hsh(i, 2, 91) * (VW + 40) + t * 40 * sp) % (VW + 40) - 20, y = (hsh(i, 3, 91) * VH + t * 260 * sp) % (VH + 20) - 10;
         ctx.moveTo(Math.round(x), Math.round(y)); ctx.lineTo(Math.round(x - 2), Math.round(y + 6));
       }
       ctx.stroke();
     } else { // мороз: холодний синюватий відтінок і іній по краях екрана
+      if (G.fxLite && G.fxLite()) { ctx.restore(); return; }
       ctx.fillStyle = 'rgba(150,190,240,0.07)'; ctx.fillRect(0, 0, VW, VH);
       const g = ctx.createRadialGradient(VW / 2, VH / 2, VH * 0.45, VW / 2, VH / 2, VW * 0.62);
       g.addColorStop(0, 'rgba(230,242,255,0)'); g.addColorStop(1, 'rgba(230,242,255,0.22)');
@@ -56656,10 +58171,42 @@ G.RU = {
     ctx.restore();
   }
 
+  // туман: два шари м'яких пасом, що повільно пливуть, + молочна завіса, прозоріша біля героя
+  let fogTex = null;
+  function fogTexture() {
+    if (fogTex) return fogTex;
+    const w = 256, h = 144, c = G.util.makeCanvas(w, h), g = c.getContext('2d');
+    for (let i = 0; i < 70; i++) {
+      const x = hsh(i, 1, 501) * w, y = hsh(i, 2, 501) * h, r = 14 + hsh(i, 3, 501) * 34;
+      for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
+        const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        gr.addColorStop(0, 'rgba(228,234,240,' + (0.22 + hsh(i, 4, 501) * 0.2).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(228,234,240,0)');
+        g.fillStyle = gr; g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      }
+    }
+    fogTex = c; return c;
+  }
+  function drawFog(ctx, VW, VH, t, al) {
+    const tex = fogTexture(), sc = Math.max(VW / tex.width, VH / tex.height) * 1.25;
+    const tw = tex.width * sc, th = tex.height * sc, cam = G.camera || { x: 0, y: 0 };
+    const lite = G.fxLite && G.fxLite(); // телефон: один шар туману замість завіси + двох шарів + градієнта
+    if (!lite) { ctx.fillStyle = 'rgba(205,214,224,0.30)'; ctx.fillRect(0, 0, VW, VH); }
+    for (let L = 0; L < (lite ? 1 : 2); L++) {
+      const sp = L ? 9 : 5, par = L ? 0.6 : 0.35;
+      const ox = -(((t * sp + cam.x * par) % tw) + tw) % tw, oy = -(((t * sp * 0.2 + cam.y * par) % th) + th) % th;
+      ctx.globalAlpha = (L ? 0.55 : 0.8) * al;
+      for (let x = ox; x < VW; x += tw) for (let y = oy; y < VH; y += th) ctx.drawImage(tex, Math.round(x), Math.round(y), Math.ceil(tw), Math.ceil(th));
+    }
+    ctx.globalAlpha = al; if (lite) return;
+    const g = ctx.createRadialGradient(VW / 2, VH / 2, VH * 0.18, VW / 2, VH / 2, VW * 0.6);
+    g.addColorStop(0, 'rgba(215,222,230,0)'); g.addColorStop(1, 'rgba(215,222,230,0.55)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  }
+
   function hook() {
     if (G.world && G.world.drawGround && !G.world._weatherGround) {
       const o = G.world.drawGround;
-      G.world.drawGround = function (ctx, r) { const res = o.apply(this, arguments); try { if (G.state === 'play' || G.state === 'pause') drawGroundFx(ctx, r); } catch (e) { /* */ } return res; };
+      G.world.drawGround = function (ctx, r) { const res = o.apply(this, arguments); try { if (G.state === 'play' || G.state === 'pause' || G.state === 'paused' || G.state === 'arrive') drawGroundFx(ctx, r); } catch (e) { /* */ } return res; };
       G.world._weatherGround = true;
     }
     if (G.missions && G.missions.drawScreenFx && !G.missions._weatherFx) {
@@ -56667,8 +58214,159 @@ G.RU = {
       G.missions.drawScreenFx = function (ctx, part) { if (part !== 'ui' && G.isWorldState && G.isWorldState()) { try { drawScreen(ctx); } catch (e) { /* */ } } return o.apply(this, arguments); };
       G.missions._weatherFx = true;
     }
+    if (G.modes && G.modes.drawHUD && !G.modes._weatherHud) { const o = G.modes.drawHUD; G.modes.drawHUD = function (ctx) { const r = o.apply(this, arguments); try { drawPlate(ctx); } catch (e) { /* */ } return r; }; G.modes._weatherHud = true; }
   }
+  { const o = G.tick; G.tick = function () { o.apply(this, arguments); try { if (G.isWorldState() && G.state !== 'paused') G.updateWeather(G.cfg.DT); } catch (e) { /* */ } }; }
   hook();
+})();
+
+
+/* ===== 94b_arrive.js ===== */
+// 94b_arrive.js — ВТЕЧА: поява в новому місці. Стан 'arrive':
+//   1) темрява, очі заплющені: «ДЕ Я?», назва крутиться «???». У цей час вантажиться все навколо героя (чанки, будинки,
+//      пробні кадри під чорним) — поки не готово, очі не розплющуються, тож далі нічого не гальмує;
+//   2) герой розплющує очі, назва зупиняється: КИЇВ / ЛЬВІВ / ОДЕСА, пора року, година, погода;
+//   3) поява скіна гравця — завжди повністю; потім гра.  G.arrive(env)
+(function () {
+  const G = window.G;
+  if (G.STATES.indexOf('arrive') < 0) G.STATES.push('arrive');
+  const w0 = G.isWorldState; G.isWorldState = (st) => (st || G.state) === 'arrive' || w0(st);
+  const CITY = { kyiv: ['КИЇВ', '#8fc7e4'], lviv: ['ЛЬВІВ', '#f7c948'], odesa: ['ОДЕСА', '#5ad0d8'] };
+  const SEAS = { winter: ['ЗИМА', '#cfe6ff'], spring: ['ВЕСНА', '#f7a8c8'], summer: ['ЛІТО', '#9be05a'], autumn: ['ОСІНЬ', '#f0963a'] };
+  const PART = { dawn: 'СВІТАНОК', day: 'ДЕНЬ', evening: 'ВЕЧІР', night: 'НІЧ' };
+  const DARK = 0.9, LOAD_MAX = 4.5, NAME_T = 0.8, SHOW = 2.2, TAIL = 0.5, ZOOM = 1.45; // с
+  let A = null;
+  const sfx = (n, o) => { try { G.audio.sfx(n, o); } catch (e) { /* */ } };
+  const ez = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * t * (t * (t * 6 - 15) + 10); };
+  // місце появи: поруч зі стартом (краще праворуч), де героя й анімацію скіна ніщо не закриває — ні білизна, ні дерево, ні дах
+  // o: R — радіус (тайли), mx/up/dn — чисте місце навколо точки (px), tw/th — вільні тайли вбік/вгору, ok — які тайли годяться
+  G.clearSpot = clearSpot;
+  function clearSpot(p, o) {
+    o = o || {};
+    const W = G.world, D = W && W._debug, T = G.cfg.TILE; if (!D || !D.propSprite) return null;
+    const x0 = Math.floor(p.x / T), y0 = Math.floor(p.y / T), R = o.R || 16, tw = o.tw || 1, th = o.th || 1, bl = [];
+    const near = (x, y, w, h) => x < (x0 + R + 4) * T && x + w > (x0 - R - 4) * T && y < (y0 + R + 14) * T && y + h > (y0 - R - 8) * T;
+    for (const q of W.props || []) {
+      if (!near(q.x * T, q.y * T - 60, q.w * T, q.h * T + 60)) continue;
+      let r = null; try { r = D.propSprite(q); } catch (e) { /* */ }
+      bl.push(r && r.img ? [q.x * T + r.dx, q.y * T + r.dy, r.img.width, r.img.height] : [q.x * T, q.y * T, q.w * T, q.h * T]);
+    }
+    for (const t of D.trees || []) { const x = t.x * T + 8, y = t.y * T + 12; if (near(x - 20, y - 60, 40, 60)) bl.push([x - 20, y - 60, 40, 62]); }
+    for (const b of D.lamps || []) if (b.x != null && near(b.x - 4, b.y - 50, 8, 50)) bl.push([b.x - 4, b.y - 50, 8, 50]);
+    for (const b of (W._wk && W._wk.buildings) || []) { const h = b._bmp ? b._bmp.height : (b.h + 5) * T; if (near(b.x * T, (b.y + b.h) * T - h, b.w * T, h)) bl.push([b.x * T, (b.y + b.h) * T - h, b.w * T, h]); }
+    const cand = [];
+    for (let ty = y0 - R; ty <= y0 + R; ty++) for (let tx = x0 - R; tx <= x0 + R; tx++) {
+      const x = tx * T + T / 2, y = ty * T + T / 2, dx = tx - x0, d = Math.hypot(dx, (ty - y0) * 1.3) - (dx > 0 && !o.tw ? 2 : 0);
+      if (/road|crosswalk|water|rail|tram|parking/.test(W.typeAt(x, y) || '')) continue;
+      let ok = true;
+      for (let j = -th; j <= 1 && ok; j++) for (let i = -tw; i <= tw; i++) if ((o.ok && !o.ok.test(W.typeAt(x + i * T, y + j * T) || '')) || W.solidBox(tx + i, ty + j) !== null) { ok = false; break; }
+      if (!ok) continue;
+      const c = (mx, up, dn) => bl.some((b) => b[0] < x + mx && b[0] + b[2] > x - mx && b[1] < y + dn && b[1] + b[3] > y - up);
+      if (c(o.mx || 20, o.up || 46, o.dn || 10)) continue;           // сам герой — завжди відкритий
+      cand.push([d + (c((o.mx || 20) + 18, (o.up || 46) + 18, (o.dn || 10) + 14) ? 5 : 0), x, y]); // навколо теж вільно — краще
+    }
+    cand.sort((a, b) => a[0] - b[0]);
+    for (const q of cand.slice(0, 12)) { // лише те, куди від старту можна дійти
+      if (Math.hypot(q[1] - p.x, q[2] - p.y) < T) return q;
+      let L = null; try { L = W.path({ x: p.x, y: p.y }, { x: q[1], y: q[2] }, { maxNodes: 4000 }); } catch (e) { /* */ }
+      if (L && L.length) return q;
+    }
+    return null;
+  }
+  G.arrive = function (env) {
+    try { const p = G.player, q = p && clearSpot(p); G._arriveSpot = q; if (q) { p.x = q[1]; p.y = q[2]; if (p.px != null) { p.px = p.x; p.py = p.y; } } } catch (e) { console.warn('arrive spot', e); }
+    A = { env, d: 0, t: -1, spun: -1, dry: 0, fast: 0, lf: 0, r0: 0, end: 99, done: false }; // d — час у темряві, t — час від розплющення (−1 — ще темно)
+    G.arriveHold = true; G.arriveShow = false;
+    G.setState('arrive');
+  };
+  function clear() { G.arriveHold = false; G.arriveShow = false; }
+  function go() { if (!A || A.done) return; A.done = true; if (G.player) G.camera.follow(G.player, true); G.camera.setZoom(1); G.setState('play'); clear(); A = null; }
+  G.events.on('run:end', () => { clear(); A = null; });
+  const ready = () => A.d >= DARK && (A.dry >= 14 || (A.dry >= 5 && A.fast >= 3) || A.d > LOAD_MAX || (A.r0 && performance.now() - A.r0 > LOAD_MAX * 1000));
+  // місто живе, поки герой прокидається: машини, перехожі, світлофори (ТЦК і хвилі ще стоять)
+  function life(dt) {
+    try { for (const m of [G.world, G.traffic, G.npcs]) if (m && m.update) m.update(dt); G.physics.step(dt); G.removeDead(); } catch (e) { console.error('arrive life', e); }
+  }
+  G.scenes.arrive = {
+    enter() { if (G.audio && G.audio.music) G.audio.music('calm'); },
+    update(dt) {
+      if (!A || !G.player) { clear(); G.setState('play'); return; }
+      const p = G.player, c = G.camera, D = G.cfg.DT;
+      try { if (A.d === 0 && document.getElementById('boot') && !document.documentElement.classList.contains('booted') && (A.w = (A.w || 0) + D) < 6) return; } catch (e) { /* */ } // чекаємо, поки зникне заставка завантаження
+      c.follow(p, true);
+      if (A.t < 0) {
+        A.d += D; c.setZoom(ZOOM, true); c.update(dt);
+        const s = Math.floor(A.d * 9); if (A.d > 0.5 && s !== A.spun) { A.spun = s; sfx('click', { vol: 0.5 }); }
+        if (ready()) { A.t = 0; }
+        return;
+      }
+      A.t += D; life(dt);
+      if (A.t >= NAME_T && !A.hit) { A.hit = true; sfx('announce'); }
+      if (A.t < SHOW - 0.35 && A.t > 0.2 && (G.input.pressed('confirm') || G.input.pressed('attack') || (G.input.mouse && G.input.mouse.clicked))) A.t = SHOW - 0.35; // дотик — швидше розплющити очі; поява скіна не пропускається
+      if (A.t >= SHOW && !A.show) {
+        A.show = true; G.arriveHold = false; G.arriveShow = true;
+        const a = G.bossLoot && G.bossLoot.introNow ? G.bossLoot.introNow() : 0, b = G.cases && G.cases.spDur ? G.cases.spDur(p.skin) : 0;
+        A.end = SHOW + Math.max(1, a, b) + 0.35;
+      }
+      if (A.t >= A.end) c.setZoom(1); // камера плавно відходить
+      c.update(dt);
+      if (A.t >= A.end + TAIL) go();
+    },
+    draw(ctx) {
+      if (!A) return;
+      const VW = G.cfg.VIEW_W, VH = G.cfg.VIEW_H, t = A.t, u = G.ui && G.ui.gfx, E = A.env, p = G.player;
+      if (t < 0) { // завантаження під заплющеними очима
+        const W = G.world, n0 = performance.now();
+        if (p && W && W.preWarm) {
+          const L = W.warmLeft ? W.warmLeft(p.x, p.y) : { left: 0, tot: 1 };
+          A.k = Math.max(A.k || 0, 1 - L.left / Math.max(1, L.tot));
+          if (L.left > 0 && A.d < LOAD_MAX - 0.5 && (!A.r0 || n0 - A.r0 < LOAD_MAX * 1000 - 500)) W.preWarm(p.x, p.y, 45); // екран майже нерухомий — можна брати більше часу
+          else { // пробні кадри: спрайти людей і машин, світло, погода, HUD — усе будується зараз, а не на очах
+            if (A.lf && n0 - A.lf < 26) A.fast++; else A.fast = 0;
+            try { if (A.dry % 4 === 0) G.camera.setZoom(1, true); G.drawPlay(ctx); if (G.missions && G.missions.drawScreenFx) G.missions.drawScreenFx(ctx, 'fx'); } catch (e) { /* */ }
+            G.camera.setZoom(ZOOM, true); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; A.dry++;
+          }
+        }
+        A.lf = n0; if (!A.r0) A.r0 = n0;
+        ctx.fillStyle = '#07040c'; ctx.fillRect(0, 0, VW, VH);
+      } else {
+        G.drawWorld(ctx);
+        if (G.missions && G.missions.drawScreenFx) G.missions.drawScreenFx(ctx, 'fx');
+        // повіки: кліпнув, ще раз, і розплющив
+        const blink = t < 0.4 ? 0.2 * ez(t / 0.4) : t < 0.65 ? 0.2 * (1 - ez((t - 0.4) / 0.25)) : t < 1.05 ? 0.42 * ez((t - 0.65) / 0.4) : t < 1.2 ? 0.42 - 0.3 * ez((t - 1.05) / 0.15) : 0.12 + 0.88 * ez((t - 1.2) / 0.55);
+        if (blink < 1) {
+          const st = 8, h0 = VH / 2 * blink, mid = Math.round(VH / 2);
+          ctx.fillStyle = '#07040c';
+          for (let x = 0; x < VW; x += st) { const q = (x + st / 2 - VW / 2) / (VW / 2), h = Math.round(h0 * (1.35 - 0.6 * q * q) + (blink > 0.9 ? (blink - 0.9) * 10 * 90 : 0)); if (h < mid) { ctx.fillRect(x, 0, st, mid - h); ctx.fillRect(x, mid + h, st, VH); } }
+        }
+      }
+      const out = t < A.end ? 1 : Math.max(0, 1 - (t - A.end) / TAIL);
+      const bar = Math.round(22 * out); ctx.fillStyle = '#07040c'; ctx.fillRect(0, 0, VW, bar); ctx.fillRect(0, VH - bar, VW, bar);
+      if (!u || !u.text) return;
+      ctx.save();
+      const TT = t < 0 ? A.d : 9;
+      if (t < 0.4) { ctx.globalAlpha = Math.max(0, Math.min(1, A.d / 0.4, t < 0 ? 1 : (0.4 - t) / 0.3)); u.text(ctx, 'ДЕ Я' + '?..'.slice(0, 1 + Math.floor(G.realTime * 2.5) % 3), VW / 2, VH - 66, { size: 16, align: 'center', color: '#fbf6ea', outline: '#1a0e20' }); }
+      const C = CITY[G.city || 'kyiv'], fin = t >= NAME_T, names = ['КИЇВ', '? ? ?', 'ЛЬВІВ', '? ? ?', 'ОДЕСА', '? ? ?'];
+      const y = Math.round(t < 0 ? VH * 0.34 : VH * 0.34 - (VH * 0.34 - 44) * ez(t / 0.9)), a = Math.min(1, TT / 0.5) * (t > SHOW - 0.3 ? Math.max(0, 1 - (t - SHOW + 0.3) / 0.35) : 1) * out; // напис угорі — і зникає перед появою скіна
+      if (a > 0) {
+        ctx.globalAlpha = a;
+        const nm = fin ? C[0] : names[A.spun < 0 ? 1 : (A.spun + (t > 0 ? Math.floor(t * 9) : 0)) % 6], pk = fin ? Math.max(0, 1 - (t - NAME_T) / 0.22) : 0, sc = 1 + pk * 0.6;
+        u.text(ctx, fin ? 'НОВА КАРТА' : 'НЕВІДОМЕ МІСЦЕ', VW / 2, y - 18, { size: 10, align: 'center', color: '#e8dcc8', outline: '#1a0e20' });
+        ctx.save(); ctx.translate(VW / 2, y + 15); ctx.scale(sc, sc); u.text(ctx, nm, 0, -16, { size: 32, align: 'center', color: fin ? C[1] : '#7a7290', outline: '#1a0e20', shadow: true }); ctx.restore();
+        if (fin) {
+          const m = Math.round(E.start) % 1440, hh = Math.floor(m / 60), mm = m % 60, S = SEAS[E.season], W = G.weather;
+          const chips = [[S[0], S[1]], [PART[E.part] + ' ' + hh + ':' + (mm < 10 ? '0' : '') + mm, '#fde98f'], [W && W.name ? W.name(E.weather, E.part === 'night') : '', '#8fc7e4', E.weather]];
+          const wd = chips.map((q) => u.measure(q[0], 10) + 16 + (q[2] ? 20 : 0)), tot = wd.reduce((q, b) => q + b, 0) + 12; let x = Math.round(VW / 2 - tot / 2);
+          chips.forEach((q, i) => {
+            const k = ez((t - NAME_T - 0.2 - i * 0.15) / 0.25), yy = y + 38 + Math.round((1 - k) * 10);
+            if (k > 0) { ctx.globalAlpha = a * k; ctx.fillStyle = 'rgba(16,8,22,0.82)'; ctx.fillRect(x, yy, wd[i], 20); ctx.fillStyle = q[1]; ctx.fillRect(x, yy + 18, wd[i], 2); if (q[2]) W.icon(ctx, q[2], x + 6, yy + 1, E.part === 'night'); u.text(ctx, q[0], x + 8 + (q[2] ? 20 : 0), yy + 4, { size: 10, color: q[1] }); }
+            x += wd[i] + 6;
+          });
+        }
+      }
+      ctx.restore();
+    },
+  };
 })();
 
 
@@ -57321,12 +59019,12 @@ G.RU = {
     legend: ['l_zhar', 'l_hurt', 'l_perun'],
   };
   const RAR_OF = {}; for (const r in CASE_POOL) for (const id of CASE_POOL[r]) RAR_OF[id] = r;
-  Object.assign(RAR_OF, { s_biznes: 'rare', s_banduryst: 'epic', s_odesa: 'epic', s_angel: 'legend', s_mil: 'legend' });
+  Object.assign(RAR_OF, { boss_kushch: 'legend', boss_vodiy: 'legend', s_biznes: 'rare', s_banduryst: 'epic', s_odesa: 'epic', s_angel: 'legend', s_mil: 'legend' });
   const ODDS = [['common', 58], ['rare', 28], ['epic', 10], ['legend', 4]];
   const RAR = { common: ['ЗВИЧАЙНИЙ', '#b4abb2', '180,171,178'], rare: ['РІДКІСНИЙ', '#4aa3ff', '74,163,255'], epic: ['ЕПІЧНИЙ', '#c08af0', '192,138,240'], legend: ['ЛЕГЕНДАРНИЙ', '#ffc830', '255,200,48'] };
   const REFUND = { common: 150, rare: 400, epic: 1000, legend: 3000 };
   const PRICE = 2500;
-  const LEG_RGB = { l_zhar: '255,120,30', l_hurt: '150,220,255', l_perun: '170,200,255', s_angel: '255,250,215', s_mil: '255,205,50' };
+  const LEG_RGB = { boss_kushch: '120,220,90', boss_vodiy: '110,160,255', l_zhar: '255,120,30', l_hurt: '150,220,255', l_perun: '170,200,255', s_angel: '255,250,215', s_mil: '255,205,50' };
   const EPIC_FX = { e_kosmonavt: '#bfe8ff', e_lytsar: '#ffe9a0', e_pirat: '#ffd23a', e_rok: '#ff5a5a', s_banduryst: '#ffd23a', s_odesa: '#ffffff' };
 
   try {
@@ -57417,6 +59115,8 @@ G.RU = {
         }
       }
       if (id === 'l_zhar' && F.mv > 0.2) { F.acc += dt; while (F.acc > 0.03) { F.acc -= 0.03; F.parts.push({ x: x + rnd(-3, 3), y: yb - rnd(0, 3), vx: rnd(-6, 6), vy: rnd(-20, -8), life: rnd(0.3, 0.6), max: 0.6, k: 'fire' }); } }
+      if (id === 'boss_vodiy' && F.mv > 0.2) { F.acc += dt; if (F.acc > 0.1) { F.acc = 0; F.prints.push({ x: x + (F.prints.length % 2 ? 1 : -3), y: yb, life: 1.4, c: '#2a2a30' }); F.parts.push({ x: x + rnd(-2, 2), y: yb - 2, vx: rnd(-8, 8), vy: rnd(-10, -4), life: 0.6, max: 0.6, k: 'smoke' }); } }
+      if (id === 'boss_kushch' && F.mv > 0.2) { F.acc += dt; if (F.acc > 0.12) { F.acc = 0; F.parts.push({ x: x + rnd(-6, 6), y: yc + rnd(-8, 4), vx: rnd(-6, 6), vy: rnd(-4, 4), g: 30, life: 1.2, max: 1.2, k: 'leaf', ph: rnd(0, 6) }); } }
       if ((id === 'l_hurt' || id === 's_mil') && F.mv > 0.2) { F.acc += dt; if (F.acc > 0.16) { F.acc = 0; F.prints.push({ x: x + (F.prints.length % 2 ? 1 : -3), y: yb, life: id === 'l_hurt' ? 2.6 : 1.6, c: id === 'l_hurt' ? '#d8f4ff' : '#ffd23a' }); } }
       ctx.restore(); return;
     }
@@ -57444,6 +59144,13 @@ G.RU = {
       if (Math.random() < 0.06) F.parts.push({ x: x + rnd(-6, 6), y: yc - 6, vx: rnd(-14, 14), vy: rnd(-46, -32), g: 110, life: 0.9, max: 0.9, k: 'coin', ph: rnd(0, 6) });
       for (const q of F.parts) { const w = Math.abs(Math.cos(t * 12 + q.ph)), al = Math.min(1, q.life * 2.5); px(ctx, '#ffd23a', q.x - w * 1.5, q.y - 1.5, Math.max(1, R(w * 3)), 3, al); px(ctx, '#fff6c0', q.x - w * 0.5, q.y - 1, 1, 1, al); }
       const ph = (t * 0.9) % 1; if (ph < 0.25) spark(ctx, '#ffffff', x + Math.sin(t * 7) * 4, yc - 4 + Math.cos(t * 5) * 5, 2, Math.sin(ph / 0.25 * Math.PI));
+    } else if (id === 'boss_kushch') {
+      if (Math.random() < 0.03) F.parts.push({ x: x + rnd(-7, 7), y: yc - rnd(4, 12), vx: rnd(-3, 3), vy: rnd(4, 9), life: 1.6, max: 1.6, k: 'leaf', ph: rnd(0, 6) });
+      for (const q of F.parts) { const w = Math.sin(t * 5 + q.ph) * 1.5, al = Math.min(1, q.life * 1.5); px(ctx, (q.ph | 0) % 2 ? '#6aaa3a' : '#4a8a2a', q.x + w, q.y, 2, 1, al); px(ctx, '#2a4e14', q.x + w + (w > 0 ? 2 : -1), q.y, 1, 1, al * 0.8); }
+      const ph = (t * 0.5) % 1; if (ph < 0.2) { const a = Math.sin(ph / 0.2 * Math.PI); px(ctx, '#ffffff', x - 2, yc - 5, 1, 1, a); px(ctx, '#ffffff', x + 2, yc - 5, 1, 1, a); }
+    } else if (id === 'boss_vodiy') {
+      for (const q of F.parts) { const k = q.life / q.max; px(ctx, k > 0.5 ? '#c8c8d0' : '#8a8a94', q.x, q.y, k > 0.5 ? 2 : 1, k > 0.5 ? 2 : 1, k * 0.7); }
+      const ph = (t * 0.6) % 1; if (ph < 0.25) spark(ctx, '#ffe27a', x + 4, yc + 2, 2, Math.sin(ph / 0.25 * Math.PI));
     } else if (EPIC_FX[id]) {
       const ph = (t * 0.7 + (o._cfxSeed || (o._cfxSeed = Math.random()))) % 1;
       if (ph < 0.3) spark(ctx, EPIC_FX[id], x + Math.sin(t * 3.1) * 6, yc - 3 + Math.cos(t * 2.3) * 6, 2, Math.sin(ph / 0.3 * Math.PI) * 0.9);
@@ -57451,7 +59158,8 @@ G.RU = {
     ctx.restore();
   }
   // ═══════════════ 4б. Поява (спавн) і удар — свої для кожного легендарного й епічного ═══════════════
-  const SP_DUR = { l_zhar: 1.5, l_hurt: 1.5, l_perun: 1.3, s_angel: 1.6, s_mil: 1.4 }, SP_HIDE = 0.32, ATK_DUR = 0.42;
+  const SP_DUR = { l_zhar: 1.5, l_hurt: 1.5, l_perun: 1.3, s_angel: 1.6, s_mil: 1.4, boss_kushch: 1.7, boss_vodiy: 2.0, boss_bocman: 1.9, boss_general: 0.01, boss_robot: 0.01 }, SP_HIDE = 0.32, ATK_DUR = 0.42;
+  const SP_HIDE_BY = { boss_kushch: 0.75, boss_vodiy: 0.95, boss_bocman: 0.98, boss_general: 0, boss_robot: 0 }, spHide = (id) => (id in SP_HIDE_BY ? SP_HIDE_BY[id] : SP_HIDE); // генерал і робот — поява з 91_bossloot, тут лише удар
   const spDur = (id) => SP_DUR[id] || 1.1;
   const hex2 = (c) => c; // кольори вже готові
   function startSpawn(o) { o._cfxSp = { t: 0, done: false }; const F = fxState(o); F.ap = []; }
@@ -57465,7 +59173,9 @@ G.RU = {
       if (q.k === 'fire') { const c = k > 0.65 ? '#fff6c0' : k > 0.4 ? '#ffc23a' : k > 0.2 ? '#ff6a1a' : '#8a2a10'; px(ctx, c, q.x, q.y, k > 0.5 ? 2 : 1, k > 0.5 ? 2 : 1, a); }
       else if (q.k === 'coin') { const w = Math.abs(Math.cos(G.realTime * 12 + q.ph)); px(ctx, '#ffd23a', q.x - w * 1.5, q.y - 1.5, Math.max(1, R(w * 3)), 3, a); px(ctx, '#fff6c0', q.x - w * 0.5, q.y - 1, 1, 1, a); }
       else if (q.k === 'shard') { const L = 3; for (let i = 0; i < L; i++) px(ctx, i === 0 ? '#ffffff' : '#9adcff', q.x - q.vx / 60 * i, q.y - q.vy / 60 * i, 1, 1, a); }
+      else if (q.k === 'leaf') { const w = Math.sin(G.realTime * 6 + q.ph) * 1.2; px(ctx, (q.ph | 0) % 2 ? '#6aaa3a' : '#4a8a2a', q.x + w, q.y, 2, 1, a); px(ctx, '#2a4e14', q.x + w + 2, q.y, 1, 1, a * 0.8); }
       else if (q.k === 'feather') { const w = Math.sin(G.realTime * 4 + q.ph) * 1.5; px(ctx, '#ffffff', q.x + w, q.y, 2, 1, a); px(ctx, '#e8dcb0', q.x + w + 2, q.y, 1, 1, a); }
+      else if (q.k === 'item') item(ctx, q.n, q.x, q.y, a, q.vx < 0);
       else spark(ctx, q.c, q.x, q.y, q.s || 1, a);
     }
   }
@@ -57482,8 +59192,73 @@ G.RU = {
   function glow(ctx, x, y, r, rgb, al) { ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(x, y, 0, x, y, Math.max(1, r)); g.addColorStop(0, 'rgba(' + rgb + ',' + Math.max(0, al) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)'); ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.globalCompositeOperation = 'source-over'; }
   const EPIC_RGB = { e_kosmonavt: '170,225,255', e_lytsar: '255,225,140', e_pirat: '255,205,60', e_rok: '255,90,90', s_banduryst: '255,205,60', s_odesa: '255,255,255' };
   // phase: 'back' (земля, стовпи) або 'front' (частинки, удари). menu — у вітрині кейса (менша висота блискавок)
+  // ── 4в. Тематичні появи й удари босових трофеїв: у кожного свій предмет (папери, пелюстки, ноти, бульбашки…) ──
+  const PAL = { K: '#16121a', W: '#ffffff', G: '#ffd23a', D: '#b87810', R: '#d8302f', B: '#3a6ae8', N: '#6a3a1c', L: '#c88a4a', S: '#b8c4d0', A: '#6a7684', P: '#ff8ab0', E: '#5aa83a', O: '#ff8a3a', T: '#5ad0d8', C: '#bfeaf4' };
+  const ITEM = {
+    gyra: ['.KKK.', 'KA.AK', 'KAAAK', 'AASAA', 'KAAAK'], paper: ['WWWW.', 'WAAWW', 'WWWWW', 'WAAAW', 'WWRRW'], shield: ['CSSSC', 'CWCCC', 'CCWCC', 'CCCWC', '.CCC.'], cross: ['.RRR.', 'RRWRR', 'RWWWR', 'RRWRR', '.RRR.'],
+    letter: ['WWWWWW', 'WAWWAW', 'WWAAWW', 'WWWWRW'], bean: ['.NN.', 'NLNN', 'NNLN', '.NN.'], sun: ['G.G.G', '.GGG.', 'GGWGG', '.GGG.', 'G.G.G'], bubble: ['.CC.', 'CW.C', 'C..C', '.CC.'], feather: ['..SS', '.SWS', 'SWS.', 'AS..'],
+    fish: ['A.SSS.', 'ASSSKS', 'ASSSSS', 'A.SSS.'], star: ['..G..', '.GWG.', 'GWWWG', '.GWG.', '..G..'], petal: ['.PR.', 'PRRR', '.RR.', '..E.'], note: ['..KK', '..KG', '..K.', 'KKK.', 'KKK.'],
+    broom: ['.L.', '.L.', 'GGG', 'GDG'], bag: ['.R.R.', 'R.R.R', 'RWWWR', 'RRRRR'], drone: ['A...A', '.AKA.', '.KRK.', 'A...A'], drop: ['..C..', '.CTC.', 'CTTTC', '.CCC.'], heart: ['P.P', 'PPP', '.P.'], wave: ['CC..', 'TTC.', 'BTTC'], glass: ['KKKKK', 'KWKWK'], medal: ['B.G', '.G.', 'GWG', '.G.'], bone: ['WS.WS', '.WWW.', 'WS.WS'], bolt: ['.GG', 'GG.', '.GG', 'GG.'], soap: ['.CC.', 'CWPC', 'CP.C', '.CC.'], yarn: ['.RR.', 'RPRR', 'RRPR', '.RR.'], key: ['GG...', 'G.GGG', 'GG.G.'], light: ['BBRR', 'WBRW'], leaf2: ['.E.', 'EEE', '.E.'],
+  };
+  const TH = { // i — предмети, c — кольори удару, st — стиль появи (лише в нових; у решти поява — з 91_bossloot), say — репліка
+    boss_oseledets: { i: ['gyra'], c: ['#ffffff', '#9aa6b4'], st: 'drop', say: 'Гирю тримай!', sf: 'impact' },
+    boss_buhh: { i: ['paper'], c: ['#ffffff', '#c8304a'], st: 'whirl', say: 'Звіт готовий!', sf: 'page' },
+    boss_shchyt: { i: ['shield'], c: ['#ffffff', '#9adcff'], st: 'drop', say: 'Щит — вперед!', sf: 'impact' },
+    boss_likar: { i: ['cross', 'heart'], c: ['#ffffff', '#ff5a6a'], st: 'whirl', say: 'Хто тут здоровий?', sf: 'pickup' },
+    boss_lystonosha: { i: ['letter'], c: ['#ffffff', '#ffd23a'], st: 'whirl', say: 'Вам лист!', sf: 'page' },
+    boss_pampuh: { i: ['bean'], c: ['#ffe0b0', '#8a4a20'], st: 'steam', say: 'Кави, прошу!', sf: 'hiss' },
+    boss_pakhlava: { i: ['sun'], c: ['#fff6c0', '#ffb03a'], st: 'rise', say: 'Сонечко пече!', sf: 'pickup' },
+    boss_tolik: { i: ['bubble', 'drop'], c: ['#ffffff', '#5ad0d8'], st: 'splash', say: 'Буль-буль!', sf: 'slip' },
+    boss_sonya: { i: ['feather'], c: ['#ffffff', '#b8c4d0'], st: 'whirl', say: 'Курли!', sf: 'coo' },
+    boss_kefal: { i: ['fish', 'drop'], c: ['#ffffff', '#7ac8e8'], st: 'splash', say: 'Свіжа кефаль!', sf: 'slip' },
+    boss_fima: { i: ['star'], c: ['#ffffff', '#ff5a5a'], st: 'rise', say: 'Шоб я так жив!', sf: 'pickup' },
+    boss_roza: { i: ['petal'], c: ['#ffffff', '#ff6a90'], st: 'whirl', say: 'Гірко!', sf: 'pickup' },
+    boss_kapel: { i: ['note'], c: ['#fff0c0', '#c8803a'], st: 'whirl', say: 'Музика!', sf: 'trumpet' },
+    boss_major: { i: ['medal'], c: ['#ffffff', '#8aa86a'] }, boss_rex: { i: ['bone'], c: ['#ffffff', '#e8a83a'] }, boss_spec: { i: ['glass'], c: ['#d8e0e8', '#4a5a6a'] }, boss_gryaz: { i: ['soap'], c: ['#ffffff', '#9ae0f0'] },
+    boss_babka: { i: ['yarn'], c: ['#ffffff', '#e05a7a'] }, boss_voenkom: { i: ['key'], c: ['#fff4c0', '#ffd23a'] }, boss_ligavi: { i: ['light'], c: ['#5a8aff', '#ff4a4a'] }, boss_dvirnyk: { i: ['broom'], c: ['#ffffff', '#ff8a3a'] },
+    boss_ohorona: { i: ['bag'], c: ['#ffffff', '#d8302f'] }, boss_dron: { i: ['drone'], c: ['#c8ffd0', '#3ad86a'] }, boss_santeh: { i: ['drop', 'wave'], c: ['#ffffff', '#5ab0ff'] }, boss_bloger: { i: ['heart'], c: ['#ffffff', '#ff6ab0'] },
+    boss_madam: { i: ['star'], c: ['#fff4c0', '#c86ae0'] }, boss_chorni: { i: ['glass'], c: ['#ffffff', '#3a3a4a'] }, mykolai: { i: ['star'], c: ['#ffffff', '#d8302f'] }, president: { i: ['bolt'], c: ['#fff6c0', '#ffc83c'] },
+  };
+  function item(ctx, name, x, y, a, flip) { const S = ITEM[name]; if (!S) return; const h = S.length, w = S[0].length, x0 = R(x - w / 2), y0 = R(y - h / 2); ctx.globalAlpha = Math.max(0, Math.min(1, a)); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const c = PAL[S[j][flip ? w - 1 - i : i]]; if (c) { ctx.fillStyle = c; ctx.fillRect(x0 + i, y0 + j, 1, 1); } } }
+  const thItem = (T, i) => T.i[i % T.i.length];
+  // висота / розтяг героя під час появи: [dy, sx, sy]
+  function thXf(id, t) {
+    const st = TH[id] && TH[id].st; if (!st) return null;
+    if (st === 'drop') { if (t < 0.42) { const k = t / 0.42; return [-(1 - k * k) * 110, 0.92, 1.1]; } if (t < 0.66) { const k = Math.sin((t - 0.42) / 0.24 * Math.PI); return [0, 1 + 0.28 * k, 1 - 0.28 * k]; } return null; }
+    if (t < 0.45) return null;
+    const k = Math.min(1, (t - 0.45) / 0.35), o2 = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
+    if (k >= 1) return null;
+    if (st === 'splash') return [-Math.sin(k * Math.PI) * 26, 1, 1];
+    return [0, 0.5 + 0.5 * o2, Math.max(0.05, o2)];
+  }
+  function thSpawn(ctx, id, o, F, S, x, yb, phase, menu) {
+    const T = TH[id], t = S.t, D = spDur(id), k = t / D, yc = yb - 12, st = T.st, hit = st === 'drop' ? 0.42 : 0.45;
+    const boom = !S.bm && t >= hit; if (boom && phase === 'front') S.bm = 1;
+    if (phase === 'back') {
+      if (st === 'drop') { if (t < hit) { ctx.globalAlpha = 0.15 + 0.35 * t / hit; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, yb, 3 + 7 * t / hit, 1.5 + 2 * t / hit, 0, 0, 6.29); ctx.fill(); } }
+      else if (st === 'splash') { const op = t < 0.3 ? t / 0.3 : Math.max(0, 1 - (t - 0.8) / 0.5); if (op > 0) { ctx.globalAlpha = 0.85 * Math.min(1, op); ctx.fillStyle = '#2a7a9a'; ctx.beginPath(); ctx.ellipse(x, yb, 13 * Math.min(1, op), 4.5 * Math.min(1, op), 0, 0, 6.29); ctx.fill(); ring(ctx, x, yb, 13 * Math.min(1, op), 4.5 * Math.min(1, op), '#bfeaf4', op, 1); ring(ctx, x, yb, 7 * ((t * 2) % 1) + 2, 2.4 * ((t * 2) % 1) + 0.6, '#ffffff', op * 0.7, 1); } }
+      else glow(ctx, x, yc, 22, '255,240,200', 0.4 * Math.max(0, 1 - k));
+      if (t > hit) { const q = Math.min(1, (t - hit) / 0.5); ring(ctx, x, yb, 5 + q * 26, 2 + q * 8, T.c[1], 1 - q, 2); ring(ctx, x, yb, 3 + q * 17, 1 + q * 5, T.c[0], (1 - q) * 0.8, 1); }
+      return;
+    }
+    if (st !== 'drop' && t < hit + 0.05) { // предмети злітаються вихором — і з них з'являється герой
+      const q = t / hit; for (let i = 0; i < 12; i++) { const a = i * 2.4 + t * 9, rr = 4 + (1 - q) * (22 + (i * 7) % 14), yy = yb - 2 - ((i * 5) % 12) * 2.1; if (st === 'splash') { if (i < 7) item(ctx, thItem(T, i), x + Math.sin(i * 2.4 + t * 5) * 9, yb - ((t * 1.7 + i / 7) % 1) * 20, q * 1.4); } else if (st === 'steam') px(ctx, i % 2 ? '#ffffff' : '#e8dccc', x + Math.sin(i * 1.9 + t * 6) * (5 + i * 0.7), yb - ((t * 1.6 + i / 12) % 1) * 34, 3, 3, 0.75 * q); else item(ctx, thItem(T, i), x + Math.cos(a) * rr, yy + Math.sin(a) * rr * 0.3, 0.3 + q); }
+      if (st === 'steam') for (let i = 0; i < 5; i++) { const a = i * 1.257 + t * 7, rr = 6 + (1 - q) * 22; item(ctx, 'bean', x + Math.cos(a) * rr, yc + Math.sin(a) * rr * 0.4, q * 1.3); }
+    }
+    if (boom) {
+      for (let i = 0; i < 16; i++) { const a = rnd(0, 6.283), v = rnd(35, 95); apPush(F, { k: 'item', n: thItem(T, i), x, y: st === 'drop' ? yb - 3 : yc, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - rnd(25, 60), g: 150, dr: 1.2, life: rnd(0.6, 1.0), max: 1 }); }
+      for (let i = 0; i < 14; i++) { const a = rnd(0, 6.283), v = rnd(40, 100); apPush(F, { k: 's', c: T.c[i & 1], x, y: st === 'drop' ? yb - 1 : yc, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.45, dr: 3, life: 0.5, max: 0.5 }); }
+      if (!menu) { try { if (G.ui && G.ui.bubble && (G.state === 'play' || G.arriveShow)) G.ui.bubble(o, T.say, 1500); } catch (e) { /* */ } }
+    }
+  }
+  function thAtk(ctx, id, F, x, yc, hx, hy, fx0, fy0, ang, k, first, hits) {
+    const T = TH[id], ix = hx + fx0 * (6 + k * 14), iy = hy + fy0 * (4 + k * 10);
+    if (k < 1) { slash(ctx, x, yc, ang, 12, k, T.c[0], T.c[1], 2); item(ctx, thItem(T, 0), ix, iy, 1.6 * (1 - k)); if (hits > 0) ring(ctx, hx + fx0 * 9, hy + fy0 * 6, 2 + k * 11, 1 + k * 6, T.c[1], 1 - k, 1); }
+    if (first) for (let i = 0; i < (hits > 0 ? 9 : 5); i++) { const a = ang + rnd(-0.6, 0.6), v = rnd(50, 115); apPush(F, { k: i % 2 ? 'item' : 's', n: thItem(T, i), c: T.c[1], x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.75 - 15, g: 130, dr: 2.5, life: rnd(0.3, 0.5), max: 0.5 }); }
+  }
   function spawnFx(ctx, id, o, F, x, yb, phase, dt, menu) {
     const S = o._cfxSp; if (!S || S.done) return;
+    if (!S.snd && spDur(id) > 0.1) { S.snd = 1; try { G.audio.spawnSfx(id, menu ? {} : { x, y: yb }); } catch (e) { /* */ } } // власний звук появи (20b_spawn_sounds)
     if (phase === 'back') { S.t += dt; if (S.t > spDur(id)) { S.done = true; return; } }
     const t = S.t, D = spDur(id), k = t / D, yc = yb - 12, H = menu ? 46 : 90;
     const once = (key) => { if (S[key]) return false; S[key] = 1; return true; };
@@ -57513,7 +59288,7 @@ G.RU = {
         for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28 + 0.3, r = 6 + kk * 22; px(ctx, '#3a4a6a', x + Math.cos(a) * r, yb + Math.sin(a) * r * 0.3, 2, 1, (1 - kk) * 0.8); } // тріщини
       } else {
         if (t < 0.3) { const al = t < 0.08 ? 1 : 1 - (t - 0.08) / 0.22; zig(ctx, x + rnd(-2, 2), yb - H * 1.3, x, yb - 2, 10, 5, '#ffffff', '#7ab8ff', al); zig(ctx, x + rnd(-3, 3), yb - H * 1.3, x, yb - 2, 8, 7, '#bfe8ff', null, al * 0.7); }
-        if (once('b')) { for (let i = 0; i < 34; i++) { const a = rnd(3.3, 6.1), v = rnd(40, 120); apPush(F, { k: 's', c: Math.random() < 0.5 ? '#ffffff' : '#9ad0ff', s: Math.random() < 0.3 ? 2 : 1, x, y: yb - 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 160, life: rnd(0.4, 0.9), max: 0.9 }); } if (!menu) { try { sfx('impact', { vol: 0.5, pitch: 0.7, x, y: yb }); } catch (e) { /* */ } } }
+        if (once('b')) { for (let i = 0; i < 34; i++) { const a = rnd(3.3, 6.1), v = rnd(40, 120); apPush(F, { k: 's', c: Math.random() < 0.5 ? '#ffffff' : '#9ad0ff', s: Math.random() < 0.3 ? 2 : 1, x, y: yb - 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 160, life: rnd(0.4, 0.9), max: 0.9 }); }  }
         if (t > 0.3 && t < 1.1 && Math.random() < 0.35) { const a = rnd(0, 6.28); zig(ctx, x + Math.cos(a) * 4, yc + Math.sin(a) * 6, x + Math.cos(a) * 13, yc + Math.sin(a) * 12, 3, 2, '#bfe8ff', null, 0.9); }
       }
     } else if (id === 's_angel') {
@@ -57532,6 +59307,70 @@ G.RU = {
         if (once('b')) for (let i = 0; i < 30; i++) { const a = rnd(-2.6, -0.5), v = rnd(50, 110); apPush(F, { k: 'coin', ph: rnd(0, 6), x, y: yb - 4, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 200, life: rnd(0.8, 1.3), max: 1.3 }); }
         if (t < 0.9 && Math.random() < 0.3) spark(ctx, '#ffffff', x + rnd(-10, 10), yc + rnd(-10, 8), 2, 1);
       }
+    } else if (id === 'boss_kushch') { // з землі проростає кущ, тремтить і вибухає листям — а там ти
+      if (phase === 'back') {
+        if (t < 0.25) { const kk = t / 0.25; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28 + 0.4, r = 3 + kk * 12; px(ctx, '#4a3420', x + Math.cos(a) * r, yb + Math.sin(a) * r * 0.3, 2, 1, 0.9); } }
+        const gk = Math.min(1, Math.max(0, (t - 0.1) / 0.45)), sh = t > 0.5 && t < 0.75 ? Math.sin(t * 90) * 1.5 : 0;
+        if (t < 0.78) { const rx = Math.round(3 + gk * 10), ry = Math.round(2 + gk * 13), cy0 = yb - ry + 1, L = ['#2a4e14', '#3a6a1e', '#4a8a2a', '#6aaa3a'];
+          for (let yy = -ry; yy <= ry; yy++) for (let xx = -rx; xx <= rx; xx++) { const d = (xx * xx) / (rx * rx) + (yy * yy) / (ry * ry); if (d > 1 + (Math.abs(xx * 7 + yy * 13) % 5) * 0.06) continue; px(ctx, L[(Math.abs(xx * 3 + yy * 5) + (yy < -ry * 0.4 ? 2 : 0)) % 4], x + xx + sh, cy0 + yy, 1, 1, 1); }
+          if (gk >= 1) { px(ctx, '#ffffff', x - 3 + sh, cy0 - 2, 2, 2, 1); px(ctx, '#ffffff', x + 2 + sh, cy0 - 2, 2, 2, 1); px(ctx, '#141018', x - 2 + sh, cy0 - 1, 1, 1, 1); px(ctx, '#141018', x + 3 + sh, cy0 - 1, 1, 1, 1); } }
+        if (t > 0.75) { const kk = Math.min(1, (t - 0.75) / 0.6); ring(ctx, x, yb, 4 + kk * 26, 1.5 + kk * 8, '#6aaa3a', 1 - kk, 2); glow(ctx, x, yc, 26, '120,220,90', 0.5 * (1 - kk)); }
+      } else {
+        if (t > 0.75 && once('b')) { for (let i = 0; i < 46; i++) { const a = rnd(0, 6.28), v = rnd(40, 120); apPush(F, { k: 'leaf', ph: rnd(0, 6), x: x + rnd(-4, 4), y: yc + rnd(-6, 6), vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - rnd(10, 40), g: 60, dr: 2.2, life: rnd(0.9, 1.5), max: 1.5 }); }  }
+        if (t < 0.7 && Math.random() < 0.4) apPush(F, { k: 's', c: '#8a6a3a', x: x + rnd(-10, 10), y: yb - rnd(0, 2), vx: rnd(-10, 10), vy: rnd(-30, -10), g: 80, life: 0.4, max: 0.4 });
+      }
+    } else if (id === 'boss_vodiy') { // приїжджає бусик, гальмує з димом, двері — і ти вистрибуєш; бусик їде далі
+      const arrive = 0.55, stop = 0.95, leave = 1.25, far = menu ? 70 : 160;
+      let bx;
+      if (t < arrive) { const kk = t / arrive; bx = x - far + far * (1 - (1 - kk) * (1 - kk)); }
+      else if (t < leave) bx = x;
+      else { const kk = (t - leave) / (D - leave); bx = x + kk * kk * far * 1.3; }
+      const by = yb, al = t > D - 0.15 ? (D - t) / 0.15 : 1;
+      if (phase === 'back') {
+        if (t > arrive - 0.15) for (let i = 0; i < 26; i++) { const fa = 0.55 * (1 - i / 26) * Math.max(0, 1 - Math.max(0, t - stop) / 0.8); px(ctx, '#1a1a20', x - 26 - i, by - 1, 1, 1, fa); px(ctx, '#1a1a20', x + 8 - i, by - 1, 1, 1, fa); }
+      } else {
+        if (al > 0) {
+          const X = Math.round(bx - 22), sh = t > arrive && t < arrive + 0.2 ? Math.round(Math.sin((t - arrive) * 60)) : 0, Y = by - 22 + sh;
+          ctx.save(); ctx.globalAlpha = Math.max(0, al);
+          const r2 = (c, xx, yy, w, h) => { ctx.fillStyle = c; ctx.fillRect(X + xx, Y + yy, w, h); };
+          r2('#141018', -1, 3, 46, 16); r2('#141018', 28, 0, 16, 4); r2('#f2f0ea', 0, 4, 44, 14); r2('#f2f0ea', 29, 1, 14, 4);
+          r2('#d8dcdc', 0, 14, 44, 4); r2('#1e3a9a', 0, 11, 44, 2); r2('#ffd23a', 0, 13, 44, 1);
+          r2('#3a4a6a', 3, 6, 7, 4); r2('#3a4a6a', 12, 6, 7, 4); r2('#6a8ac8', 34, 3, 7, 6); r2('#9ac0f0', 35, 3, 2, 2);
+          const door = t > stop - 0.1 && t < leave ? 8 : 0; if (door) r2('#0a0a0e', 21, 5, 8, 12); r2('#3a4a6a', 21 + door, 6, 8, 4); r2('#c8ccd0', 21 + door, 10, 8, 1);
+          r2('#fff6c0', 43, 12, 2, 2); r2('#d8302f', -1, 12, 1, 2);
+          for (const wx of [8, 34]) { r2('#141018', wx - 3, 16, 7, 5); r2('#8a8a94', wx - 1, 17, 3, 3); }
+          ctx.restore();
+          if (t < arrive || t > leave) for (let i = 0; i < 3; i++) px(ctx, '#ffffff', X - 4 - i * 6 - rnd(0, 3), Y + 6 + i * 4, 4, 1, 0.5); // швидкість
+        }
+        if (t > arrive && once('brk')) { for (let i = 0; i < 22; i++) apPush(F, { k: 's', c: Math.random() < 0.5 ? '#c8c8d0' : '#8a8a94', s: 2, x: x - 18 + rnd(-6, 6), y: by - 2, vx: rnd(-50, -10), vy: rnd(-30, -5), dr: 2, life: rnd(0.5, 0.9), max: 0.9 });  }
+        if (t > stop && once('door')) {  }
+        if (t > spHide(id) - 0.02 && once('jump')) { for (let i = 0; i < 16; i++) { const a = rnd(3.4, 6.0), v = rnd(30, 70); apPush(F, { k: 's', c: '#d8d0c0', x, y: yb - 1, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.4, dr: 3, life: 0.5, max: 0.5 }); } for (let i = 0; i < 10; i++) apPush(F, { k: 'coin', ph: rnd(0, 6), x: x + rnd(-3, 3), y: yc, vx: rnd(-40, 40), vy: rnd(-70, -40), g: 200, life: 0.8, max: 0.8 }); }
+        if (t > leave && once('go')) {  }
+      }
+    } else if (id === 'boss_bocman') { // ПОСЕЙДОН: з-під землі б'є стовп морської води, хвиля обвалюється — а там ти з тризубом
+      const W1 = '#1a8aa8', W2 = '#3ad0e8', W3 = '#bff4ff', FO = '#ffffff';
+      if (phase === 'back') {
+        const pk = Math.min(1, t / 0.3); // калюжа-вир
+        ctx.globalAlpha = 0.85; ctx.fillStyle = W1; ctx.beginPath(); ctx.ellipse(x, yb, 3 + pk * 15, 1 + pk * 5, 0, 0, Math.PI * 2); ctx.fill();
+        for (let i = 0; i < 10; i++) { const a = t * 8 + i * 0.63, r = (3 + pk * 13) * (0.4 + (i % 3) * 0.25); px(ctx, i % 2 ? W3 : W2, x + Math.cos(a) * r, yb + Math.sin(a) * r * 0.33, 1, 1, 0.9 * (1 - k * 0.6)); }
+        if (t > 0.2 && t < 1.0) { // водяний стовп
+          const rk = Math.min(1, (t - 0.2) / 0.45), fall = t > 0.8 ? (t - 0.8) / 0.2 : 0, hh = (menu ? 30 : 52) * rk * (1 - fall * 0.7), ww = 9 + rk * 5 + fall * 10;
+          for (let yy = 0; yy < hh; yy++) { const wob = Math.sin(yy * 0.35 + t * 22) * 1.6, w = ww * (0.75 + 0.25 * Math.sin(yy * 0.2 + t * 9)) * (yy > hh - 6 ? (hh - yy) / 6 + 0.4 : 1);
+            px(ctx, W1, x - w / 2 + wob, yb - yy, w, 1, 0.9); px(ctx, W2, x - w / 2 + wob + 1, yb - yy, Math.max(1, w * 0.55), 1, 0.9); if ((yy + (t * 40 | 0)) % 5 === 0) px(ctx, W3, x - w / 4 + wob, yb - yy, 2, 1, 1); }
+          for (let i = 0; i < 6; i++) px(ctx, FO, x - ww / 2 + rnd(0, ww), yb - hh + rnd(-2, 2), 2, 1, 1); // піна на гребені
+          glow(ctx, x, yb - hh * 0.6, 26, '90,210,255', 0.45 * rk * (1 - fall));
+        }
+        if (t > 0.95) { const kk = Math.min(1, (t - 0.95) / 0.9); ring(ctx, x, yb, 5 + kk * 30, 2 + kk * 9, W2, 1 - kk, 2); ring(ctx, x, yb, 3 + kk * 18, 1 + kk * 6, FO, (1 - kk) * 0.8, 1); glow(ctx, x, yc, 30, '90,210,255', 0.55 * (1 - kk)); }
+      } else {
+        if (once('bell')) {  }
+        if (t > 0.2 && t < 0.85 && Math.random() < 0.7) apPush(F, { k: 's', c: Math.random() < 0.5 ? W3 : W2, x: x + rnd(-7, 7), y: yb - rnd(10, 45), vx: rnd(-25, 25), vy: rnd(-30, 10), g: 220, life: 0.5, max: 0.5 });
+        if (t > 0.95 && once('b')) {
+          for (let i = 0; i < 60; i++) { const a = rnd(3.2, 6.2), v = rnd(40, 140); apPush(F, { k: 's', c: [W1, W2, W3, FO][i % 4], s: Math.random() < 0.35 ? 2 : 1, x: x + rnd(-6, 6), y: yb - rnd(4, 30), vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, g: 260, life: rnd(0.6, 1.1), max: 1.1 }); }
+          for (let i = 0; i < 12; i++) apPush(F, { k: 'coin', ph: rnd(0, 6), x: x + rnd(-3, 3), y: yc, vx: rnd(-50, 50), vy: rnd(-90, -50), g: 220, life: 1, max: 1 }); // скарби з дна
+          
+        }
+      }
+    } else if (TH[id]) { if (TH[id].st) thSpawn(ctx, id, o, F, S, x, yb, phase, menu);
     } else { // епічні: кольоровий портал на землі й стовп іскор
       const rgb = EPIC_RGB[id] || '255,255,255', col = EPIC_FX[id] || '#ffffff';
       if (phase === 'back') {
@@ -57564,13 +59403,50 @@ G.RU = {
     } else if (id === 's_mil') {
       if (k < 1) slash(ctx, x, yc, ang, 12, k, '#fff6c0', '#ffd23a', 2);
       if (first) for (let i = 0; i < 9; i++) { const a = ang + rnd(-0.7, 0.7), v = rnd(60, 110); apPush(F, { k: 'coin', ph: rnd(0, 6), x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 40, g: 220, life: 0.7, max: 0.7 }); }
-    } else if (EPIC_FX[id]) {
+    } else if (id === 'boss_kushch') { // вихор листя
+      if (k < 1) { slash(ctx, x, yc, ang, 14, k, '#9ae06a', '#3a6a1e', 3); slash(ctx, x, yc, ang + 0.5, 10, k, '#6aaa3a', '#2a4e14', 2); }
+      if (first) for (let i = 0; i < 20; i++) { const a = ang + rnd(-0.6, 0.6), v = rnd(70, 150); apPush(F, { k: 'leaf', ph: rnd(0, 6), x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.75, dr: 3.5, g: 20, life: rnd(0.5, 0.9), max: 0.9 }); }
+    } else if (id === 'boss_vodiy') { // гудок хвилями + дуга з іскрами
+      const ix = hx + fx0 * 16, iy = hy + fy0 * 12;
+      if (k < 1) { slash(ctx, x, yc, ang, 12, k, '#ffffff', '#1e3a9a', 3); for (let j = 0; j < 3; j++) { const kk = k * 1.3 - j * 0.18; if (kk > 0 && kk < 1) ring(ctx, hx + fx0 * (6 + kk * 22), hy + fy0 * (4 + kk * 16), 3 + kk * 7, 2 + kk * 5, j ? '#9ac0ff' : '#ffffff', 1 - kk, 1); } glow(ctx, ix, iy, 12, '120,170,255', 0.5 * (1 - k)); }
+      if (first) { for (let i = 0; i < 10; i++) { const a = ang + rnd(-0.7, 0.7), v = rnd(60, 120); apPush(F, { k: 's', c: Math.random() < 0.5 ? '#ffd23a' : '#ffffff', x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.75, dr: 4, life: 0.4, max: 0.4 }); } if (A.hits > 0 && !menu) { try { sfx('horn', { vol: 0.25, pitch: 1.3, x, y: yb }); } catch (e) { /* */ } } }
+    } else if (id === 'boss_bocman') { // тризуб: дуга-хвиля води котиться вперед, бризки, на влучанні — гул моря
+      const W2 = '#3ad0e8', W3 = '#bff4ff';
+      if (k < 1) {
+        slash(ctx, x, yc, ang, 13, k, '#ffffff', W2, 3);
+        for (let j = 0; j < 3; j++) { const kk = k * 1.25 - j * 0.15; if (kk <= 0 || kk >= 1) continue; const d = 8 + kk * 30, cx0 = hx + fx0 * d, cy0 = hy + fy0 * d * 0.75, pa = ang + Math.PI / 2;
+          for (let q = -6; q <= 6; q++) { const bend = (q * q) * 0.12, ex = cx0 + Math.cos(pa) * q * (1 + kk) - fx0 * bend, ey = cy0 + Math.sin(pa) * q * (1 + kk) * 0.75 - fy0 * bend * 0.75; px(ctx, j ? W2 : W3, ex, ey, 2, 1, (1 - kk) * 0.95); if (q % 3 === 0) px(ctx, '#ffffff', ex - fx0, ey - 1, 1, 1, 1 - kk); } }
+        glow(ctx, hx + fx0 * 16, hy + fy0 * 12, 16, '90,210,255', 0.55 * (1 - k));
+        // три зубці тризуба блищать біля руки
+        for (let z = -1; z <= 1; z++) px(ctx, '#ffe680', hx + fx0 * 5 + (-fy0) * z * 2, hy + fy0 * 4 + fx0 * z * 2 - 1, 1, 2, 1 - k);
+      }
+      if (first) { for (let i = 0; i < 22; i++) { const a = ang + rnd(-0.6, 0.6), v = rnd(60, 140); apPush(F, { k: 's', c: Math.random() < 0.5 ? W3 : W2, s: Math.random() < 0.3 ? 2 : 1, x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.75 - 20, g: 200, life: rnd(0.35, 0.6), max: 0.6 }); }
+        if (!menu) { try { sfx('wind', { vol: 0.3, pitch: 1.6, x, y: yb }); if (A.hits > 0) sfx('explosion', { vol: 0.18, pitch: 0.9, x, y: yb }); } catch (e) { /* */ } } }
+    } else if (id === 'boss_general') { // генералісимус: золота зірка-печатка й ударна хвиля з орденами
+      const ix = hx + fx0 * 16, iy = hy + fy0 * 12;
+      if (k < 1) { slash(ctx, x, yc, ang, 13, k, '#fff4c0', '#ffd23a', 3); const r = 3 + k * 10, al = 1 - k;
+        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5 + k * 2, rr = i % 2 ? r * 0.45 : r; px(ctx, i % 2 ? '#ffb020' : '#fff4c0', ix + Math.cos(a) * rr, iy + Math.sin(a) * rr * 0.8, 2, 2, al); }
+        ring(ctx, ix, iy, 2 + k * 16, 1 + k * 8, '#ffd23a', al, 2); glow(ctx, ix, iy, 18, '255,214,80', 0.6 * al); }
+      if (first) { for (let i = 0; i < 10; i++) { const a = ang + rnd(-0.8, 0.8), v = rnd(50, 110); apPush(F, { k: 'coin', ph: rnd(0, 6), x: ix, y: iy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 40, g: 220, life: 0.7, max: 0.7 }); }
+        for (let i = 0; i < 12; i++) { const a = rnd(0, 6.28), v = rnd(40, 90); apPush(F, { k: 's', c: '#fff4c0', x: ix, y: iy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, dr: 4, life: 0.35, max: 0.35 }); }
+        if (!menu) { try { sfx('impact', { vol: 0.35, pitch: 1.2, x, y: yb }); if (A.hits > 0) sfx('pickup', { vol: 0.5, pitch: 0.6, x, y: yb }); } catch (e) { /* */ } } }
+    } else if (id === 'boss_robot') { // повісткотрон: червоний лазер із «ока», іскри й палаючі повістки
+      const ix = hx + fx0 * 34, iy = hy + fy0 * 24, ey = yc - 7;
+      if (k < 0.55) { const al = 1 - k / 0.55, n2 = Math.ceil(Math.hypot(ix - x, iy - ey));
+        for (let i = 0; i <= n2; i += 1) { const tt = i / n2, lx = x + (ix - x) * tt, ly = ey + (iy - ey) * tt; px(ctx, '#ff2a3a', lx, ly - 1, 1, 3, al * 0.6); px(ctx, '#ffffff', lx, ly, 1, 1, al); }
+        glow(ctx, x, ey, 10, '255,60,60', al); glow(ctx, ix, iy, 14, '255,80,60', al * 0.8); ring(ctx, ix, iy, 2 + k * 14, 1 + k * 7, '#ff5a3a', al, 1); }
+      if (k < 1) slash(ctx, x, yc, ang, 11, k, '#ffffff', '#ff3a4a', 2);
+      if (first) { for (let i = 0; i < 16; i++) { const a = rnd(0, 6.28), v = rnd(40, 110); apPush(F, { k: i % 3 ? 's' : 'fire', c: '#ffd23a', x: ix, y: iy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, g: 120, dr: 2, life: rnd(0.3, 0.6), max: 0.6 }); }
+        if (!menu) { try { sfx('power_on', { vol: 0.35, pitch: 2, x, y: yb }); if (A.hits > 0) sfx('impact', { vol: 0.3, pitch: 1.5, x, y: yb }); } catch (e) { /* */ } } }
+    } else if (TH[id]) thAtk(ctx, id, F, x, yc, hx, hy, fx0, fy0, ang, k, first, A.hits);
+    else if (EPIC_FX[id]) {
       const col = EPIC_FX[id];
       if (k < 1) slash(ctx, x, yc, ang, 11, k, '#ffffff', col, 2);
       if (first) for (let i = 0; i < 8; i++) { const a = ang + rnd(-0.6, 0.6), v = rnd(50, 100); apPush(F, { k: 's', c: col, x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.75, dr: 4, life: 0.35, max: 0.35 }); }
     }
   }
-  const HAS_FX = Object.assign({ l_zhar: 1, l_hurt: 1, l_perun: 1, s_angel: 1, s_mil: 1 }, EPIC_FX);
+  const HAS_FX = Object.assign({ l_zhar: 1, l_hurt: 1, l_perun: 1, s_angel: 1, s_mil: 1, boss_kushch: 1, boss_vodiy: 1, boss_bocman: 1, boss_general: 1, boss_robot: 1 }, EPIC_FX);
+  for (const id in TH) { HAS_FX[id] = 1; if (!TH[id].st) { SP_DUR[id] = 0.01; SP_HIDE_BY[id] = 0; } else { SP_DUR[id] = 1.3; SP_HIDE_BY[id] = TH[id].st === 'drop' ? 0 : 0.45; } } // без st — поява з 91_bossloot, тут лише удар
   // поверх легендарної аури з 76_pass: обгортаємо Player.draw ще раз
   G.events && G.events.on && G.events.on('player:punch', (d) => { const p = G.player; if (p && HAS_FX[p.skin] && d) startAtk(p, d.fx, d.fy, d.hits); });
   setTimeout(() => {
@@ -57579,12 +59455,17 @@ G.RU = {
     const od = PP.draw;
     PP.draw = function (ctx) {
       const id = this.skin;
+      if (G.arriveHold && this === G.player) { this._cfxSp = null; return undefined; } // очі ще заплющені — поява почнеться, коли гравець її побачить
       if (!HAS_FX[id] || this.hidden || this.inMetro) return od.call(this, ctx);
       const x = this.x, yb = this.y + (this.h || 6) / 2, now = G.realTime, dt = Math.min(0.1, Math.max(0, now - (this._cfxT || now))); this._cfxT = now;
       if (!this._cfxSp || this._cfxSkin !== id || (this._cfxPX != null && Math.hypot(x - this._cfxPX, yb - this._cfxPY) > 90)) startSpawn(this); // з'явився / перемістився
       this._cfxSkin = id; this._cfxPX = x; this._cfxPY = yb;
       try { fx(ctx, id, this, x, yb, 'back', dt); } catch (e) { /* */ }
-      const sp = this._cfxSp, r = sp && !sp.done && sp.t < SP_HIDE ? undefined : od.call(this, ctx);
+      const sp = this._cfxSp, xf = sp && !sp.done ? thXf(id, sp.t) : null;
+      let r;
+      if (sp && !sp.done && sp.t < spHide(id)) r = undefined;
+      else if (xf) { ctx.save(); ctx.translate(x, yb + xf[0]); ctx.scale(xf[1], xf[2]); ctx.translate(-x, -yb); try { r = od.call(this, ctx); } finally { ctx.restore(); } }
+      else r = od.call(this, ctx);
       try { fx(ctx, id, this, x, yb, 'front', dt); } catch (e) { /* */ }
       return r;
     };
@@ -57713,8 +59594,7 @@ G.RU = {
     if (C.ph !== 'idle' && C.ph !== 'reveal') return;
     if (st.n <= 0) { C.msg = 'Кейсів нема — отримай у пасі або купи'; C.msgT = 2.2; sfx('click'); return; }
     const res = open(); if (!res) return;
-    C.res = res; C.ph = 'tap'; C.t = 1; C.burst = []; C.flash = 0; C.stage = 0; C.stages = TIERS.indexOf(res.rar); C.fake = null; C.taps = 0; C.tapT = 9; C.auto = 1;
-    tapChest(); // один тап по «ВІДКРИТИ» / по скрині — і вона одразу трясеться та відкривається
+    C.res = res; C.ph = 'tap'; C.t = 0; C.burst = []; C.flash = 0; C.stage = 0; C.stages = TIERS.indexOf(res.rar); C.fake = null; C.taps = 0; C.tapT = 9; C.auto = 0; // далі — тап саме по скрині
   }
   function tapChest() { // кожен тап — удар по скрині: стрибає, тріщить, світло з щілин сильнішає і може змінити колір
     if (C.t < 0.35) return;
@@ -57765,7 +59645,8 @@ G.RU = {
         return;
       }
       if (C.ph === 'tap') {
-        if (!C.auto && C.t >= 0.35 && (m.clicked || I.pressed('confirm') || I.pressed('attack'))) { I.consume && (I.consume('confirm'), I.consume('attack')); C.auto = 1; C.autoT = 0; tapChest(); }
+        const cw = CH.W * CS, cyy = chestY(), onChest = m.x >= VW() / 2 - cw / 2 - 12 && m.x <= VW() / 2 + cw / 2 + 12 && m.y >= cyy - (CH.BH + CH.LH) * CS - 16 && m.y <= cyy + 8;
+        if (!C.auto && C.t >= 0.35 && ((m.clicked && onChest) || I.pressed('confirm') || I.pressed('attack'))) { I.consume && (I.consume('confirm'), I.consume('attack')); C.auto = 1; C.autoT = 0; tapChest(); }
         return;
       }
       if (C.ph === 'pop') { C.popT += rd; if (C.popT >= 0.45) popOpen();
@@ -57779,7 +59660,7 @@ G.RU = {
           if (inR(B.open)) { startOpen(); return; }
           if (inR(B.buy)) { if (buy()) { sfx('unlock'); C.msg = 'Куплено кейс (−' + PRICE + ' грн)'; } else { sfx('click'); C.msg = 'Не вистачає ' + (PRICE - ((P() && P().money) || 0)) + ' грн'; } C.msgT = 2; return; }
           const sg = stripGeo();
-          if (m.y >= sg.y && m.y < sg.y + sg.h && m.x >= sg.x0 && m.x < sg.x0 + sg.n * sg.cw) { openView(allIds()[Math.floor((m.x - sg.x0) / sg.cw)]); return; }
+          if (m.y >= sg.y && m.y < sg.y + sg.h) return; // полоска «що може випасти» — просто показ (огляд прибрано)
           if (U().inRect(m.x, m.y, { x: VW() / 2 - 70, y: chestY() - 110, w: 140, h: 110 })) { startOpen(); return; }
         }
         if (I.pressed('confirm') || I.pressed('attack')) startOpen();
@@ -57835,9 +59716,9 @@ G.RU = {
     let x = W / 2 - 150; const y = cy + 37;
     for (const o of ODDS) { const R2 = RAR[o[0]]; u.rect(ctx, R2[1], x, y + 2, 5, 5); u.text(ctx, R2[0].toLowerCase() + ' ' + o[1] + '%', x + 8, y, { size: 7, color: R2[1] }); x += 75; }
     const ids = allIds(), sg = stripGeo(), m = G.input.mouse;
-    u.text(ctx, 'Що може випасти (є: ' + ids.filter(owned).length + '/' + sg.n + ') — натисни, щоб оглянути', W / 2, sg.y - 11, { size: 7, align: 'center', color: '#cfc6dc' });
+    u.text(ctx, 'Що може випасти (є: ' + ids.filter(owned).length + '/' + sg.n + ')', W / 2, sg.y - 11, { size: 7, align: 'center', color: '#cfc6dc' });
     ids.forEach((id, i) => {
-      const img = skinImg(id), rc = RAR[RAR_OF[id]][1], have = owned(id), cx0 = sg.x0 + i * sg.cw, hov = m.y >= sg.y && m.y < sg.y + sg.h && m.x >= cx0 && m.x < cx0 + sg.cw;
+      const img = skinImg(id), rc = RAR[RAR_OF[id]][1], have = owned(id), cx0 = sg.x0 + i * sg.cw, hov = false;
       u.rect(ctx, hov ? 'rgba(255,255,255,0.22)' : have ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.25)', cx0, sg.y, sg.cw - 1, 26); u.rect(ctx, rc, cx0, sg.y + 25, sg.cw - 1, 2);
       if (img) { ctx.globalAlpha = have ? 1 : 0.55; ctx.drawImage(img, cx0 + Math.round((sg.cw - 1 - img.width) / 2), sg.y + 1); ctx.globalAlpha = 1; }
     });
@@ -57887,7 +59768,8 @@ G.RU = {
     const img = skinImg(id, dir, punching ? 4 : e > 1.2 ? fr : 0); if (!img) return null;
     const fy = cy + Math.round(img.height * sc / 2) + Math.round(Math.sin(e * 2) * 2 * Math.min(1, e));
     if (HAS_FX[id]) { ctx.save(); ctx.translate(cx, fy); ctx.scale(sc, sc); try { fx(ctx, id, fake, 0, 0, 'back', 1 / 60, true); } catch (er) { /* */ } ctx.restore(); }
-    ctx.imageSmoothingEnabled = false; ctx.drawImage(img, Math.round(cx - img.width * sc / 2), fy - img.height * sc, img.width * sc, img.height * sc);
+    const hid = SP_HIDE_BY[id] && fake._cfxSp && !fake._cfxSp.done && fake._cfxSp.t < spHide(id);
+    ctx.imageSmoothingEnabled = false; if (!hid) ctx.drawImage(img, Math.round(cx - img.width * sc / 2), fy - img.height * sc, img.width * sc, img.height * sc);
     if (HAS_FX[id]) { ctx.save(); ctx.translate(cx, fy); ctx.scale(sc, sc); try { fx(ctx, id, fake, 0, 0, 'front', 1 / 60, true); } catch (er) { /* */ } ctx.restore(); }
     return DV[dir];
   }
@@ -57940,9 +59822,268 @@ G.RU = {
 
   G.cases = {
     get count() { return st.n; }, add, buy, open, price: PRICE, odds: ODDS, pool: CASE_POOL, rarOf: (id) => RAR_OF[id] || null, RAR,
-    drawChest, fx, hasFx: (id) => !!HAS_FX[id], ids: allIds,
+    drawChest, fx, atk: (o, fx0, fy0, hits) => startAtk(o, fx0, fy0, hits), hasFx: (id) => !!HAS_FX[id], spDur: (id) => (HAS_FX[id] ? spDur(id) : 0), ids: allIds,
     _set(n) { st.n = n; save(); }, _C: C, _st: st, _start: () => startOpen(), _tap: () => tapChest(), _view: (id) => openView(id),
   };
+})();
+
+
+/* ===== 97b_ru_menu.js ===== */
+// 97b_ru_menu.js — російські переклади меню, пасу, кейсів, скінів і віконець (те, чого не було в 02_ru.js).
+// Окремим файлом: 02_ru.js входить у хеш кешу карти, його краще не чіпати.
+(function () {
+  const G = window.G; if (!G.RU) return;
+  Object.assign(G.RU, {
+    // меню і налаштування
+    '61 місія, дві карти:': '61 миссия, две карты:', 'спершу Київ, потім Львів': 'сначала Киев, потом Львов', 'Буси, Майор, Катя і весілля': 'Бусы, Майор, Катя и свадьба', 'Пройди Частину 1': 'Пройди Часть 1',
+    'КИЇВ': 'КИЕВ', 'ЛЬВІВ': 'ЛЬВОВ', 'ЧАСТИНА': 'ЧАСТЬ', 'Частина': 'Часть', 'місій': 'миссий', 'торкнись частини': 'коснись части', 'ПАС': 'ПАСС', 'БОНУС ДНЯ 1/7': 'БОНУС ДНЯ 1/7',
+    'Кнопки на екрані': 'Кнопки на экране', 'Показати FPS': 'Показать FPS', 'ПОКАЗУВАТИ': 'ПОКАЗЫВАТЬ', 'FPS: ВИМК': 'FPS: ВЫКЛ', 'ВИМК': 'ВЫКЛ', 'ПРОЦЕСОР': 'ПРОЦЕССОР', 'ВІДЕОЧИП': 'ВИДЕОЧИП', 'Перемістити кнопки →': 'Переместить кнопки →',
+    'ФІКСОВАНИЙ (не рухається)': 'ФИКСИРОВАННЫЙ (не двигается)', 'ПЛАВАЮЧИЙ (де торкнувся)': 'ПЛАВАЮЩИЙ (где коснулся)', 'ФІКСОВАНИЙ': 'ФИКСИРОВАННЫЙ', 'ПЛАВАЮЧИЙ': 'ПЛАВАЮЩИЙ', 'Налаштувати кнопки': 'Настроить кнопки',
+    'тут торкнись — зʼявиться джойстик': 'коснись здесь — появится джойстик', 'КНОПКИ НА ЕКРАНІ': 'КНОПКИ НА ЭКРАНЕ', 'Зберегти': 'Сохранить', 'Збережено ✓': 'Сохранено ✓', 'Скинути все': 'Сбросить всё', 'Усі кнопки разом': 'Все кнопки вместе', 'Розмір': 'Размер',
+    'Торкнись кнопку внизу — зміниш її розмір': 'Коснись кнопки внизу — изменишь её размер', 'Торкнись кнопки — змінити розмір, тягни — переставити': 'Коснись кнопки — изменить размер, тяни — переставить',
+    'Телефон з чатом «Де ТЦК» показує буси на міні-карті.': 'Телефон с чатом «Где ТЦК» показывает бусы на мини-карте.', 'Самокати й велики біля зупинок: ДІЯ — поїхати, РИВОК — стрибок. Не врізайся!': 'Самокаты и велики у остановок: ДЕЙСТВИЕ — поехать, РЫВОК — прыжок. Не врежься!',
+    'поїхати, РИВОК': 'поехать, РЫВОК', 'стрибок': 'прыжок', 'Не врізайся!': 'Не врежься!', 'Самокати й велики біля зупинок': 'Самокаты и велики у остановок',
+    'Покупки "на один забіг" спрацьовують на старті наступної місії.': 'Покупки «на один забег» сработают на старте следующей миссии.', 'На один забіг': 'На один забег', 'Скін «Айтішник»': 'Скин «Айтишник»', 'Скін «Студент»': 'Скин «Студент»', 'Скін «Спортик»': 'Скин «Спортик»', "Скін «Кур'єр»": 'Скин «Курьер»',
+    'Понеділок': 'Понедельник', 'Понеділок:': 'Понедельник:', '0/3 або 400 грн': '0/3 или 400 грн', 'відкрито 1 з 61': 'открыто 1 из 61', 'усі три': 'все три', 'серії': 'серии', 'Завтра': 'Завтра', 'відкрито': 'открыто', 'НОВИЙ РІВЕНЬ': 'НОВЫЙ УРОВЕНЬ', 'або': 'или', 'або втечі': 'или побеги', 'Втечі': 'Побеги', 'Відкрити': 'Открыть', 'Новий герой': 'Новый герой', 'НОВИЙ ГЕРОЙ': 'НОВЫЙ ГЕРОЙ', 'НОВИЙ СКІН': 'НОВЫЙ СКИН', 'НОВИЙ СКІН!': 'НОВЫЙ СКИН!',
+    'ДОСЯГНЕННЯ': 'ДОСТИЖЕНИЕ', 'Гаманець': 'Кошелёк', 'Залік сьогодні': 'Зачёт сегодня', 'Куплено': 'Куплено', 'Отримано': 'Получено', 'Забрано нагород': 'Забрано наград', 'Купити в гардеробі': 'Купить в гардеробе', 'Не вистачає': 'Не хватает',
+    // рідкість, гардероб, кейси
+    'УСІ': 'ВСЕ', 'ЗВИЧАЙНІ': 'ОБЫЧНЫЕ', 'ЗВИЧАЙНИЙ': 'ОБЫЧНЫЙ', 'РІДКІСНІ': 'РЕДКИЕ', 'РІДКІСНИЙ': 'РЕДКИЙ', 'ЕПІЧНІ': 'ЭПИЧЕСКИЕ', 'ЕПІЧНИЙ': 'ЭПИЧЕСКИЙ', 'ЛЕГЕНДАРНІ': 'ЛЕГЕНДАРНЫЕ', 'легендарний 4%': 'легендарный 4%', 'Зібрано': 'Собрано', 'Умова': 'Условие', 'Бонус': 'Бонус',
+    'Випадає з кейса «Білий квиток»': 'Выпадает из кейса «Белый билет»', 'Випадає з кейса «Білий квиток» (пас або КУПИТИ кейс)': 'Выпадает из кейса «Белый билет» (пасс или КУПИТЬ кейс)', 'КУПИТИ': 'КУПИТЬ', 'КЕЙСИ': 'КЕЙСЫ', 'КЕЙС «БІЛИЙ КВИТОК»': 'КЕЙС «БЕЛЫЙ БИЛЕТ»', 'Кейсів нема': 'Кейсов нет',
+    'Кейсів нема — отримай у пасі або купи': 'Кейсов нет — получи в пассе или купи', 'У тебе кейсів': 'У тебя кейсов', 'ВІДКРИТИ (0)': 'ОТКРЫТЬ (0)', 'Що може випасти (є: 0/24)': 'Что может выпасть (есть: 0/24)', 'Тапни по скрині!': 'Тапни по сундуку!', 'Уже є — повернули': 'Уже есть — вернули', 'ОДЯГНУТО': 'НАДЕТО', 'ОДЯГНУТИ': 'НАДЕТЬ',
+    'Одягнуто': 'Надето', 'ДО КЕЙСІВ': 'К КЕЙСАМ', 'ГОТОВО': 'ГОТОВО', 'Є в тебе': 'Есть у тебя', 'Ще не випав': 'Ещё не выпал', 'Своя поява й удар у грі': 'Своё появление и удар в игре', 'ЩЕ ОДИН (1)': 'ЕЩЁ ОДИН (1)',
+    'Суто косметичний (лише Андрію)': 'Чисто косметический (только Андрею)', '+10% енергії (лише Андрію)': '+10% энергии (только Андрею)',
+    // пас і завдання
+    'ПРЕМІУМ «БІЛИЙ КВИТОК» ВІДКРИТО! Забирай нагороди': 'ПРЕМИУМ «БЕЛЫЙ БИЛЕТ» ОТКРЫТ! Забирай награды', 'Оплата обробляється — зайди в пас трохи пізніше': 'Оплата обрабатывается — зайди в пасс чуть позже', 'Покупку скасовано': 'Покупка отменена', 'БІЛИЙ КВИТОК: РІВЕНЬ': 'БЕЛЫЙ БИЛЕТ: УРОВЕНЬ',
+    'Влуч кулаком 30 разів': 'Попади кулаком 30 раз', 'Відірвись від погоні 15 разів': 'Оторвись от погони 15 раз', 'Ухились від ТЦК 15 разів': 'Уклонись от ТЦК 15 раз', 'Покатайся на самокаті 5 разів': 'Покатайся на самокате 5 раз', 'Влуч кулаком 5 разів': 'Попади кулаком 5 раз', 'Відірвись від погоні 3 рази': 'Оторвись от погони 3 раза', 'Ухились від ТЦК 3 рази': 'Уклонись от ТЦК 3 раза', 'Покатайся на самокаті': 'Покатайся на самокате',
+    '✓ Тижневе': '✓ Недельное', '✓ Завдання': '✓ Задание', 'завершено': 'завершён', 'ще 69 дн.': 'ещё 69 дн.', '0/400 досвіду': '0/400 опыта', '+60 досвіду': '+60 опыта', 'досвіду': 'опыта', 'досвіду пасу': 'опыта пасса', 'досв.': 'опыта', 'ЩОДЕННІ': 'ЕЖЕДНЕВНЫЕ', 'ТИЖНЕВІ': 'НЕДЕЛЬНЫЕ', 'ЗАЧЕКАЙ…': 'ПОДОЖДИ…', 'Торкнись поза кнопкою — закрити': 'Коснись вне кнопки — закрыть', 'Esc — закрити': 'Esc — закрыть', 'купити можна в додатку з Google Play': 'купить можно в приложении из Google Play', 'тепер з тобою': 'теперь с тобой', 'Відкриється на': 'Откроется на',
+    'Чат «Де ТЦК Львів»': 'Чат «Где ТЦК Львов»', 'Пройти всі 30 місій Києва': 'Пройти все 30 миссий Киева', 'Усі 90 ★ у Києві': 'Все 90 ★ в Киеве', 'Сховайся там, де ніхто не шукає': 'Спрячься там, где никто не ищет',
+    'сили досить — йди бий!': 'силы хватает — иди бей!', 'Бос хвилі 5: бажано ще +4 рівн.  Приз 120 грн': 'Босс волны 5: желательно ещё +4 ур.  Приз 120 грн',
+    // онлайн і друзі
+    'Поки нікого нема.': 'Пока никого нет.', 'Поки нікого нема..': 'Пока никого нет..', 'Поки нікого нема...': 'Пока никого нет...', 'МІЙ ID': 'МОЙ ID', 'Мій ID': 'Мой ID', 'Твій ID': 'Твой ID', 'Друзів': 'Друзей', 'Нові запити': 'Новые запросы', 'Запит надіслано': 'Запрос отправлен', 'Тепер ви друзі з': 'Теперь вы друзья с', 'Рівень': 'Уровень', 'РІВЕНЬ': 'УРОВЕНЬ', 'Рамка': 'Рамка', 'у грі': 'в игре', 'у грі зараз': 'сейчас в игре', 'онлайн': 'онлайн', 'Кімната': 'Комната', 'КІМНАТА': 'КОМНАТА', 'ГРА ОНЛАЙН': 'ИГРА ОНЛАЙН',
+    'Кімната закрита — зайти можна лише за кодом': 'Комната закрыта — войти можно только по коду', 'Чекаємо, поки всі оберуть перк…': 'Ждём, пока все выберут перк…', 'Скажи друзям код': 'Скажи друзьям код', 'Кімната вже є в списку серверів': 'Комната уже есть в списке серверов', 'Твій перк': 'Твой перк', 'чекаємо команду': 'ждём команду', 'Обрали': 'Выбрали', 'ВІДБИЛИ': 'ОТБИЛИ', 'ВІДБИВАЄШ': 'ОТБИВАЕШЬ', 'на ногах': 'на ногах', 'ХВИЛЯ': 'ВОЛНА', 'на паузі': 'на паузе', 'Запрошення надіслано': 'Приглашение отправлено', 'Найти друга по ID або ніку…': 'Найти друга по ID или нику…', 'Знайти друга за ID або ніком…': 'Найти друга по ID или нику…',
+    'Скрутили когось? Постій поруч — відібʼєш!': 'Скрутили кого-то? Постой рядом — отобьёшь!',
+    // віконця вводу (HTML)
+    'ТВІЙ НІК': 'ТВОЙ НИК', 'Його побачать усі в таблиці лідерів (2–16 символів)': 'Его увидят все в таблице лидеров (2–16 символов)', '2–16 символів': '2–16 символов', 'Погоджуюсь з': 'Соглашаюсь с', 'правилами гри й політикою конфіденційності': 'правилами игры и политикой конфиденциальности', ': без образливих ніків і поведінки': ': без оскорбительных ников и поведения', 'Скасувати': 'Отмена', 'КОД КІМНАТИ': 'КОД КОМНАТЫ', '4 цифри, які бачить друг у своїй кімнаті': '4 цифры, которые видит друг в своей комнате', 'ЗАЙТИ': 'ВОЙТИ', 'ЗНАЙТИ': 'НАЙТИ', 'ЗНАЙТИ ДРУГА': 'НАЙТИ ДРУГА',
+    // скіни: назви
+    'Піжамник': 'Пижамник', 'Треніки з колінцями': 'Треники с коленками', 'Шкірянка 90-х': 'Кожанка 90-х', 'Офісна пʼятниця': 'Офисная пятница', 'Халат і капці': 'Халат и тапки', 'Дворовий футболіст': 'Дворовый футболист', 'Будівельник': 'Строитель', 'Майстер шаурми': 'Мастер шаурмы', 'Хіпстер з Подолу': 'Хипстер с Подола', 'Діджей': 'Диджей', 'Лижник': 'Лыжник', 'Пожежник': 'Пожарный', 'Хокеїст': 'Хоккеист',
+    'Провідник нічного потяга': 'Проводник ночного поезда', 'Лицар Лева': 'Рыцарь Льва', 'Пірат з Дніпра': 'Пират с Днепра', 'Рок-зірка': 'Рок-звезда', 'Хуртовник': 'Вьюжник', 'Перун-громовержець': 'Перун-громовержец', 'Бізнесмен': 'Бизнесмен', 'Дон з Одеси': 'Дон из Одессы', 'Янгол-охоронець': 'Ангел-хранитель', 'Золотий Мільйонер': 'Золотой Миллионер', 'Лише за гривні': 'Только за гривны',
+    'Майорський кітель': 'Майорский китель', 'Тінь спецназу': 'Тень спецназа', 'Чистюля': 'Чистюля', 'Онук бабки': 'Внук бабки', 'Власник гелика': 'Владелец гелика', 'Нічний патруль': 'Ночной патруль', 'Генералісимус втечі': 'Генералиссимус побега',
+    // скіни: описи
+    'Вийшов за хлібом у піжамі й нічному ковпаку. ТЦК вирішили, що це маскування.': 'Вышел за хлебом в пижаме и ночном колпаке. ТЦК решили, что это маскировка.', "Майка, треніки з витягнутими колінами, шкарпетки. Король лавки біля під'їзду.": 'Майка, треники с вытянутыми коленями, носки. Король лавки у подъезда.',
+    "Солом'яний капелюх, сорочка в клітинку, гумові чоботи. Їде на дачу — ніхто не зупинить.": 'Соломенная шляпа, рубашка в клетку, резиновые сапоги. Едет на дачу — никто не остановит.', "Панама, жилет з кишенями й вудка. Сидить на березі з п'ятої ранку — повістку не чув.": 'Панама, жилет с карманами и удочка. Сидит на берегу с пяти утра — про повестку не слышал.',
+    'Шкірянка, джинси, золотий ґудзик. Пахне ринком на Петрівці.': 'Кожанка, джинсы, золотая пуговица. Пахнет рынком на Петровке.', 'Гавайська сорочка, шорти, окуляри на лобі. Відпустка в голові вже з понеділка.': 'Гавайская рубашка, шорты, очки на лбу. Отпуск в голове уже с понедельника.', 'Бордовий халат і пухнасті капці. Вийшов винести сміття й загубився.': 'Бордовый халат и пушистые тапки. Вышел вынести мусор и потерялся.',
+    'Жовто-синя форма з сімкою, гетри, бутси. Грає за двір проти гаражів.': 'Жёлто-синяя форма с семёркой, гетры, бутсы. Играет за двор против гаражей.', 'Каска, помаранчевий жилет зі смугами. На будові ТЦК не шукають — там і так нікого.': 'Каска, оранжевый жилет с полосами. На стройке ТЦК не ищут — там и так никого.', 'Білий фартух, пілотка й шаурма в руці. Подвійний сир — і жодних питань.': 'Белый фартук, пилотка и шаурма в руке. Двойной сыр — и никаких вопросов.',
+    'Гірчична шапка, борода, фланель і лате на вівсяному. Повістку прочитав як вірш.': 'Горчичная шапка, борода, фланель и латте на овсяном. Повестку прочитал как стих.', 'Неонові навушники й еквалайзер на футболці. Зводить треки й зводить ТЦК з розуму.': 'Неоновые наушники и эквалайзер на футболке. Сводит треки и сводит ТЦК с ума.', 'Бірюзовий костюм, помаранчева маска й лижі за спиною. З Буковеля — прямо у втечу.': 'Бирюзовый костюм, оранжевая маска и лыжи за спиной. С Буковеля — прямо в побег.',
+    'Червоний шолом, світловідбивні смуги. Гасить усе, крім бажання ТЦК тебе знайти.': 'Красный шлем, светоотражающие полосы. Тушит всё, кроме желания ТЦК тебя найти.', 'Кепка козирком назад, оверсайз футболка й скейт. Кікфліп через бусик.': 'Кепка козырьком назад, оверсайз футболка и скейт. Кикфлип через бусик.', 'Шолом із ґратками, синя форма й ключка. На льоду не наздоженеш.': 'Шлем с решёткой, синяя форма и клюшка. На льду не догонишь.',
+    'Синя форма, кашкет і чай у підстаканнику. «Постіль брати будете?»': 'Синяя форма, фуражка и чай в подстаканнике. «Постель брать будете?»', 'Білий скафандр, скляний шолом і прапорець на плечі. Ловіть його на орбіті.': 'Белый скафандр, стеклянный шлем и флажок на плече. Ловите его на орбите.', 'Срібні обладунки, червоний плюмаж, золотий лев на грудях і меч. Галицька гвардія.': 'Серебряные доспехи, красный плюмаж, золотой лев на груди и меч. Галицкая гвардия.',
+    "Трикутка, червоний камзол, пов'язка на оці й папуга на плечі. Скарби — у Гідропарку.": 'Треуголка, красный камзол, повязка на глазу и попугай на плече. Сокровища — в Гидропарке.', 'Довге волосся, окуляри, шкіряна жилетка й червона гітара за спиною. Стадіон чекає.': 'Длинные волосы, очки, кожаная жилетка и красная гитара за спиной. Стадион ждёт.', "ЛЕГЕНДАРНИЙ. Вогняне пір'я, полум'яне волосся й крила, що махають. Позаду лишається слід з іскор.": 'ЛЕГЕНДАРНЫЙ. Огненные перья, пламенные волосы и крылья, что машут. Позади остаётся след из искр.',
+    'ЛЕГЕНДАРНИЙ. Крижана корона, біла борода й посох-сніжинка. Довкола кружляють сніжинки, а позаду — іній на слідах.': 'ЛЕГЕНДАРНЫЙ. Ледяная корона, белая борода и посох-снежинка. Вокруг кружат снежинки, а позади — иней на следах.', "ЛЕГЕНДАРНИЙ. Золоте волосся, бойова сокира й блискавки, що тріскочуть довкола. Іноді б'є грім з неба.": 'ЛЕГЕНДАРНЫЙ. Золотые волосы, боевой топор и молнии, что трещат вокруг. Иногда с неба бьёт гром.',
+    'Сірий костюм, синя краватка, золотий годинник і портфель. «Я по бронюванню».': 'Серый костюм, синий галстук, золотые часы и портфель. «Я по бронированию».', 'Вишиванка, шкірянка, оселедець і бандура за спиною. Грає так, що ТЦК танцюють.': 'Вышиванка, кожанка, оселедец и бандура за спиной. Играет так, что ТЦК танцуют.', 'Білий костюм, біла федора, золотий ланцюг і тростина. «Шо ви хочете? Я просто гуляю.»': 'Белый костюм, белая федора, золотая цепь и трость. «Шо вы хотите? Я просто гуляю.»',
+    "ЛЕГЕНДАРНИЙ. Біле вбрання, золотий німб і крила, що махають. З неба падають пір'їнки. +15 HP.": 'ЛЕГЕНДАРНЫЙ. Белый наряд, золотой нимб и крылья, что машут. С неба падают пёрышки. +15 HP.', 'ЛЕГЕНДАРНИЙ. Золотий костюм, корона, діамантовий ланцюг і золота тростина. З кишень сиплються монети, а позаду — золоті сліди. +15% гривень.': 'ЛЕГЕНДАРНЫЙ. Золотой костюм, корона, бриллиантовая цепь и золотая трость. Из карманов сыплются монеты, а позади — золотые следы. +15% гривен.',
+    // трофеї босів
+    'ВТЕЧА: переможи Майора (хвиля 5)': 'ПОБЕГ: победи Майора (волна 5)', 'ВТЕЧА: переможи Рексів (хвиля 10)': 'ПОБЕГ: победи Рексов (волна 10)', 'ВТЕЧА: переможи Спецназ ТЦК (хвиля 15)': 'ПОБЕГ: победи Спецназ ТЦК (волна 15)', 'ВТЕЧА: переможи Грязнульку (хвиля 20)': 'ПОБЕГ: победи Грязнульку (волна 20)', 'ВТЕЧА: переможи Бабку-доносницю (хвиля 25)': 'ПОБЕГ: победи Бабку-доносчицу (волна 25)', 'ВТЕЧА: переможи Воєнкома на гелику (хвиля 30)': 'ПОБЕГ: победи Военкома на гелике (волна 30)', 'ВТЕЧА: переможи Лігавих (хвиля 40)': 'ПОБЕГ: победи Лигавых (волна 40)', 'ВТЕЧА: переможи Генерала Бусифікатора (хвиля 50)': 'ПОБЕГ: победи Генерала Бусификатора (волна 50)',
+    '+5% сили удару': '+5% силы удара', '+4% швидкості': '+4% скорости', '+5% удару, ривок далі на 5%': '+5% удара, рывок дальше на 5%', '+8% енергії, +6% відновлення': '+8% энергии, +6% восстановления', '+10 HP, +6% відновлення': '+10 HP, +6% восстановления', '+4% швидкості, +10% гривень': '+4% скорости, +10% гривен', '+5% швидкості, гірше видно в натовпі': '+5% скорости, хуже видно в толпе', '+5% швидкості, +8% удару, +10 HP, +10% гривень': '+5% скорости, +8% удара, +10 HP, +10% гривен',
+    'Оливковий кітель із золотими погонами. Тепер майор — це ти. Ну майже.': 'Оливковый китель с золотыми погонами. Теперь майор — это ты. Ну почти.', 'Майка з лапою, біцепси, золотий ланцюг і напульсники. Трофей з Рексів.': 'Майка с лапой, бицепсы, золотая цепь и напульсники. Трофей с Рексов.', 'Тактичний жилет, балаклава, шеврон «НЕ ПІЙМАЄШ». Рідкісний трофей.': 'Тактический жилет, балаклава, шеврон «НЕ ПОЙМАЕШЬ». Редкий трофей.', 'Біла футболка з мильними бульбашками й жовті рукавички. Пахне перемогою.': 'Белая футболка с мыльными пузырями и жёлтые перчатки. Пахнет победой.',
+    'Бабусин светр з оленями. Епічний: бабка тепер дзвонить, щоб похвалити.': 'Бабушкин свитер с оленями. Эпический: бабка теперь звонит, чтобы похвалить.', 'Чорний костюм, золотий ланцюг, окуляри. Епічний: виглядаєш так, ніби гелик твій.': 'Чёрный костюм, золотая цепь, очки. Эпический: выглядишь так, будто гелик твой.', 'Темна куртка з неоновими смугами й мигалкою на плечі. Блимає синім і червоним.': 'Тёмная куртка с неоновыми полосами и мигалкой на плече. Мигает синим и красным.', 'ЛЕГЕНДАРНИЙ. Білий парадний мундир, золоті аксельбанти, червона стрічка. Сяє золотом. Найрідший трофей гри.': 'ЛЕГЕНДАРНЫЙ. Белый парадный мундир, золотые аксельбанты, красная лента. Сияет золотом. Самый редкий трофей игры.'
+  });
+  // віконця на HTML: перекласти текст між тегами і підказки в полях
+  G.trHtml = function (h) {
+    if (G.lang !== 'ru') return h;
+    return String(h).replace(/>([^<>]+)</g, (m, t) => { const k = t.trim(), r = k && G.tr(k); return r && r !== k ? '>' + t.replace(k, r) + '<' : m; })
+      .replace(/(placeholder|aria-label)="([^"]+)"/g, (m, a, t) => a + '="' + G.tr(t) + '"');
+  };
+})();
+
+
+/* ===== 98_chunkworker.js ===== */
+// 98_chunkworker.js — карта міста будується в окремому потоці (Web Worker), а не посеред кадру.
+// Воркер запускає ті самі модулі світу (частина цього ж скрипта) на OffscreenCanvas і віддає готові картинки:
+//   'g' — чанк землі (+ форми для зіткнень тайлів), 'o' — крони, 'b' — будинок (спрайт, нічний шар, форма, вікна).
+// Нема OffscreenCanvas / помилка / завис — усе як раніше (покрокова добудова в 30_world). ?worker=0 — вимкнути.
+(function () {
+  const G = window.G, W = G.world, H = W && W._wk;
+  const MODS = ['00_core', '01_i18n', '02_ru', '10_sprites', '30_world', '35_lighting', '36_scenes', '37_lviv', '38_odesa', '39_odesa_art', '39b_winter_roofs', '85_winter', '85b_season', '86_outfit'];
+  const cw = G.chunkWorker = { ready: false, off: false, why: '', done: 0, ms: 0, bootMs: 0, step: () => false, idle: () => false, has: () => false, hasB: () => false };
+  const off = (why) => { cw.off = true; cw.ready = false; cw.why = String(why); try { if (cw.w) cw.w.terminate(); } catch (e) { /* */ } cw.w = null; fly.clear(); };
+  const fly = new Map(); // ключ → { t } — що зараз у воркера
+  if (!H || typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function' || /[?&]worker=0/.test(location.search)) { cw.off = true; cw.why = 'нема підтримки'; return; }
+
+  // ── код воркера ──
+  const ENV = function (LS) {
+    self.window = self;
+    try { Object.defineProperty(self, 'indexedDB', { value: undefined, configurable: true }); } catch (e) { /* */ }
+    self.localStorage = { getItem: (k) => (k in LS ? LS[k] : null), setItem() {}, removeItem() {}, key: (i) => Object.keys(LS)[i] || null, get length() { return Object.keys(LS).length; } };
+    self.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+    const nil = new Proxy(function () {}, { get: (t, p) => (p === Symbol.toPrimitive ? () => '' : p === 'length' ? 0 : p === Symbol.iterator ? function* () { /* */ } : nil), set: () => true, apply: () => nil, construct: () => nil });
+    self.document = {
+      createElement(n) {
+        if (n !== 'canvas') return nil;
+        const c = new OffscreenCanvas(1, 1), gc = c.getContext;
+        c.getContext = function (t, o) { return gc.call(this, t, Object.assign({}, o || {}, { willReadFrequently: true })); };
+        return c;
+      },
+      getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {}, body: nil, documentElement: nil, head: nil, hidden: false, visibilityState: 'visible', fonts: nil,
+    };
+    self.matchMedia = () => ({ matches: false, addListener() {}, addEventListener() {} });
+    self.screen = { width: 844, height: 390 }; self.innerWidth = 844; self.innerHeight = 390; self.devicePixelRatio = 1;
+    self.__worldWorker = true;
+  };
+  const CFG = function (c) { const G = self.G; for (const k in c) G.cfg[k] = c[k]; }; // зима / пора року — як на головному потоці
+  const SERVE = function () {
+    const G = self.G, W = G.world, H = W._wk, T = G.cfg.TILE, bmp = (c) => (c && c.width ? createImageBitmap(c) : null);
+    H.buildings.forEach((b, i) => { if ((b.lv || 0) !== self.__LV[i]) b.lv = self.__LV[i] || undefined; }); // «наш дім» у Львові (93_lviv_quests)
+    H.ensurePrep();
+    const shp = (x0, y0, x1, y1) => { // [тайл, вид, x0, y0, x1, y1]…
+      const o = [];
+      for (let y = Math.max(0, y0); y <= Math.min(W.h - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(W.w - 1, x1); x++) {
+        try { W.solidBox(x, y); } catch (e) { continue; }
+        const i = y * W.w + x; if (H.shpK[i]) o.push(i, H.shpK[i], H.shpB[i * 4], H.shpB[i * 4 + 1], H.shpB[i * 4 + 2], H.shpB[i * 4 + 3]);
+      }
+      return o;
+    };
+    // PNG для кешу — коли черга порожня: кодування не затримує чанки, яких чекає гравець
+    const later = []; let last = 0, enc = false;
+    setInterval(async () => {
+      if (enc || !later.length || (performance.now() - last < 250 && later.length < 40)) return; enc = true;
+      const [q, k, c] = later.shift(); try { const b = await c.convertToBlob({ type: 'image/png' }); self.postMessage({ blob: b, kind: q, k }); } catch (e) { /* */ }
+      enc = false;
+    }, 30);
+    self.onmessage = async (ev) => {
+      last = performance.now();
+      const { kind, k, save } = ev.data, t0 = performance.now(), r = { kind, k }, tr = [], blobs = [];
+      try {
+        if (kind === 'g' || kind === 'o') {
+          const cx = k % H.NCX, cy = (k / H.NCX) | 0, c = kind === 'g' ? H.ground(cx, cy) : H.overlay(cx, cy);
+          if (kind === 'g') r.shp = shp(cx * H.CH, cy * H.CH, cx * H.CH + H.CH - 1, cy * H.CH + H.CH - 1);
+          r.img = await bmp(c); if (save && c) blobs.push([kind, c]);
+        } else {
+          const b = H.buildings[k], s = H.bldSprite(b);
+          r.img = await bmp(s); if (save && s) blobs.push(['b', s]);
+          const D = Array.isArray(b.doors) ? 1 : 0; void D;
+          r.shp = shp(b.x, b.y, b.x + b.w - 1, b.y + b.h - 1);
+          const e = G.lighting && G.lighting.windowsRaw ? G.lighting.windowsRaw(b) : null;
+          if (e) { r.win = Object.assign({}, e, { gl: null, lay: null, hasGl: !!e.gl }); }
+          if (b._glow === undefined) W.shade.glow({ x: b.x * T + 1, y: (b.y + b.h) * T - 1, w: 1, h: 1 });
+          r.glow = await bmp(b._glow); if (save && b._glow) blobs.push(['q', b._glow]);
+          b._bmp = b._gbmp = null;
+        }
+      } catch (e) { r.err = String(e && e.stack || e); }
+      r.ms = performance.now() - t0;
+      if (r.img) tr.push(r.img); if (r.glow) tr.push(r.glow);
+      self.postMessage(r, tr);
+      for (const [q, c] of blobs) later.push([q, k, c]);
+      last = performance.now();
+    };
+    self.postMessage({ ready: 1 });
+  };
+
+  // ── головний потік ──
+  const me = document.currentScript;
+  const source = me && me.src ? fetch(me.src).then((r) => r.text()) : Promise.resolve(me ? me.textContent : '');
+  // місто й пора року — саме ті, з якими запустилась ця сторінка (меню може одразу записати інші — для наступного запуску)
+  const LS = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), v = localStorage.getItem(k); if (/^tck_/.test(k) && v && v.length < 64) LS[k] = v; } } catch (e) { /* */ }
+  delete LS.tck_swr; LS.tck_city = G.city || 'kyiv'; LS.tck_snow = G.cfg.SEASON || G.cfg.WINTER === false ? '0' : '1'; if (G.cfg.SEASON) LS.tck_season = G.cfg.SEASON; else delete LS.tck_season;
+  function start() {
+    const t0 = performance.now(); cw.lang = G.lang;
+    source.then((txt) => {
+      const parts = [txt.slice(0, txt.indexOf('/* ===== '))];
+      for (const m of MODS) {
+        const a = txt.indexOf('/* ===== ' + m + '.js ===== */'); if (a < 0) throw new Error('нема модуля ' + m);
+        const b = txt.indexOf('/* ===== ', a + 12); parts.push(txt.slice(a, b < 0 ? undefined : b));
+        if (m === '00_core') parts.push('G_CFG();\n');
+      }
+      const u = URL.createObjectURL(new Blob(['(' + ENV + ')(' + JSON.stringify(LS) + ');\nself.G_CFG = () => (' + CFG + ')(' + JSON.stringify({ WINTER: !!G.cfg.WINTER, SEASON: G.cfg.SEASON || null, VIEW_W: G.cfg.VIEW_W, VIEW_H: G.cfg.VIEW_H }) + ');\n', parts.join('\n'), '\nself.__LV=' + JSON.stringify(H.buildings.map((b) => b.lv || 0)) + ';G.lang=' + JSON.stringify(G.lang || 'uk') + ';(' + SERVE + ')();'], { type: 'text/javascript' }));
+      const w = cw.w = new Worker(u);
+      w.onerror = (e) => { console.warn('chunk worker', e.message, e.lineno); off(e.message || 'помилка'); };
+      w.onmessage = (ev) => { const r = ev.data; if (r.ready) { cw.ready = true; cw.bootMs = Math.round(performance.now() - t0); setTimeout(() => URL.revokeObjectURL(u), 1000); return; } take(r); };
+      setTimeout(() => { if (!cw.ready && !cw.off && !document.hidden) off('довго стартує'); }, 40000);
+    }).catch((e) => { console.warn('chunk worker', e); off(e); });
+  }
+  const canSave = () => { const C = H.CC; return !C.off && C.db && C.has && C.ver === H.ver(); };
+  let errs = 0;
+  function take(r) {
+    if (r.blob) { // PNG уже закодовано у воркері — лише покласти в кеш
+      if (!canSave()) return; const C = H.CC, key = H.ccKey(r.kind, r.k); if (C.has.has(key)) return;
+      try { C.db.transaction('c', 'readwrite').objectStore('c').put(r.blob, key); C.has.add(key); } catch (e) { /* */ }
+      return;
+    }
+    const id = r.kind + r.k, f = fly.get(id); fly.delete(id); if (!f) { if (r.img) r.img.close(); return; }
+    cw.done++; cw.ms += r.ms || 0; if (r.ms > (cw.max || 0)) cw.max = r.ms;
+    if (r.err) { console.warn('chunk worker', id, r.err); if (++errs >= 3) off(r.err); return; }
+    if (f.lang !== G.lang) { if (r.img) r.img.close(); return; }
+    if (r.shp) { const K = H.shpK, B = H.shpB, a = r.shp; for (let j = 0; j < a.length; j += 6) { const i = a[j]; if (K[i]) continue; K[i] = a[j + 1]; B[i * 4] = a[j + 2]; B[i * 4 + 1] = a[j + 3]; B[i * 4 + 2] = a[j + 4]; B[i * 4 + 3] = a[j + 5]; } }
+    if (r.kind === 'g') { if (f.idle || H.gChunks[r.k]) { if (r.img) r.img.close(); } else { H.gChunks[r.k] = r.img; if (!H.winLights[r.k]) H.winLights[r.k] = []; } }
+    else if (r.kind === 'o') {
+      if (!r.img && canSave()) { const key = H.ccKey('o', r.k); if (!H.CC.has.has(key)) { try { H.CC.db.transaction('c', 'readwrite').objectStore('c').put('none', key); H.CC.has.add(key); } catch (e) { /* */ } } }
+      if (f.idle || H.oChunks[r.k] !== undefined) { if (r.img) r.img.close(); } else H.oChunks[r.k] = r.img || null;
+    } else {
+      const b = H.buildings[r.k];
+      if (!r.img) { b._warm = true; return; } // цей будинок головний потік намалює сам
+      if (!b.damaged) { if (!b._bmp) b._bmp = r.img; if (!b._gbmp && r.glow) b._gbmp = r.glow; }
+      if (b._glow === undefined) b._glow = r.glow || null;
+      if (r.win && !b._winE) b._winE = r.win;
+      b._warm = true;
+    }
+  }
+  cw.has = (k) => fly.has('g' + k) || fly.has('o' + k);
+  cw.hasB = (b) => { if (b._wi == null) b._wi = H.buildings.indexOf(b); return fly.has('b' + b._wi); };
+  const late = new Map(); // видимий чанк довго читається з кешу (Safari буває «висне») — будуємо його самі
+  const cached = (kd, k, vis) => {
+    if (!H.ccWant(kd, k)) { late.delete(kd + k); return false; }
+    if (!vis) return true;
+    const n = performance.now(), t = late.get(kd + k); if (!t) { late.set(kd + k, n); return true; }
+    if (n - t > 4000) { late.set(kd + k, n); return true; } // стара позначка
+    return n - t < 250;
+  };
+  const send = (kind, k, idle) => { fly.set(kind + k, { t: 0, idle: !!idle, lang: G.lang }); cw.w.postMessage({ kind, k, save: canSave() }); };
+  let lastT = 0, px = 0, py = 0, vx = 0, vy = 0;
+  function watch() { // завис (вкладку приспали — не рахується: беремо не більше 50 мс за кадр)
+    const n = performance.now(), d = Math.min(50, n - lastT); lastT = n;
+    for (const f of fly.values()) if ((f.t += d) > 12000) { off('не відповідає'); return false; }
+    return true;
+  }
+  // кадр гри: q — видимі чанки. true — картою займається воркер
+  cw.step = function (q) {
+    if (!cw.ready || cw.lang !== G.lang || !watch()) return false;
+    const lo = G.gfx && G.gfx.p && G.gfx.p.fps30, R = lo ? 1 : 2, p = G.player, N = H.NCX, C = H.CPX;
+    if (p) { const dx = p.x - px, dy = p.y - py; if (Math.abs(dx) + Math.abs(dy) < 40) { vx += (dx * 60 - vx) * 0.08; vy += (dy * 60 - vy) * 0.08; } px = p.x; py = p.y; }
+    const mx = (q.cx0 + q.cx1 + 1) / 2 * C + vx * 1.2, my = (q.cy0 + q.cy1 + 1) / 2 * C + vy * 1.2; // дивимось туди, куди біжить гравець
+    let best = null, bd = 1e9;
+    const free = fly.size < 3, mj = H.job();
+    for (let cy = Math.max(0, q.cy0 - R); cy <= Math.min(H.NCY - 1, q.cy1 + R); cy++) for (let cx = Math.max(0, q.cx0 - R); cx <= Math.min(N - 1, q.cx1 + R); cx++) {
+      const k = cy * N + cx, g = !H.gChunks[k], o = !g && H.oChunks[k] === undefined; if (!g && !o) continue;
+      const kd = g ? 'g' : 'o'; if (k === mj || fly.has(kd + k)) continue;
+      const vis = cx >= q.cx0 && cx <= q.cx1 && cy >= q.cy0 && cy <= q.cy1; if (cached(kd, k, vis)) continue;
+      const d = (vis ? 0 : 500) + Math.hypot((cx + 0.5) * C - mx, (cy + 0.5) * C - my) + (o ? 60 : 0);
+      if (d < bd) { bd = d; best = [kd, k]; }
+    }
+    if (!free) return true;
+    const L = H.buildings, T = G.cfg.TILE;
+    for (let i = 0; i < L.length; i++) {
+      const b = L[i]; if (b._warm || fly.has('b' + i)) continue;
+      const c = b._cells || (b._cells = H.bldCells(b)); if (c.x1 < q.cx0 - R || c.x0 > q.cx1 + R || c.y1 < q.cy0 - R || c.y0 > q.cy1 + R) continue;
+      const d = 470 + Math.hypot((b.x + b.w / 2) * T - mx, (b.y + b.h / 2) * T - my); if (d < bd) { bd = d; best = ['b', i]; }
+    }
+    if (best) send(best[0], best[1]);
+    return true;
+  };
+  // меню: увесь інший час — решта міста в кеш
+  let ord = null, oi = 0, bo = null, bi = 0;
+  cw.idle = function () {
+    if (!cw.ready || cw.lang !== G.lang || !watch()) return false;
+    if (!canSave()) return H.CC.off ? false : true;
+    if (fly.size) return true;
+    const sp = H.spawn(), N = H.NCX, C = H.CPX, T = G.cfg.TILE, sx = sp ? sp.x : W.w * T / 2, sy = sp ? sp.y : W.h * T / 2;
+    if (!ord) { ord = []; for (let k = 0; k < N * H.NCY; k++) ord.push(k); const D = (k) => Math.hypot((k % N + 0.5) * C - sx, (((k / N) | 0) + 0.5) * C - sy); ord.sort((a, b) => D(a) - D(b)); }
+    for (; oi < ord.length; oi++) for (const kd of ['g', 'o']) if (!H.CC.has.has(H.ccKey(kd, ord[oi]))) { if (cw.lastIdle === kd + ord[oi]) continue; cw.lastIdle = kd + ord[oi]; send(kd, ord[oi], true); return true; }
+    if (!bo) { bo = H.buildings.map((b, i) => i); const D = (i) => Math.hypot((H.buildings[i].x) * T - sx, H.buildings[i].y * T - sy); bo.sort((a, b) => D(a) - D(b)); }
+    while (bi < bo.length && H.buildings[bo[bi]]._warm) bi++;
+    if (bi < bo.length) { send('b', bo[bi++]); return true; }
+    H.shpSave(); return true;
+  };
+  let pend = false; try { pend = !!sessionStorage.getItem('tck_city_pending'); } catch (e) { /* */ }
+  setTimeout(start, pend ? 0 : 600);
+  G.events.on('gfx:lost', () => { for (const b of H.buildings) { b._winE = null; b._warm = false; } fly.clear(); });
 })();
 
 
@@ -58140,21 +60281,23 @@ G.RU = {
     const wantFor = (m) => (m && !m.mode && !m.endless && m.city === 'lviv' ? 'lviv' : 'kyiv');
     // погода місії: відлига / без снігу — світ без снігу (G.cfg.WINTER = false, 05_touch читає 'tck_snow')
     const NOSNOW = {}; // усі місії — зима (погода лише трохи різна, 94_weather)
-    try { window.localStorage.removeItem('tck_snow'); } catch (e) { /* */ }
+    try { window.localStorage.removeItem('tck_snow'); window.localStorage.removeItem('tck_season'); } catch (e) { /* */ }
     const snowFor = (m) => !(m && !m.mode && !m.endless && NOSNOW[m.weather]);
     const snowNow = () => !!G.cfg.WINTER;
     const winterAllowed = (() => { try { return !/[?&#]winter=0\b/.test(String(window.location.search || '') + String(window.location.hash || '')); } catch (e) { return true; } })();
-    function switchTo(city, pend, snow) {
+    function switchTo(city, pend, snow, season) {
       if (snow == null) snow = true;
       const here = G.city || 'kyiv', weatherOnly = city === here;
-      try { window.localStorage.setItem(KEY, city); window.localStorage.setItem('tck_snow', snow ? '1' : '0'); window.sessionStorage.setItem(PEND, JSON.stringify(pend)); } catch (e) { return false; }
+      try { window.localStorage.setItem(KEY, city); window.localStorage.setItem('tck_snow', snow ? '1' : '0'); if (season && season !== 'winter') window.localStorage.setItem('tck_season', season); else window.localStorage.removeItem('tck_season'); window.sessionStorage.setItem(PEND, JSON.stringify(pend)); } catch (e) { return false; }
       G._citySwitching = true;
-      if (G.ui && G.ui.toast) G.ui.toast(weatherOnly ? (snow ? 'Знову випав сніг…' : 'Відлига: сніг тане…') : city === 'lviv' ? 'Їдемо до Львова…' : city === 'odesa' ? 'Їдемо до Одеси…' : 'Повертаємось до Києва…', 4000);
+      if (G.ui && G.ui.toast) G.ui.toast(weatherOnly && !season ? (snow ? 'Знову випав сніг…' : 'Відлига: сніг тане…') : city === 'lviv' ? 'Їдемо до Львова…' : city === 'odesa' ? 'Їдемо до Одеси…' : 'Повертаємось до Києва…', 4000);
       setTimeout(() => { try { window.location.reload(); } catch (e) { /* */ } }, 350);
       return true;
     }
     G.cityFor = wantFor;
     G.switchCity = switchTo;
+    G.worldReady = () => (G.city || 'kyiv') === 'kyiv' && (!winterAllowed || snowNow()); // онлайн грають лише в зимовому Києві
+    G.toCoopWorld = (pend) => switchTo('kyiv', pend, true);
     const st0 = G.setState;
     G.setState = function (name) {
       if (G._citySwitching) return undefined;
@@ -58164,26 +60307,40 @@ G.RU = {
         const want = wantFor(m), sn = snowFor(m);
         if ((want !== here || (winterAllowed && sn !== snowNow())) && switchTo(want, { kind: 'story', day: m && m.day }, sn)) return undefined;
       }
-      if ((name === 'coop' || name === 'leaders') && (here === 'lviv' || (winterAllowed && !snowNow())) && switchTo('kyiv', { kind: 'state', name }, true)) return undefined;
+      if ((name === 'coop' || name === 'leaders') && !G.worldReady() && switchTo('kyiv', { kind: 'state', name }, true)) return undefined;
       return st0.apply(this, arguments);
     };
     G.events.on('boot:done', () => {
       if (G.modes && G.modes.start && !G.modes._city) {
         const ms = G.modes.start;
-        // ВТЕЧА (соло): карта щоразу випадкова — Київ, Львів або Одеса (минула — вдвічі рідше); щоденна й кооператив — завжди Київ
+        // ВТЕЧА (соло): карта щоразу випадкова — Київ, Львів або Одеса (не та, що минулого разу); щоденна й кооператив — завжди Київ
         const ESC = ['kyiv', 'lviv', 'odesa'];
         const pickMap = () => {
           let last = null; try { last = window.localStorage.getItem('tck_esc_last'); } catch (e) { /* */ }
-          const w = ESC.map((c) => (c === last ? 0.5 : 1)), tot = w.reduce((a, b) => a + b, 0);
+          const w = ESC.map((c) => (c === last ? 0 : 1)), tot = w.reduce((a, b) => a + b, 0);
           let x = Math.random() * tot; for (let i = 0; i < ESC.length; i++) { x -= w[i]; if (x <= 0) return ESC[i]; }
           return 'kyiv';
+        };
+        // пора року, час доби й погода — теж щоразу інші (не ті, що минулого разу)
+        const pickEnv = (city, o) => {
+          let L = {}; try { L = JSON.parse(window.localStorage.getItem('tck_esc_env') || '{}') || {}; } catch (e) { L = {}; }
+          const one = (arr, prev) => { const a = arr.filter((q) => q !== prev); return a[Math.floor(Math.random() * a.length)]; };
+          const E = { city, season: o.season || one(winterAllowed ? ['winter', 'spring', 'summer', 'autumn'] : ['summer'], winterAllowed ? L.season : null), part: o.part || one(['dawn', 'day', 'evening', 'night'], L.part) };
+          const R = { winter: [470, 985], autumn: [420, 1070], spring: [370, 1155], summer: [300, 1260] }[E.season];
+          const r = Math.random();
+          E.start = Math.round(E.part === 'dawn' ? R[0] - 25 + r * 40 : E.part === 'day' ? R[0] + 130 + r * (R[1] - R[0] - 330) : E.part === 'evening' ? R[1] - 95 + r * 40 : (R[1] + 130 + r * 120) % 1440);
+          E.weather = o.weather || (G.weather && G.weather.pick ? G.weather.pick(E.season, L.weather, E.part === 'night') : 'clear');
+          try { window.localStorage.setItem('tck_esc_env', JSON.stringify(E)); } catch (e) { /* */ }
+          return E;
         };
         G.modes.start = function (mode, opts) {
           opts = Object.assign({}, opts || {});
           const solo = mode === 'escape' && !(G.coop && (G.coop.inGame || G.coop.role));
           const want = 'kyiv';
           if (solo) { opts.city = want; try { window.localStorage.setItem('tck_esc_last', want); } catch (e) { /* */ } }
-          if (((G.city || 'kyiv') !== want || (winterAllowed && !snowNow())) && switchTo(want, { kind: 'mode', mode, opts }, true)) return undefined;
+          const env = null; opts.env = env; G._escEnv = env;
+          const sea = env ? env.season : 'winter', seaNow = G.cfg.SEASON || 'winter';
+          if (((G.city || 'kyiv') !== want || (winterAllowed && sea !== seaNow)) && switchTo(want, { kind: 'mode', mode, opts }, sea === 'winter', sea)) return undefined;
           return ms.call(this, mode, opts);
         };
         G.modes._city = true;
@@ -58194,6 +60351,7 @@ G.RU = {
       setTimeout(() => {
         if (p.kind === 'story' && p.day && G.progress) { if (G.progress.selectDay && G.progress.selectDay(p.day)) G.setState('intro'); }
         else if (p.kind === 'mode' && G.modes) G.modes.start(p.mode, p.opts || undefined);
+        else if (p.kind === 'coop' && G.coop && G.coop.resume) G.coop.resume(p);
         else if (p.kind === 'state' && G.scenes[p.name]) G.setState(p.name);
       }, 200);
     });
