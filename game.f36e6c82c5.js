@@ -42086,6 +42086,7 @@ G.RU = {
   const STAR3 = {
     noPunch: 'Нікого не вдарити',
     noHit: 'Без жодної подряпини',
+    tough: 'Пропустити не більше 5 ударів', // бій з бандитами: зовсім без ударів нереально
     side: 'Допомогти перехожому зі знаком «!»',
     tips: 'Усі доставки вчасно (усі чайові)',
     stealth: 'Жодного разу не попастися на очі',
@@ -42681,7 +42682,7 @@ G.RU = {
             { q: 'Що робимо, синку?', a: [['Ховайте касу й виводьте людей. Я тримаю двері.', 'Сам проти бандитів?.. Добре. Я швидко.'], ['Я їх не пущу. Ви тільки виведіть гостей.', 'Бережи себе. Касу сховаю в підвалі, людей виведу до церкви.']] }],
           end: 'Пані Стефа побігла ховати касу й будити гостей. На вулиці вже ревуть чорні буси.' },
         { type: 'brawl', at: 'home', guests: 12, label: 'Не пусти бандитів у хостел' }],
-      star3: 'noHit', place: 'home', placeLabel: 'Хостел',
+      star3: 'tough', place: 'home', placeLabel: 'Хостел',
       win: ['Бандити Тіні так і не зайшли в «Левеня».', 'Каса ціла, всі дванадцять гостей у церкві.', 'Пан Тінь написав: «Ти пошкодуєш, Сороко». Ключ від вежі досі в тебе.'],
       late: ['Хостел вистояв, але бандити побили вітрини.', 'Пан Тінь написав: «Наступного разу я прийду сам»'] },
     { weather: 'fall', tier: 6, city: 'lviv', title: 'Знову на зміну', goal: 'Дійди на зміну в кав’ярню повз ТЦК і рознеси каву', short: 'Кав’ярня', weekday: 'Понеділок', start: 8 * 60 + 15, slack: 30,
@@ -45550,6 +45551,7 @@ G.RU = {
     const finished = S.done;
     if (c === 'noPunch') ok = punches === 0 && kos === 0;
     else if (c === 'noHit') ok = S.hits === 0;
+    else if (c === 'tough') ok = S.hits <= 5;
     else if (c === 'side') ok = S.sides.some((q) => q.state === 'done');
     else if (c === 'tips') ok = S.deliveries > 0 && S.tipsAll;
     else if (c === 'stealth') ok = !S.spotted;
@@ -58585,7 +58587,7 @@ G.RU = {
     const baton = (a, alpha) => { ctx.save(); ctx.globalAlpha = alpha; ctx.translate(hx, hy); ctx.rotate(sg * a); ctx.fillStyle = '#08080c'; ctx.fillRect(-1.5, -15, 3, 16); ctx.fillStyle = '#26262e'; ctx.fillRect(-1, -14, 2, 13); ctx.fillStyle = '#4a4a56'; ctx.fillRect(-1, -14, 1, 9); ctx.fillStyle = '#5a3a2a'; ctx.fillRect(-1, -2, 2, 3); ctx.fillStyle = '#d8a888'; ctx.fillRect(-2, -1, 4, 2); ctx.restore(); };
     const drawBat = () => {
       if (b.look && b.look.startsWith('tck')) { // ТЦК — без дубинок: замах і прямий удар кулаком
-        const r = b.wind > 0 ? -4 * (1 - b.wind / 0.5) : b.swing > 0 ? Math.round(9 * Math.sin(Math.min(1, (1 - b.swing / 0.25) * 1.6) * Math.PI * 0.75)) : null; if (r == null) return;
+        const r = b.wind > 0 ? -4 * Math.max(0, 1 - b.wind / 0.5) : b.swing > 0 ? Math.round(9 * Math.sin(Math.min(1, (1 - b.swing / 0.25) * 1.6) * Math.PI * 0.75)) : null; if (r == null) return;
         const fx0 = (dl ? L + 5 : L + 12) + sg * r, fy0 = T0 + 14; ctx.fillStyle = '#1a0e20'; ctx.fillRect(Math.min(hx - sg * 3, fx0) - 1, fy0 - 1, Math.abs(fx0 - hx + sg * 3) + 5, 6); ctx.fillStyle = '#5a6a3a'; ctx.fillRect(Math.min(hx - sg * 3, fx0), fy0, Math.abs(fx0 - hx + sg * 3) + 1, 4); ctx.fillStyle = '#e8b890'; ctx.fillRect(fx0 - (dl ? 1 : 0), fy0 - 1, 5, 5); return;
       }
       if (b.swing > 0 && b.swing > 0.12) for (let g = 3; g >= 1; g--) baton(ang - 0.45 * g, 0.18 * (4 - g)); // розмитий слід
@@ -58605,7 +58607,7 @@ G.RU = {
     if (b.wind > 0) G.text(ctx, '!', x, Math.round(y - 32 * K), { size: 9, align: 'center', color: '#ff5040', shadow: true });
     if (b.stun > 0) { let st = null; try { st = G.sprites.get('fx', { variant: 'stars', frame: Math.floor(t * 8) % 4 }); } catch (e) { st = null; } if (st && st.width) ctx.drawImage(st, x - (st.width >> 1), Math.round(y - 34 * K)); }
     if (b.hp < b.maxHp) { const w = 14; px(ctx, '#1a0e20', x - w / 2 - 1, Math.round(y - 30 * K) - 1, w + 2, 3); px(ctx, '#ff5040', x - w / 2, Math.round(y - 30 * K), Math.round(w * b.hp / b.maxHp), 1); }
-    if (b.big && !b.ghost) G.text(ctx, b.label || 'Бригадир', x, Math.round(y - 38 * K), { size: b.label ? 7 : 6, align: 'center', color: '#ff9a80', outline: '#1a0e20' });
+    if (b.big && !b.ghost && b.label) G.text(ctx, b.label, x, Math.round(y - 38 * K), { size: 7, align: 'center', color: '#ff9a80', outline: '#1a0e20' });
   }
   function vanSpot(home) { // місце, де стане бус: дорога неподалік хостелу, інакше будь-яке відкрите місце
     const W = G.world;
@@ -58622,7 +58624,7 @@ G.RU = {
     },
     start(s) {
       const q = poi(s.at || 'home'); s.home = { x: q.x, y: q.y };
-      s.wave = 0; s.waveT = 3; s.bandits = []; s.vans = []; s.out = 0; s.guestT = 2.5; s.beaten = false; s.t = 0; s.endT = 0; s.vanDir = null;
+      s.wave = 0; s.waveT = 3; s.bandits = []; s.vans = []; s.out = 0; s.guestT = 2.5; s.beaten = false; s.t = 0; s.endT = 0; s.vanDir = null; s.fair = 0.85; s.turnT = 0; // fair — бандити б'ють по черзі, з паузою (с)
       s.waves = s.wavesDef || [3, 3, 4];
       s.onPunch = EXT.brawl.punchFor(s);
       G.events.on('player:punch', s.onPunch);
@@ -58643,7 +58645,7 @@ G.RU = {
         if (v.driving) { if (v.lane && Math.abs(v.tx - v.x) < 170 && carAhead(v, 10)) v.tx = v.x; const dx = v.tx - v.x, d = Math.abs(dx); if (d > 2) { v.x += Math.sign(dx) * Math.min(d, 150 * dt); } else { v.driving = false; v.leaveT = 2.5; sfx('slide_door', { x: v.x, y: v.y }); for (let k = 0; k < v.n; k++) s.bandits.push(makeBandit(v.x + (k - (v.n - 1) / 2) * 10, v.y + 14, v.boss && k === 0)); say(s.bandits[s.bandits.length - 1], pick(s.lines || ['Каса і паспорти — наші!', 'Виносимо все, пацани!', 'Пан Тінь передає привіт!', 'Відійди від дверей, малий!']), 1800, 'shout'); } }
       }
       // бандити
-      let atDoor = false;
+      let atDoor = false; if (s.fair) s.turnT = Math.max(0, s.turnT - dt);
       for (const b of s.bandits) {
         if (b.ko) { b.koT += dt; b.x += b.kx * dt; b.y += b.ky * dt; b.kx *= Math.exp(-dt * 6); b.ky *= Math.exp(-dt * 6); if (b.koT > 5) b.alpha = Math.max(0, b.alpha - dt); continue; }
         if (b.flee || b.ghost) continue;
@@ -58654,7 +58656,7 @@ G.RU = {
         if (!s.door) s.door = hostelDoor(s.home); if (hyp(b.x - s.door.x, b.y - s.door.y) < 30) atDoor = true;
         if (b.stun > 0) { b.frame = 0; continue; }
         if (b.wind > 0) { b.wind -= dt; if (s.lunge && dP > 14) { const nx = b.x + (p.x - b.x) / dP * 62 * dt, ny = b.y + (p.y - b.y) / dP * 62 * dt; if (!G.world.isSolid(nx, ny)) { b.x = nx; b.y = ny; } } if (b.wind <= 0) { b.swing = 0.25; b.cd = 1.15; if (dP < (s.lunge ? 28 : 24) && !p.hidden) hurtPlayer(s, b); } continue; }
-        if (tgt === p && dP < 20 && b.cd <= 0) { b.wind = s.lunge ? 0.4 : 0.5; b.dir = G.util.dirOf(p.x - b.x, p.y - b.y, b.dir); continue; }
+        if (tgt === p && dP < 20 && b.cd <= 0 && !(s.fair && (s.turnT > 0 || s.bandits.some((o) => o !== b && !o.ko && o.wind > 0)))) { if (s.fair) s.turnT = 0.75 + s.fair; b.wind = s.lunge ? 0.4 : s.fair ? 0.75 : 0.5; b.dir = G.util.dirOf(p.x - b.x, p.y - b.y, b.dir); continue; }
         if (dT > (tgt === p ? 16 : 6)) {
           if (!b.path || b.pathT <= 0 || b.pi >= b.path.length) { b.path = X.pathPoints({ x: b.x, y: b.y }, tgt) || []; b.pi = 0; b.pathT = 0.5; } else b.pathT -= dt;
           while (b.pi < b.path.length && hyp(b.path[b.pi].x - b.x, b.path[b.pi].y - b.y) < 4) b.pi++;
@@ -58689,7 +58691,7 @@ G.RU = {
     },
     done(s) { if (s.onPunch && G.events.off) G.events.off('player:punch', s.onPunch); for (const v of s.vans) v.leave = true; },
     target(s) { if (s.down) return null; const p = P(); let b = null, bd = 1e9; for (const o of s.bandits) if (!o.ko) { const d = hyp(o.x - p.x, o.y - p.y); if (d < bd) { bd = d; b = o; } } return b ? { x: b.x, y: b.y, label: 'Бандит' } : null; },
-    hud(s) { const left = s.bandits.filter((b) => !b.ko).length; return { bar: s.out / (s.guests || 12), color: '#93c25b', text: 'Гостей виведено: ' + s.out + '/' + (s.guests || 12) + ' · бус ' + Math.min(s.wave, s.waves.length) + '/' + s.waves.length + (left ? ' · грабіжників ' + left : '') }; },
+    hud(s) { const left = s.bandits.filter((b) => !b.ko).length; return { bar: s.out / (s.guests || 12), color: '#93c25b', text: 'Гостей виведено: ' + s.out + '/' + (s.guests || 12) + ' · бус ' + Math.min(s.wave, s.waves.length) + '/' + s.waves.length + (left ? ' · грабіжників ' + left : '') + (X.S && X.S.def && X.S.def.star3 === 'tough' && X.S.hits <= 5 ? ' · ★ ударів ' + X.S.hits + '/5' : '') }; },
     marks(s) { return s.bandits.filter((b) => !b.ko).map((b) => ({ x: b.x, y: b.y, c: '#ff3a2a', s: 1 })); },
     est() { return { sec: 90 }; },
   };
@@ -65482,6 +65484,7 @@ Object.assign(G.RU, {
   'ТАРАН У СТІНУ!': 'ТАРАН В СТЕНУ!', 'ДІЙДИ ДО ТОЧКИ': 'ДОЙДИ ДО ТОЧКИ', 'ДЮК': 'ДЮК', 'вид на інший ЖК': 'вид на другой ЖК',
   'Версія': 'Версия', 'немає інтернету': 'нет интернета',
   'ЗАРЕЄСТРУВАТИСЬ': 'ЗАРЕГИСТРИРОВАТЬСЯ', 'або увійти': 'или войти', 'прогрес не пропаде': 'прогресс не пропадёт', 'ІКОНКА': 'ИКОНКА', 'ПОДІЛИТИСЬ': 'ПОДЕЛИТЬСЯ', 'копіювати': 'копировать',
+  'Пропустити не більше 5 ударів': 'Пропустить не больше 5 ударов', '★ ударів': '★ ударов', 'ударів': 'ударов', '(усього': '(всего', 'усього': 'всего',
   'ПЕРЕМОЖИ БОСА': 'ПОБЕДИ БОССА',
   'ДІЙДИ ДО': 'ДОЙДИ ДО',
   'ТОЧКИ': 'ТОЧКИ',
