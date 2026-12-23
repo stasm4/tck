@@ -9,5 +9,5 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(fetch(r).then((res) => {
     if (res && res.ok && res.type === 'basic') { const cp = res.clone(); caches.open(C).then((c) => c.put(u.search ? new Request(u.origin + u.pathname) : r, cp)); }
     return res;
-  }).catch(() => caches.match(u.origin + u.pathname).then((m) => m || caches.match(r)).then((m) => m || caches.match(u.origin + u.pathname.replace(/[^/]*$/, 'index.html')))));
+  }).catch(() => caches.match(u.origin + u.pathname).then((m) => m || caches.match(r)).then((m) => m || (r.mode === 'navigate' ? caches.match(u.origin + u.pathname.replace(/[^/]*$/, 'index.html')) : null)).then((m) => m || Response.error())));
 });
