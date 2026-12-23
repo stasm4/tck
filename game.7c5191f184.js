@@ -31995,7 +31995,7 @@ G.RU = {
     }
     heroUpdate(realDt || dt);
     if (mm.clicked) {
-      if (U.inRect(mm.x, mm.y, PROF_R())) { click(); if (G.card) G.card.open(null, 'menu'); else if (G.scenes.profile) G.setState('profile'); else if (G.online && G.online.askName) G.online.askName(() => {}); return; }
+      if (U.inRect(mm.x, mm.y, PROF_R())) { click(); if (G.card) G.card.open(null, 'menu'); else if (G.online && G.online.askName) G.online.askName(() => {}); return; }
       if (G.scenes.friends && G.social && U.inRect(mm.x, mm.y, FRIEND_R())) { click(); G.setState('friends'); return; }
       if (G.scenes.pass && U.inRect(mm.x, mm.y, PASS_R())) { click('pickup'); G.setState('pass'); return; }
       for (const b of RBTN()) if (U.inRect(mm.x, mm.y, b.r)) { click(); if (b.id === 'pass' && G.scenes.pass) G.setState('pass'); else { M.pop = b.id; if (b.id === 'login') G.streak.open(false); } return; }
@@ -53621,7 +53621,7 @@ G.RU = {
 // G.social.avatar / frame  → 'skin:office' | 'pet:patron' і id рамки
 // G.social.drawAvatar(ctx, av, frame, x, y, size)
 // G.social.incoming        → скільки нових запитів у друзі (червоний значок у меню)
-// Сцена 'profile': вкладки ПРОФІЛЬ (аватарка, рамка, ID, нік) і ДРУЗІ (пошук за ID або ніком, запити, список).
+// Сцена 'friends': пошук за ID або ніком, запити, список. Свій профіль — 89b_card (сцена 'card'); звідси він бере лише вибір аватарки й рамки (iconPick).
 // Посилання ?add=123456 відкриває пошук цього гравця.
 (function () {
   'use strict';
@@ -53662,7 +53662,7 @@ G.RU = {
     if (P && P.skins) for (const s of P.skins) out.push({ id: 'skin:' + s.id, name: s.unlocked ? s.realName : s.name, open: s.unlocked, cond: s.cond, rar: s.rar || 'common' });
     const PS = G.pass, own = PS && PS.pets ? PS.pets : [];
     for (const id of ['patron', 'cat', 'pigeon']) {
-      const nm = { patron: 'Пес Патрон', cat: 'Кіт Бублик', pigeon: 'Голуб Валера' }[id];
+      const nm = { patron: 'Пес Патрон', cat: 'Кіт Бублик', pigeon: 'Папуга Кеша' }[id];
       out.push({ id: 'pet:' + id, name: nm, open: own.indexOf(id) >= 0, cond: 'Улюбленець із преміуму «Білого квитка»', rar: 'epic' });
     }
     return out;
@@ -53794,7 +53794,7 @@ G.RU = {
     if (!d || !ON()) return;
     if (d.to === 'menu') {
       hello().then(() => { if (Date.now() - S.fAt > 60000) loadFriends(); });
-      if (pendingAdd) { const q = pendingAdd; pendingAdd = null; setTimeout(() => { if (G.state === 'menu' && G.scenes.profile) { LS_.tab = 'friends'; G.setState('profile'); find(q); } }, 600); }
+      if (pendingAdd) { const q = pendingAdd; pendingAdd = null; setTimeout(() => { if (G.state === 'menu') { G.setState('friends'); find(q); } }, 600); }
     }
   });
 
@@ -53842,44 +53842,37 @@ G.RU = {
     try { navigator.clipboard.writeText(text + ' ' + link()).then(() => toast('Посилання скопійовано — кинь другу'), () => toast('Мій ID: ' + st.pid, 3000)); } catch (e) { toast('Мій ID: ' + st.pid, 3000); }
   }
 
-  // ═══════════════════════════ Сцена ПРОФІЛЬ ═══════════════════════════
-  if (G.STATES.indexOf('profile') < 0) G.STATES.push('profile');
+  // ═══════════════════════════ Сцена ДРУЗІ ═══════════════════════════
   const VW = () => G.cfg.VIEW_W, VH = () => G.cfg.VIEW_H;
-  const LS_ = { tab: 'me', scroll: 0, drag: null, confirm: null, t: 0, hits: [], solo: false };
+  const LS_ = { scroll: 0, drag: null, confirm: null, t: 0, hits: [] };
   if (G.STATES.indexOf('friends') < 0) G.STATES.push('friends');
-  const TAB_R = (k) => ({ x: 14 + k * 104, y: 30, w: 100, h: 18 });
   const BACK_R = () => ({ x: VW() - 94, y: VH() - 26, w: 80, h: 20 });
-  const CARD_R = () => ({ x: 14, y: 54, w: 150, h: VH() - 54 - 32 });
-  const PICK_R = () => ({ x: 172, y: 54, w: VW() - 172 - 14, h: VH() - 54 - 32 });
   const LIST_R = () => ({ x: 14, y: 76, w: VW() - 28, h: VH() - 76 - 32 });
   const ROW = 26;
   const hit = (r, fn, o) => LS_.hits.push(Object.assign({ r, fn }, o || {}));
 
   function act(id) {
-    if (id === 'back') { sfx(); if (LS_.tab === 'me' && G.social.cardBack && G.card) { G.social.cardBack = false; G.card.open(null, 'menu'); return; } const to = inviteMode && inviteFrom === 'coop' && G.coop && G.coop.role && !G.coop.inGame ? 'coop' : 'menu'; inviteMode = false; G.setState(to); }
-    else if (id === 'me' || id === 'friends') { if (LS_.tab !== id) { sfx(); LS_.tab = id; LS_.scroll = 0; LS_.confirm = null; if (id === 'friends') loadFriends(); } }
+    if (id === 'back') { sfx(); const to = inviteMode && inviteFrom === 'coop' && G.coop && G.coop.role && !G.coop.inGame ? 'coop' : 'menu'; inviteMode = false; G.setState(to); }
   }
   const openCard = (r) => { sfx(); if (G.card) G.card.open(r, G.state); }; // профіль гравця — 89b_card
-  function enterScene(solo) {
-    LS_.solo = solo; if (solo) LS_.tab = 'friends';
+  function enterScene() {
     LS_.t = 0; LS_.scroll = 0; LS_.confirm = null; LS_.avPage = null;
     if (G.ui) G.ui.reset();
     if (ON()) { hello(true); loadFriends(); }
     pollT = 0;
-    if (!hasNick() && G.online && G.online.askName) setTimeout(() => { if ((G.state === 'profile' || G.state === 'friends') && !hasNick()) askNick(); }, 250); // свій нік — один раз, і все
+    if (!hasNick() && G.online && G.online.askName) setTimeout(() => { if (G.state === 'friends' && !hasNick()) askNick(); }, 250); // свій нік — один раз, і все
   }
-  G.scenes.profile = {
-    enter() { enterScene(false); },
+  G.scenes.friends = {
+    enter() { enterScene(); },
     exit() { if (box) { box.remove(); box = null; } },
     update(dt, realDt) {
       const d = realDt || dt; LS_.t += d;
       if (box) return;
       const I = G.input, m = I.mouse;
       if (I.pressed('pause')) { I.consume('pause'); act('back'); return; }
-      if (!LS_.solo) { if (I.pressed('left')) act('me'); if (I.pressed('right')) act('friends'); }
       pollT += d; if (pollT > 25 && ON()) { pollT = 0; loadFriends(); }
       // прокрутка списку друзів
-      if (LS_.tab === 'friends') {
+      {
         const lr = LIST_R(), n = listRows().length, maxS = Math.max(0, n * ROW - lr.h + 6);
         const inL = U().inRect(m.x, m.y, lr);
         if (m.down && (LS_.drag || inL)) {
@@ -53896,7 +53889,7 @@ G.RU = {
         for (let i = LS_.hits.length - 1; i >= 0; i--) { const h = LS_.hits[i]; if (U().inRect(m.x, m.y, h.r)) { h.fn(); return; } }
         LS_.confirm = null;
       }
-      if (I.pressed('confirm') && LS_.tab === 'friends' && !S.search) openSearch();
+      if (I.pressed('confirm') && !S.search) openSearch();
     },
     draw(ctx) {
       const u = U(), W = VW(), H = VH();
@@ -53904,9 +53897,9 @@ G.RU = {
       u.rect(ctx, '#1c1830', 0, 0, W, H);
       for (let y = 0; y < H; y += 8) u.rect(ctx, 'rgba(143,199,228,0.03)', 0, y, W, 4);
       u.icon(ctx, 'person', 14, 10, 2);
-      u.text(ctx, LS_.solo ? (inviteMode ? 'ЗАПРОСИ ДРУЗІВ' : 'ДРУЗІ') : 'ПРОФІЛЬ', 32, 8, { size: 18, color: '#fde98f', shadow: true });
+      u.text(ctx, inviteMode ? 'ЗАПРОСИ ДРУЗІВ' : 'ДРУЗІ', 32, 8, { size: 18, color: '#fde98f', shadow: true });
       const n = incoming();
-      if (LS_.solo) { // окремий екран друзів: підсумок + кнопка свого профілю
+      { // окремий екран друзів: підсумок + кнопка свого профілю
         const fr = S.friends.filter((f) => f.rel === 'friend'), on = fr.filter((f) => f.online).length;
         let x = 16; const y = 35;
         if (on) { u.rect(ctx, '#120a18', x - 1, y, 7, 7); u.rect(ctx, '#5ee05a', x, y + 1, 5, 5); x += 9; }
@@ -53916,36 +53909,12 @@ G.RU = {
         const pr = { x: W - 14 - 96, y: 8, w: 96, h: 18 };
         smallBtn(ctx, pr, 'МІЙ ПРОФІЛЬ', '#6a4a86', () => { sfx(); if (G.card) G.card.open(null, 'friends'); });
         drawAvatar(ctx, myAvatar(), myFrame(), pr.x - 22, pr.y - 1, 20);
-      } else {
-      if (G.account) { // велика кнопка акаунта — на видному місці вгорі
-        const ac = G.account.signedIn, r = { x: W - 14 - 214, y: 5, w: 214, h: 24 }, pu = 0.5 + 0.5 * Math.sin(G.realTime * 4);
-        const hov = U().inRect(G.input.mouse.x, G.input.mouse.y, r);
-        u.rect(ctx, '#120a18', r.x - 2, r.y - 2, r.w + 4, r.h + 4);
-        if (!ac) { ctx.save(); ctx.globalAlpha = 0.35 + 0.35 * pu; u.rect(ctx, '#fde98f', r.x - 3, r.y - 3, r.w + 6, r.h + 6); ctx.restore(); u.rect(ctx, '#120a18', r.x - 1, r.y - 1, r.w + 2, r.h + 2); }
-        u.rect(ctx, ac ? '#3f7a46' : (hov ? '#ffb43a' : '#f09a28'), r.x, r.y, r.w, r.h);
-        u.rect(ctx, 'rgba(255,255,255,0.3)', r.x, r.y, r.w, 2);
-        const lbl = ac ? '✓ АКАУНТ ЗБЕРЕЖЕНО' : 'ЗБЕРЕГТИ АКАУНТ';
-        u.text(ctx, lbl, r.x + r.w / 2, r.y + (ac ? 3 : 2), { size: ac ? 9 : 11, align: 'center', color: '#fff8e0', outline: '#5a2a08', shadow: true });
-        u.text(ctx, ac ? (G.account.email.length > 30 ? G.account.email.slice(0, 29) + '…' : G.account.email) : 'пошта + пароль — прогрес не пропаде', r.x + r.w / 2, r.y + 15, { size: 7, align: 'center', color: ac ? '#d8f0d0' : '#4a1e04' });
-        hit(r, () => { sfx(); G.account.open(); });
-      } else if (st.pid) u.text(ctx, 'Твій ID: ' + st.pid, W - 14, 12, { size: 9, align: 'right', color: '#8fc7e4', shadow: true });
-      // вкладки
-      [['me', 'ПРОФІЛЬ'], ['friends', 'ДРУЗІ']].forEach(([id, label], k) => {
-        const r = TAB_R(k), on = LS_.tab === id;
-        u.rect(ctx, '#120a18', r.x - 1, r.y - 1, r.w + 2, r.h + 2);
-        u.rect(ctx, on ? '#3f7fae' : 'rgba(58,46,68,0.95)', r.x, r.y, r.w, r.h);
-        if (on) u.rect(ctx, '#8fc7e4', r.x, r.y + r.h - 2, r.w, 2);
-        u.text(ctx, label + (id === 'friends' && S.friends.length ? ' (' + S.friends.filter((f) => f.rel === 'friend').length + ')' : ''), r.x + r.w / 2, r.y + 4, { size: 8, align: 'center', color: on ? '#fff8e0' : '#b4abb2' });
-        if (id === 'friends' && n) badge(ctx, r.x + r.w - 4, r.y - 4, n);
-        hit(r, () => act(id));
-      });
       }
-      if (LS_.tab === 'me') drawMe(ctx); else drawFriends(ctx);
+      drawFriends(ctx);
       const br = BACK_R(); u.button(ctx, br, 'Назад', false, { size: 8 }); hit(br, () => act('back'));
       G.ui.drawOverlay && G.ui.drawOverlay(ctx);
     },
   };
-  G.scenes.friends = Object.assign({}, G.scenes.profile, { enter() { enterScene(true); } });
 
   function U() { return G.ui.gfx; }
   function badge(ctx, x, y, n) {
@@ -53973,33 +53942,10 @@ G.RU = {
     return false;
   }
 
-  // ── вкладка ПРОФІЛЬ ──
-  function drawMe(ctx) {
-    const u = U(), c = CARD_R(), av = myAvatar(), fr = myFrame(), L = G.ui.level ? G.ui.level() : { L: 1, cur: 0, need: 100 };
-    u.panel(ctx, c.x, c.y, c.w, c.h, { fill: 'rgba(30,26,52,0.94)' });
-    const AS = 60, ax = c.x + (c.w - AS) / 2, ay = c.y + 8;
-    if (frameDef(fr).anim === 'rainbow' && G.pass && G.pass.legendFx) G.pass.legendFx(ctx, ax + AS / 2, ay + AS / 2, 44, G.realTime);
-    drawAvatar(ctx, av, fr, ax, ay, AS);
-    // рівень — значок у куті аватарки
-    const lt = String(L.L), lw = Math.max(14, u.measure(lt, 8) + 6);
-    u.rect(ctx, '#120a18', ax + AS - lw + 3, ay + AS - 9, lw + 2, 13); u.rect(ctx, '#f7c948', ax + AS - lw + 4, ay + AS - 8, lw, 11);
-    u.text(ctx, lt, ax + AS - lw / 2 + 4, ay + AS - 7, { size: 8, align: 'center', color: '#5a3a10' });
-    let y = ay + AS + 8;
-    const nm = (G.online && G.online.realName) || 'Без ніку';
-    u.text(ctx, nm, c.x + c.w / 2, y, { size: 10, align: 'center', color: '#fbf6ea', shadow: true }); y += 14;
-    u.text(ctx, st.pid ? 'ID: ' + st.pid : (S.nosql || !ON() ? 'ID: —' : 'ID: …'), c.x + c.w / 2, y, { size: 10, align: 'center', color: '#fde98f', shadow: true }); y += 13;
-    u.text(ctx, 'рівень ' + L.L + ' · ' + L.cur + '/' + L.need, c.x + c.w / 2, y, { size: 7, align: 'center', color: '#b4abb2' }); y += 13;
-    const bw = c.w - 16;
-    smallBtn(ctx, { x: c.x + 8, y, w: (bw - 4) / 2, h: 15 }, 'КОПІЮВАТИ ID', '#3f7fae', copyId);
-    smallBtn(ctx, { x: c.x + 8 + (bw + 4) / 2, y, w: (bw - 4) / 2, h: 15 }, 'ПОДІЛИТИСЯ', '#5e9846', share); y += 20;
-    smallBtn(ctx, { x: c.x + 8, y, w: bw, h: 15 }, G.online && G.online.realName ? 'ЗМІНИТИ НІК' : 'ОБРАТИ НІК', G.online && G.online.realName ? '#6a4a86' : '#c8302a', askNick);
-    y += 20;
-    if (ON() && hasNick()) { const dy = c.y + c.h - 19; smallBtn(ctx, { x: c.x + 8, y: dy, w: bw, h: 14 }, Date.now() - delAsk < 4000 ? 'ТОЧНО ВИДАЛИТИ?' : 'ВИДАЛИТИ ПРОФІЛЬ', Date.now() - delAsk < 4000 ? '#c8302a' : '#4a2a34', deleteProfile); }
-    else if (y + 10 < c.y + c.h) u.text(ctx, 'Скинь ID другу — і грайте разом', c.x + c.w / 2, Math.min(c.y + c.h - 11, y + 2), { size: 7, align: 'center', color: '#7a7280' });
-
-    // вибір аватарки й рамки
-    const p = PICK_R();
-    u.panel(ctx, p.x, p.y, p.w, p.h, { fill: 'rgba(30,26,52,0.94)' });
+  // ── вибір аватарки й рамки: малюється всередині профілю (89b_card), p — прямокутник; повертає кнопки [{r, fn}] ──
+  function iconPick(ctx, p) {
+    LS_.hits = [];
+    const u = U(), av = myAvatar(), fr = myFrame();
     // аватарки сторінками: великі плитки, рамка за рідкістю, відкриті — спершу; рамки завжди видно знизу
     const all = avatarList(), m = G.input.mouse, G2 = 5;
     const list = all.filter((it) => it.open).concat(all.filter((it) => !it.open));
@@ -54013,7 +53959,7 @@ G.RU = {
     let yy = p.y + 6;
     const nOpen = all.filter((it) => it.open).length;
     u.text(ctx, 'АВАТАРКА', p.x + 8, yy, { size: 8, color: '#8fc7e4' });
-    u.text(ctx, 'відкрито ' + nOpen + ' з ' + all.length, p.x + 8 + u.measure('АВАТАРКА', 8) + 8, yy + 1, { size: 7, color: '#7a7290' });
+    if (u.measure('АВАТАРКА', 8) + u.measure(G.tr ? G.tr('відкрито ' + nOpen + ' з ' + all.length) : '', 7) + 24 < p.w - (pages > 1 ? 100 : 0)) u.text(ctx, 'відкрито ' + nOpen + ' з ' + all.length, p.x + 8 + u.measure('АВАТАРКА', 8) + 8, yy + 1, { size: 7, color: '#7a7290' });
     if (pages > 1) {
       const bw = 22, bx = p.x + p.w - 8 - bw * 2 - 44;
       smallBtn(ctx, { x: bx, y: yy - 2, w: bw, h: 13 }, '◀', LS_.avPage > 0 ? '#3f7fae' : '#2a2a3e', () => { if (LS_.avPage > 0) { LS_.avPage--; sfx(); } });
@@ -54066,6 +54012,7 @@ G.RU = {
       u.rect(ctx, '#120a18', tx - 1, tyy - 1, tw + 2, 13); u.rect(ctx, 'rgba(36,20,42,0.97)', tx, tyy, tw, 11);
       u.text(ctx, tip, tx + 5, tyy + 2, { size: 7, color: '#fbf6ea' });
     }
+    return LS_.hits.slice();
   }
   function lock(ctx, x, y) {
     const u = U();
@@ -54262,7 +54209,7 @@ G.RU = {
     LS_.hits.length = n0;
   }
   setTimeout(() => {
-    for (const k of ['menu', 'friends', 'profile', 'coop', 'card', 'party', 'news']) {
+    for (const k of ['menu', 'friends', 'coop', 'card', 'party', 'news']) {
       const sc = G.scenes[k]; if (!sc || sc._inv) continue; sc._inv = 1;
       const up = sc.update, dr = sc.draw;
       sc.update = function (dt, rdt) { if (inv && invUpdate(rdt || dt)) return; return up.apply(this, arguments); };
@@ -54276,7 +54223,7 @@ G.RU = {
   // підтвердження посилань автора: видно, що спрацювало
   if (G._bootMsg) setTimeout(() => { if (G.ui && G.ui.banner) G.ui.banner(G._bootMsg === 'fresh' ? 'Збереження стерто — гра з нуля' : 'Режим автора: усе відкрито', 3500); }, 1500);
   G.social = {
-    report, block, isBlocked, deleteProfile, add, answer, unfriend, share, askNick, busy: (pid) => !!S.busy[pid], cardBack: false,
+    report, block, isBlocked, deleteProfile, add, answer, unfriend, share, askNick, busy: (pid) => !!S.busy[pid], copyId, iconPick, resetPick() { LS_.avPage = null; LS_.avSw = null; }, get delAsk() { return Date.now() - delAsk < 4000; },
     get inviteMode() { return inviteMode; }, set inviteMode(v) { inviteMode = !!v; if (v) inviteFrom = G.state === 'coop' ? 'coop' : 'menu'; }, invite, get invitation() { return inv; },
     get pid() { return st.pid; }, get avatar() { return myAvatar(); }, get frame() { return myFrame(); },
     get incoming() { return incoming(); }, get friends() { return S.friends.slice(); }, get nosql() { return S.nosql; },
@@ -54533,6 +54480,7 @@ G.RU = {
     const tx = x + 54; let z = 14; while (z > 8 && u.measure(v.name, z) > w - 56) z--;
     u.text(c, v.name, tx, y - 1, { size: z, color: '#fff8e0', shadow: true });
     u.text(c, 'ID ' + (v.pid || '—'), tx, y + 19, { size: 8, color: '#8fc7e4' });
+    if (v.me && v.pid) { const iw = u.measure('ID ' + v.pid, 8), r = { x: tx + iw + 6, y: y + 17, w: 54, h: 11 }; u.rect(c, '#2f5a80', r.x, r.y, r.w, r.h); u.text(c, 'копіювати', r.x + r.w / 2, r.y + 2, { size: 7, align: 'center', color: '#e0f0ff' }); hit({ x: tx, y: y + 14, w: iw + 62, h: 16 }, () => SO().copyId()); }
     if (!v.me) { const s = v.online ? 'у грі зараз' : agoT(v.ago); u.text(c, S.back === 'party' ? 'у твоєму лобі' : s, x + w, y + 18, { size: 7, align: 'right', color: v.online || S.back === 'party' ? '#93e05b' : '#9a90a8' }); }
     const lt = String(v.level); u.rect(c, '#120a18', tx - 1, y + 30, w - 53, 14); u.rect(c, '#3a2c50', tx, y + 31, w - 55, 12);
     if (v.me) { u.rect(c, '#3f9fd8', tx, y + 31, Math.max(0, Math.min(1, v.cur / v.need)) * (w - 55), 12); u.rect(c, 'rgba(255,255,255,0.25)', tx, y + 31, Math.max(0, Math.min(1, v.cur / v.need)) * (w - 55), 3); }
@@ -54553,10 +54501,13 @@ G.RU = {
     if (F && v.prem) u.text(c, '★ ПРЕМІУМ', x + w - 5, y + 3, { size: 7, align: 'right', color: '#ffd23a' }); else if (v.friends != null && u.measure(TR(pt), 7) + u.measure(TR('друзів: ' + v.friends), 7) < w - 18) u.text(c, 'друзів: ' + N(v.friends), x + w - 5, y + 3, { size: 7, align: 'right', color: '#93c25b' });
     y += 20;
     const half = (w - 6) / 2, by = p.y + p.h - 28, B = (i, yy, h) => ({ x: Math.round(x + i * (half + 6)), y: yy, w: Math.floor(half), h });
-    if (v.me) {
-      btn(c, B(0, y, 22), 'ПЕРСОНАЖ', '#c8622a', () => { sfx(); S.pick = 'skin'; S.page = 0; }, { size: 9 }); btn(c, B(1, y, 22), 'ФОН', '#3f7fae', () => { sfx(); S.pick = 'bg'; S.page = 0; }, { size: 9 });
-      if (y + 28 + 18 < by) { btn(c, B(0, y + 28, 17), 'ІКОНКА Й РАМКА', '#6a4a96', toIcon, { size: 7 }); btn(c, B(1, y + 28, 17), G.online && G.online.realName ? 'ЗМІНИТИ НІК' : 'ОБРАТИ НІК', '#6a4a96', () => { sfx(); if (SO()) SO().askNick(); }, { size: 7 }); btn(c, B(0, by, 20), 'ПОДІЛИТИСЯ ID', '#4a7a9a', () => { if (SO()) SO().share(); }, { size: 7 }); btn(c, B(1, by, 20), 'ДРУЗІ', '#4f8a36', () => { sfx(); G.setState('friends'); }, { size: 8 }); }
-      else { btn(c, B(0, by, 20), 'ІКОНКА Й РАМКА', '#6a4a96', toIcon, { size: 7 }); btn(c, B(1, by, 20), 'ДРУЗІ', '#4f8a36', () => { sfx(); G.setState('friends'); }, { size: 8 }); }
+    if (v.me) { // свій профіль: акаунт на всю ширину, нижче дві лінійки кнопок
+      y -= 1; const end = p.y + p.h - 7, ex = Math.max(0, Math.min(30, end - y - 79)), ha = 30 + Math.round(ex / 3), hb = 20 + Math.round(ex / 3), bw = (w - 10) / 3, y1 = y + ha + 5, y2 = y1 + hb + 4;
+      const Q = (i, yy) => ({ x: Math.round(x + i * (bw + 5)), y: yy, w: Math.floor(bw), h: hb }), nick = G.online && G.online.realName;
+      if (G.account) acctBtn(c, { x, y, w, h: ha });
+      btn(c, Q(0, y1), 'ПЕРСОНАЖ', '#c8622a', () => { sfx(); S.pick = 'skin'; S.page = 0; }); btn(c, Q(1, y1), 'ФОН', '#3f7fae', () => { sfx(); S.pick = 'bg'; S.page = 0; }); btn(c, Q(2, y1), 'ІКОНКА', '#6a4a96', toIcon);
+      btn(c, Q(0, y2), nick ? 'ЗМІНИТИ НІК' : 'ОБРАТИ НІК', nick ? '#6a4a96' : '#c8302a', () => { if (SO()) SO().askNick(); }); btn(c, Q(1, y2), 'ПОДІЛИТИСЬ', '#4a7a9a', () => { if (SO()) SO().share(); }); btn(c, Q(2, y2), 'ДРУЗІ', '#4f8a36', () => { sfx(); G.setState('friends'); });
+      const nq = SO() ? SO().incoming : 0; if (nq) { const b = Q(2, y2); u.rect(c, '#120a18', b.x + b.w - 8, b.y - 5, 12, 12); u.rect(c, '#ff4a3a', b.x + b.w - 7, b.y - 4, 10, 10); u.text(c, String(Math.min(9, nq)), b.x + b.w - 2, b.y - 2, { size: 7, align: 'center', color: '#fff8e0' }); }
       return;
     }
     const R = S.row, full = { x, y, w, h: 26 }, busy = SO() && SO().busy(R.pid);
@@ -54577,9 +54528,26 @@ G.RU = {
       const bw = (w - (L.length - 1) * 4) / L.length; L.forEach((q, i) => btn(c, { x: Math.round(x + i * (bw + 4)), y: by + 2, w: Math.floor(bw), h: 18 }, q[0], q[1], q[2], { size: 7 }));
     }
   }
-  function toIcon() { sfx(); if (SO()) { SO()._ls.tab = 'me'; SO().cardBack = true; } G.setState('profile'); }
+  function toIcon() { sfx(); if (!SO()) return; SO().resetPick(); S.pick = 'icon'; S.page = 0; S.pages = 1; }
+  // Велика кнопка акаунта: реєстрація / вхід (90_account), після входу — зелена «збережено» з поштою
+  function acctBtn(c, r) {
+    const u = U(), A = G.account, ac = A.signedIn, hov = u.inRect(G.input.mouse.x, G.input.mouse.y, r), pu = 0.5 + 0.5 * Math.sin(G.realTime * 4), cx = r.x + r.w / 2;
+    if (!ac) u.rect(c, 'rgba(253,233,143,' + (0.35 + 0.45 * pu) + ')', r.x - 3, r.y - 3, r.w + 6, r.h + 6);
+    u.rect(c, '#120a18', r.x - 1, r.y - 1, r.w + 2, r.h + 2); u.rect(c, ac ? '#3f7a46' : hov ? '#ffb43a' : '#f09a28', r.x, r.y, r.w, r.h);
+    u.rect(c, 'rgba(255,255,255,0.3)', r.x, r.y, r.w, 2); u.rect(c, 'rgba(0,0,0,0.22)', r.x, r.y + r.h - 2, r.w, 2);
+    const t = ac ? '✓ АКАУНТ ЗБЕРЕЖЕНО' : 'ЗАРЕЄСТРУВАТИСЬ'; let z = ac ? 10 : 16; while (z > 8 && u.measure(TR(t), z) > r.w - 10) z--;
+    const y = r.y + Math.round((r.h - 28) / 2);
+    u.text(c, t, cx, y + Math.round((18 - u.lineH(z)) / 2) + 1, { size: z, align: 'center', color: '#fff8e0', shadow: true });
+    let e = ac ? A.email || '' : 'або увійти · прогрес не пропаде'; while (e.length > 5 && u.measure(TR(e), 7) > r.w - 8) e = e.replace(/…$/, '').slice(0, -1) + '…';
+    u.text(c, e, cx, y + 18, { size: 7, align: 'center', color: ac ? '#d8f0d0' : '#4a1e04' });
+    hit(r, () => { sfx(); A.open(ac ? undefined : true); });
+  }
 
   function drawPick(c, p) {
+    if (S.pick === 'icon') { // аватарка й рамка (89_social малює вибір, ми — лише «ГОТОВО»)
+      SO().iconPick(c, { x: p.x + 2, y: p.y + 3, w: p.w - 4, h: p.h - 34 }).forEach((q) => hits.push(q));
+      btn(c, { x: p.x + p.w - 94, y: p.y + p.h - 27, w: 84, h: 19 }, 'ГОТОВО', '#4f9a36', () => { sfx('pickup'); S.pick = null; }, { size: 9 }); return;
+    }
     const u = U(), x = p.x + 10, w = p.w - 20, sk = S.pick === 'skin', all = sk ? skins().filter((s) => s.unlocked) : BGS, cw = sk ? 38 : Math.floor((w - 6) / 2), ch = sk ? 38 : 50, gap = 6, cols = sk ? Math.max(3, Math.floor((w + gap) / (cw + gap))) : 2;
     u.text(c, sk ? 'ОБЕРИ ПЕРСОНАЖА' : 'ОБЕРИ ФОН', x, p.y + 8, { size: 10, color: '#fde98f', shadow: true });
     const y0 = p.y + 26, rows = Math.max(1, Math.floor((p.h - 26 - 34) / (ch + gap))), per = rows * cols, pages = Math.max(1, Math.ceil(all.length / per)); S.pages = pages; S.page = Math.max(0, Math.min(pages - 1, S.page));
@@ -54634,6 +54602,7 @@ G.RU = {
       if (S.pick && v.me) drawPick(c, p); else drawInfo(c, v, p);
       c.restore();
       btn(c, { x: 10, y: 9, w: 66, h: 18 }, '◀ НАЗАД', '#3a2c50', goBack);
+      if (v.me && !S.pick && SO() && ON() && G.online.realName) { const q = SO().delAsk, t = q ? 'ТОЧНО ВИДАЛИТИ?' : 'ВИДАЛИТИ ПРОФІЛЬ'; btn(c, { x: 8, y: H - 15, w: u.measure(TR(t), 6) + 12, h: 12 }, t, q ? '#c8302a' : '#4a2a34', () => SO().deleteProfile(), { size: 6 }); }
       G.ui.drawOverlay && G.ui.drawOverlay(c);
     },
   };
@@ -65512,6 +65481,7 @@ Object.assign(G.RU, {
   "Більше гривень за забіг": "Больше гривен за забег",
   'ТАРАН У СТІНУ!': 'ТАРАН В СТЕНУ!', 'ДІЙДИ ДО ТОЧКИ': 'ДОЙДИ ДО ТОЧКИ', 'ДЮК': 'ДЮК', 'вид на інший ЖК': 'вид на другой ЖК',
   'Версія': 'Версия', 'немає інтернету': 'нет интернета',
+  'ЗАРЕЄСТРУВАТИСЬ': 'ЗАРЕГИСТРИРОВАТЬСЯ', 'або увійти': 'или войти', 'прогрес не пропаде': 'прогресс не пропадёт', 'ІКОНКА': 'ИКОНКА', 'ПОДІЛИТИСЬ': 'ПОДЕЛИТЬСЯ', 'копіювати': 'копировать',
   'ПЕРЕМОЖИ БОСА': 'ПОБЕДИ БОССА',
   'ДІЙДИ ДО': 'ДОЙДИ ДО',
   'ТОЧКИ': 'ТОЧКИ',
