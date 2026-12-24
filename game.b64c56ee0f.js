@@ -39452,25 +39452,44 @@ G.RU = {
     return r.json();
   }
   let ackT = 0;
-  function dropPrem() { if (!st.paid) return; st.prem = false; st.paid = 0; save(); } // гроші повернуто — преміум зникає
+  // Google підтвердив скасування/повернення грошей: зникають преміум, його скіни й улюбленці. Рівні, гривні, одяг лишаються.
+  // З gotP прибираємо лише скіни й улюбленців: якщо гравець купить знову, поверне їх, але гривні й кейси вдруге не візьме
+  function dropPrem() {
+    if (!st.paid) return;
+    const took = st.gotP.map((L) => PREM[L]).filter(Boolean), sk = took.filter((r) => r.k === 'skin').map((r) => r.id), pt = took.filter((r) => r.k === 'pet').map((r) => r.id);
+    st.gotP = st.gotP.filter((L) => PREM[L] && PREM[L].k !== 'skin' && PREM[L].k !== 'pet');
+    st.pets = st.pets.filter((id) => pt.indexOf(id) < 0); if (pt.indexOf(st.pet) >= 0) st.pet = null;
+    st.prem = false; st.paid = 0; delete st.tok; save();
+    try { if (sk.length && P() && P().revokeSkins) P().revokeSkins(sk); } catch (e) { /* */ }
+    toast('Гроші за преміум повернуто, тому його вимкнено', 4000);
+  }
+  // Покупки нема в списку Google Play (повернення, інший акаунт, збій): вимикаємо, лише якщо сервер прямо каже «скасовано».
+  // Нема інтернету чи сервер мовчить — нічого не чіпаємо, щоб чесний покупець не втратив пас
+  async function checkRefund() {
+    if (G.author || !st.paid || !st.tok) return;
+    const tok = st.tok;
+    try { const v = await server({ token: tok }); if (v && v.valid === false && v.reason === 'canceled' && st.tok === tok) dropPrem(); } catch (e) { /* */ }
+  }
   // → true (преміум є) | false (нема) | 'pending' (оплата ще йде)
   async function checkOwned(n) {
     if (!bill.svc) return false;
     let it = null;
     try { it = (await bill.svc.listPurchases() || []).find((x) => x.itemId === SKU); } catch (e) { return false; }
-    if (!it) return false;
+    if (!it) { await checkRefund(); return !!st.paid; }
     try {
       const v = await server({ token: it.purchaseToken });
-      if (v && v.valid === false) { if (v.reason === 'pending') return 'pending'; dropPrem(); return false; }
+      if (v && v.valid === false) { if (v.reason === 'pending') return 'pending'; if (v.reason === 'canceled') { dropPrem(); return false; } return !!st.paid; }
     } catch (e) { // сервер не відповів: гравець заплатив — преміум даємо, підтвердження повторимо (і при кожному запуску)
       clearTimeout(ackT); if ((n || 0) < 6) ackT = setTimeout(() => checkOwned((n || 0) + 1), 30000 * ((n || 0) + 1));
     }
+    if (st.tok !== it.purchaseToken) { st.tok = it.purchaseToken; save(); }
     grantPrem(); return true;
   }
   (async () => {
     try {
-      if (G.author || !('getDigitalGoodsService' in window)) return;
-      const svc = await window.getDigitalGoodsService(PLAY); if (!svc) return;
+      if (G.author) return;
+      let svc = null; try { svc = 'getDigitalGoodsService' in window ? await window.getDigitalGoodsService(PLAY) : null; } catch (e) { /* не в додатку */ }
+      if (!svc) { setTimeout(checkRefund, 6000); return; } // сайт із прогресом з акаунта
       bill.svc = svc;
       try { const d = await svc.getDetails([SKU]); const pr = d && d[0] && d[0].price; if (pr) bill.price = (Math.round(+pr.value * 100) % 100 ? (+pr.value).toFixed(2) : Math.round(+pr.value)) + (pr.currency === 'UAH' ? ' грн' : ' ' + pr.currency); } catch (e) { /* */ }
       await checkOwned();
@@ -65485,6 +65504,7 @@ Object.assign(G.RU, {
   'Версія': 'Версия', 'немає інтернету': 'нет интернета',
   'ЗАРЕЄСТРУВАТИСЬ': 'ЗАРЕГИСТРИРОВАТЬСЯ', 'або увійти': 'или войти', 'прогрес не пропаде': 'прогресс не пропадёт', 'ІКОНКА': 'ИКОНКА', 'ПОДІЛИТИСЬ': 'ПОДЕЛИТЬСЯ', 'копіювати': 'копировать',
   'Пропустити не більше 5 ударів': 'Пропустить не больше 5 ударов', '★ ударів': '★ ударов', 'ударів': 'ударов', '(усього': '(всего', 'усього': 'всего',
+  'Гроші за преміум повернуто, тому його вимкнено': 'Деньги за премиум возвращены, поэтому он отключён',
   'ПЕРЕМОЖИ БОСА': 'ПОБЕДИ БОССА',
   'ДІЙДИ ДО': 'ДОЙДИ ДО',
   'ТОЧКИ': 'ТОЧКИ',
