@@ -39938,7 +39938,8 @@ G.RU = {
     }
     draw(ctx) {
       // рух — тут: G.updatePlay оновлює лише свої модулі, а не довільні сутності
-      const now = G.time != null ? G.time / (G.cfg.GAME_MIN_PER_SEC || 1) : G.realTime, dt = this._lt == null ? 0 : Math.max(0, Math.min(0.1, now - this._lt)); this._lt = now;
+      const ow = this.owner || G.player; if (ow && (G.arriveHold || (G.coop && G.coop.arriveHide && G.coop.arriveHide(ow)))) { this.x = ow.x - 14; this.y = ow.y + 5; this._lt = null; return; } // з'являється разом із господарем, не раніше
+      const now = G.state === 'arrive' ? G.realTime : G.time != null ? G.time / (G.cfg.GAME_MIN_PER_SEC || 1) : G.realTime, dt = this._lt == null ? 0 : Math.max(0, Math.min(0.1, now - this._lt)); this._lt = now;
       if (dt > 0) this.update(dt);
       const p = this.owner || G.player; if (this.owner && (!p.alive || p.out)) { this.alive = false; return; }
       if (p && (p.hidden || p.inMetro) && this.st === 'follow') return;
@@ -39967,7 +39968,7 @@ G.RU = {
   });
   G.events.on('run:end', () => { if (petE) petE.alive = false; petE = null; });
   // улюбленець рухається у draw(), а за кадром не малюється: героя перенесло далеко (гість онлайну, метро, бус) → підтягнути до нього
-  G.events.on('draw:above', () => { const p = G.player; if (petE && petE.alive && p && Math.hypot(petE.x - p.x, petE.y - p.y) > 220) { petE.x = p.x - 14; petE.y = p.y + 5; petE.st = 'follow'; petE.tg = null; } });
+  G.events.on('draw:above', () => { const p = G.player; if (petE && petE.alive && p && Math.hypot(petE.x - p.x, petE.y - p.y) > (G.state === 'arrive' ? 40 : 220)) { petE.x = p.x - 14; petE.y = p.y + 5; petE.st = 'follow'; petE.tg = null; } });
 
   // ── ЛЕГЕНДАРНИЙ скін: золоте сяйво, промені й іскри ──
   const LEGEND = { president: '255,200,60', cat_ryzhyk: '255,196,40', cat_snizhok: '255,255,255' };
@@ -52187,7 +52188,7 @@ G.RU = {
 // G.coop: {role: null|'host'|'guest', room, linked, inGame, players, status, enabled, picking, quick(), create(), join(code)}
 (function () {
   'use strict';
-  const VER = 3, MAXP = 5;
+  const VER = 4, MAXP = 5;
   const LOCAL = /[?&]coop=local\b/.test(location.search);
   const C = G.coop = { role: null, room: '', linked: false, inGame: false, buddyName: '', status: '', relay: false };
   const enabled = () => LOCAL || !!(G.online && G.online.cfg && G.online.cfg.url);
@@ -52363,13 +52364,18 @@ G.RU = {
   const myPid = () => (G.social && G.social.pid) || null;
   function rosterNow() {
     if (C.role === 'host') {
-      const out = [{ id: sig ? sig.id : 'me', name: myName(), skin: mySkin(), outfit: myOutfit(), pet: myPet(), lv: myLv(), pid: myPid(), host: true }];
-      for (const P of peers.values()) out.push({ id: P.id, name: P.info.name, skin: P.info.skin, outfit: P.info.outfit, pet: P.info.pet || null, lv: P.info.lv || 0, pid: P.info.pid || null });
+      const out = [{ id: sig ? sig.id : 'me', name: myName(), skin: mySkin(), outfit: myOutfit(), pet: myPet(), lv: myLv(), pid: myPid(), host: true, rd: true }];
+      for (const P of peers.values()) out.push({ id: P.id, name: P.info.name, skin: P.info.skin, outfit: P.info.outfit, pet: P.info.pet || null, lv: P.info.lv || 0, pid: P.info.pid || null, rd: !!P.rd });
       return out;
     }
     if (C.role === 'guest') return roster;
     return [];
   }
+  // лобі: гість тисне «ГОТОВО», хост бачить, хто готовий
+  let meRd = false;
+  const pingMe = () => ({ t: 'ping', sk: mySkin(), of: myOutfit(), pt: myPet() || '', lv: myLv(), rd: meRd ? 1 : 0 });
+  Object.defineProperty(C, 'meReady', { get: () => meRd });
+  C.setReady = (v) => { meRd = !!v; if (C.role === 'guest' && C.linked) send(pingMe()); };
   const infoOf = (id) => roster.find((r) => r.id === id) || null;
   const hostName = () => { const h = roster.find((r) => r.host); return (h && h.name) || C.buddyName || 'Хост'; };
   function pushRoster() { if (C.role === 'host') send({ t: 'roster', list: rosterNow() }); }
@@ -52492,7 +52498,7 @@ G.RU = {
     }
     C.relay = relay;
     if (!C.role) return;
-    if (!C.inGame && now - pingT > 700) { pingT = now; send(C.role === 'guest' ? { t: 'ping', sk: mySkin(), of: myOutfit(), pt: myPet() || '', lv: myLv() } : { t: 'ping' }); }
+    if (!C.inGame && now - pingT > 700) { pingT = now; send(C.role === 'guest' ? pingMe() : { t: 'ping' }); }
     if (C.role === 'host' && !C.inGame && now - rosterT > 2000) { rosterT = now; pushRoster(); }
     if (!C.inGame) return;
     if (C.role === 'host') send(hostSnap(), true);
@@ -52503,7 +52509,7 @@ G.RU = {
     P.lastRx = performance.now(); C.dbg.rx++;
     if (!d || !d.t) return;
     if (d.t === 'ping') {
-      if (C.role === 'host' && (d.sk || d.of)) { if (d.sk) P.info.skin = d.sk; if (d.of) P.info.outfit = d.of; if (d.pt != null) P.info.pet = d.pt || null; if (d.lv) P.info.lv = d.lv | 0; }
+      if (C.role === 'host' && (d.sk || d.of)) { if (d.sk) P.info.skin = d.sk; if (d.of) P.info.outfit = d.of; if (d.pt != null) P.info.pet = d.pt || null; if (d.lv) P.info.lv = d.lv | 0; if (d.rd != null && !!d.rd !== !!P.rd) { P.rd = !!d.rd; if (P.rd) sfx('pickup'); pushRoster(); } }
       return;
     }
     if (C.role === 'host') hostRx(P, d); else guestRx(d);
@@ -52581,7 +52587,7 @@ G.RU = {
       const id = this.info.pet, Pt = G.pass && G.pass.Pet; let e = this.petE;
       if (e && (!e.alive || e.id !== id || this.out)) { e.alive = false; e = this.petE = null; }
       if (!e && id && Pt && !this.out && G.pass.PETS && G.pass.PETS[id]) e = this.petE = G.addEntity(new Pt(id, this.x - 14, this.y + 5, this));
-      if (e && Math.hypot(e.x - this.x, e.y - this.y) > 220) { e.x = this.x - 14; e.y = this.y + 5; e.st = 'follow'; }
+      if (e && Math.hypot(e.x - this.x, e.y - this.y) > (G.state === 'arrive' ? 40 : 220)) { e.x = this.x - 14; e.y = this.y + 5; e.st = 'follow'; }
       const n = this.petA; if (!n) return;
       if (this.petN == null) { this.petN = n[0]; return; }
       if (this.petN !== n[0]) { this.petN = n[0]; if (e) e.netAttack(n[1], n[2], n[3]); }
@@ -53257,7 +53263,7 @@ drawHeads(ctx);
   C.arriveCount = () => (C.role === 'host' ? [(AR.me ? 1 : 0) + [...peers.keys()].filter((k) => AR.set.has(k)).length, C.players] : (N.snap && N.snap.rd) || [AR.me ? 1 : 0, C.players]);
   C.arriveMid = () => AR.mid;
   C.arriveTick = (dt) => { for (const a of C.role === 'host' ? buddies() : avs.values()) if (a.alive) a.update(dt); };
-  C.arriveDone = () => { calmT = performance.now() + 3300; /* захист на старті — без блимання */ if (G.player) G.player.invuln = 3; if (G.ui && G.ui.banner) G.ui.banner(teamName(), 2400); };
+  C.arriveDone = () => { calmT = performance.now() + 4300; /* захист на старті — без блимання */ if (G.player) G.player.invuln = 3; if (G.ui && G.ui.banner) G.ui.banner(teamName(), 2400); };
   const setMid = (L) => { if (L && L.length) { const xs = L.map((q) => q[0]), ys = L.map((q) => q[1]); AR.mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, alive: true, vx: 0, vy: 0, w: 10, h: 6 }; } };
   // під час появи герой не блимає (захист від ударів на старті діє, але без мигання)
   const CALM = 40000; let calmT = 0;
@@ -53271,7 +53277,7 @@ drawHeads(ctx);
     if (G.modes.reset) G.modes.reset(); // гість не веде хвиль — їх веде хост
     calmT = performance.now() + CALM;
     const at = d && d.at, q = at && sig && at[sig.id];
-    if (q && G.player) { N.placed = true; placeAt(q); setMid(d.all); setSeq(d.seq); for (const k in at) if (G.makeRoom) G.makeRoom(at[k][0], at[k][1]); }
+    if (q && G.player) { N.placed = true; meRd = false; placeAt(q); setMid(d.all); setSeq(d.seq); for (const k in at) if (G.makeRoom) G.makeRoom(at[k][0], at[k][1]); }
     if (G.tck) { G.tck.list = []; if (G.tck.first) G.tck.first.pending = false; }
     if (G.bus) G.bus.list = [];
     wrapGuestCatch(G.player);
@@ -53594,7 +53600,7 @@ drawHeads(ctx);
       C.inGame = true; snapSeq = 0; hostDown = null; hostOut = false; allDownT = 0; ending = false;
       for (const P of peers.values()) P.av = null;
       pushRoster();
-      FAIR.q = {}; FAIR.cd = {}; arReset(); for (const P of peers.values()) { P.perks = {}; P.picked = 0; P.pkId = null; }
+      FAIR.q = {}; FAIR.cd = {}; arReset(); for (const P of peers.values()) { P.perks = {}; P.picked = 0; P.pkId = null; P.rd = false; }
       G.modes.start('escape');
       // місця появи: поруч, кожен на своєму відкритому місці — щоб усі бачили появу одне одного (раніше всі гості ставали в одну точку)
       const ids = [...peers.keys()], sp = G.teamSpots && G.player ? G.teamSpots(G.player, ids.length + 1) : null, at = {};
@@ -53785,6 +53791,7 @@ drawHeads(ctx);
     exit() {},
     update(dt, realDt) {
       LB.t += realDt || dt;
+      if (C.role && !C.inGame && G.scenes.party && !codeBox) { G.setState('party'); return; } // кімната одна для всіх шляхів: команда разом (89b_card)
       if (codeBox || document.querySelector('input:focus')) return;
       const I = G.input, m = I.mouse, bs = lbBtns();
       if (LB.focus >= bs.length) LB.focus = 0;
@@ -54814,6 +54821,14 @@ drawHeads(ctx);
   const inLobby = () => !!(C() && C().role && !C().inGame);
   function leave() { sfx(); if (C()) C().leave(); if (SO()) SO().inviteMode = false; G.setState('menu'); }
   function inviteMore() { sfx('pickup'); SO().inviteMode = true; G.setState('friends'); }
+  const isMine = (q) => q.id === C().myId || (q.host && C().role === 'host');
+  // «ГРАТИ» — лише в капітана і лише коли «ГОТОВО» натиснули всі
+  function go() {
+    const K = C(); if (!K.linked) { sfx(); PT.msg = 'Поклич друга кнопкою «+»'; PT.msgT = G.realTime + 3; return; }
+    const w = (K.roster || []).filter((q) => !q.host && !q.rd).map((q) => q.name || 'Гравець');
+    if (w.length) { sfx(); PT.msg = 'Ще не готові: ' + w.join(', '); PT.msgT = G.realTime + 4; return; }
+    PT.msgT = 0; sfx('pickup'); K.begin();
+  }
   G.scenes.party = {
     enter() { PT.t = 0; if (G.ui) G.ui.reset(); if (SO()) SO().inviteMode = false; },
     exit() {},
@@ -54821,7 +54836,7 @@ drawHeads(ctx);
       PT.t += rd || dt; const I = G.input, m = I.mouse;
       if (!C() || !C().role) { toast('Лобі закрито'); G.setState('menu'); return; }
       if (I.pressed('pause')) { I.consume('pause'); leave(); return; }
-      if (I.pressed('confirm') && C().role === 'host' && C().linked) { sfx('pickup'); C().begin(); return; }
+      if (I.pressed('confirm')) { if (C().role === 'host') go(); else if (C().linked) { sfx('pickup'); C().setReady(!C().meReady); } return; }
       if (m.clicked) for (let i = hits.length - 1; i >= 0; i--) if (U().inRect(m.x, m.y, hits[i].r)) { hits[i].fn(); return; }
     },
     draw(c) {
@@ -54830,24 +54845,38 @@ drawHeads(ctx);
       u.text(c, 'ОНЛАЙН-ВТЕЧА', W / 2, 9, { size: 20, align: 'center', color: '#fde98f', outline: '#120a18' });
       const L = K.roster || [], n = Math.max(1, L.length), bad = K.role === 'guest' && !K.linked && K.status !== 'join';
       const BAD = { full: 'У лобі вже немає місця', busy: 'Друзі вже грають — зачекай', old: 'У друга інша версія гри. Оновіть гру обоє', nobody: 'Друг не відповідає' };
-      u.text(c, bad ? BAD[K.status] || 'Немає звʼязку з другом' : K.role === 'guest' && !K.linked ? 'Заходимо до друга…' : 'Гравців: ' + n + '/5 · код лобі ' + K.room, W / 2, 35, { size: 8, align: 'center', color: bad ? '#ff9a7a' : '#ffffff', shadow: true });
-      const slots = L.slice(0, 5), cnt = Math.min(5, Math.max(3, slots.length + 1)), sw = Math.min(112, (W - 24) / cnt), k = cnt <= 3 ? 4 : 3, x0 = W / 2 - sw * (cnt - 1) / 2;
-      for (let i = 0; i < cnt; i++) {
-        const q = slots[i], x = Math.round(x0 + i * sw), rx = Math.min(38, sw / 2 - 5), r = { x: x - sw / 2 + 3, y: F - 30 * k - 6, w: sw - 6, h: 30 * k + 52 }, mine = q && q.id === K.myId || q && q.host && K.role === 'host';
-        podium(c, x, F, rx, q ? (q.host ? '#f7c948' : '#93c25b') : '#6a6080');
-        if (!q) { const b = 13, yy = F - 48 + Math.sin(PT.t * 1.6 + i) * 2; c.globalAlpha = 0.85; u.rect(c, '#120a18', x - b - 1, yy - b - 1, b * 2 + 2, b * 2 + 2); u.rect(c, '#4f9a36', x - b, yy - b, b * 2, b * 2); u.rect(c, 'rgba(255,255,255,0.3)', x - b, yy - b, b * 2, 2); u.rect(c, '#ffffff', x - 2, yy - 8, 4, 16); u.rect(c, '#ffffff', x - 8, yy - 2, 16, 4); c.globalAlpha = 1; u.text(c, 'ПОКЛИКАТИ', x, F + 17, { size: 7, align: 'center', color: '#ffffff', shadow: true }); if (!bad) hit(r, inviteMore); continue; }
-        hero(c, x, F, k, Math.sin(PT.t * 0.6 + i * 1.7) * 0.25, q.skin, { pet: q.pet, ph: i, id: 'pt' + i, outfit: mine ? undefined : q.outfit || null });
-        const nm = mine ? (G.online && G.online.realName) || q.name || 'Ти' : q.name || 'Гравець', nw = Math.min(sw - 6, Math.max(56, u.measure(nm, 8) + 26));
-        u.rect(c, '#120a18', x - nw / 2 - 1, F + 14, nw + 2, 16); u.rect(c, q.host ? '#7a5210' : '#2f5a28', x - nw / 2, F + 15, nw, 14); u.rect(c, '#f7c948', x - nw / 2, F + 15, 16, 14); u.text(c, String(q.lv || 1), x - nw / 2 + 8, F + 18, { size: 7, align: 'center', color: '#5a3a10' });
-        let z = 8; while (z > 6 && u.measure(nm, z) > nw - 20) z--; let nn = nm; while (nn.length > 3 && u.measure(nn, z) > nw - 19) nn = nn.replace(/…$/, '').slice(0, -1) + '…'; u.text(c, nn, x + 8, F + 18, { size: z, align: 'center', color: '#fff8e0' });
-        if (mine) { const b = { x: x - 34, y: F + 32, w: 68, h: 12 }; hit(r, () => { sfx(); open(null, 'party'); }); btn(c, b, 'ЗМІНИТИ СКІН', '#3f7fae', () => { sfx(); G.setState('wardrobe'); }, { size: 6 }); }
-        else { u.text(c, 'профіль ▶', x, F + 34, { size: 6, align: 'center', color: '#c8e4ff', shadow: true }); hit(r, () => { sfx(); const f = SO() && SO().friends.find((a) => a.pid === q.pid); open(Object.assign({ online: true }, f || {}, { pid: q.pid || null, name: q.name, skin: q.skin, pet: q.pet, outfit: q.outfit || null, lv: q.lv, avatar: (f && f.avatar) || 'skin:' + (skinOk(q.skin) ? q.skin : 'office') }), 'party'); }); }
+      if (K.linked && L.length > 1 && L.every((q) => q.host || q.rd)) PT.msgT = 0; // усі готові — підказка вже не потрібна
+      if (PT.msgT > G.realTime) { const w = u.measure(TR(PT.msg), 9) + 18; u.rect(c, '#120a18', W / 2 - w / 2 - 1, 32, w + 2, 18); u.rect(c, '#8a3a1c', W / 2 - w / 2, 33, w, 16); u.text(c, PT.msg, W / 2, 37, { size: 9, align: 'center', color: '#fff2c0' }); }
+      else u.text(c, bad ? BAD[K.status] || 'Немає звʼязку з другом' : K.role === 'guest' && !K.linked ? 'Заходимо до друга…' : K.role === 'guest' && K.meReady ? 'Чекаємо, поки капітан почне' : 'Гравців: ' + n + '/5 · код лобі ' + K.room, W / 2, 35, { size: 8, align: 'center', color: bad ? '#ff9a7a' : '#ffffff', shadow: true });
+      // уся команда стоїть разом на одному помості; ліворуч — лише «ЗМІНИТИ СКІН» і «ГРАТИ» / «ГОТОВО»
+      const lw = Math.min(132, Math.round(W * 0.27)), slots = L.slice(0, 5), plus = slots.length < 5 && !bad ? 1 : 0, a0 = 12 + lw + 14, aw = W - a0 - 12, wp = plus ? 40 : 0;
+      const petOf = (q) => { const id = isMine(q) ? (PS() && PS().pet) || '' : q.pet; return id && PS() && PS().PETS && PS().PETS[id] ? id : ''; }; // у кого є улюбленець — тому місце ширше, щоб ніхто нікого не закривав
+      const HW = { 4: 68, 3: 54 }, PW = { 4: 36, 3: 26 }, sum = (z) => slots.reduce((m, q) => m + HW[z] + (petOf(q) ? PW[z] : 0), 0), room = aw - wp - 24, k = sum(4) <= room ? 4 : 3, sq = Math.min(1, room / sum(k));
+      const tw = sum(k) * sq, cx = a0 + (aw - wp) / 2, FF = F + 14, prx = tw / 2 + 12; let left = cx - tw / 2;
+      { const E = (f, yy, p, q) => { c.fillStyle = f; c.beginPath(); c.ellipse(cx, yy, p, q, 0, 0, Math.PI * 2); c.fill(); }, ry = Math.min(20, 12 + slots.length * 1.6); E('rgba(0,0,0,0.35)', FF + 11, prx + 6, ry + 3); E('#1c1230', FF + 8, prx, ry); E('#3a2a52', FF + 4, prx, ry); E('#f7c948', FF, prx, ry); E('#4c3a68', FF, prx - 3, ry - 1.5); }
+      for (let i = 0; i < slots.length; i++) {
+        const q = slots[i], pet = petOf(q), hw = HW[k] * sq, pw = pet ? PW[k] * sq : 0, sw = hw + pw, x = Math.round(left + hw / 2), xc = Math.round(left + sw / 2); left += sw; const mine = isMine(q), r = { x: xc - sw / 2, y: FF - 28 * k, w: sw, h: 28 * k + 40 }, rd = q.host || (mine ? K.meReady : q.rd), fy = FF + 2;
+        hero(c, x, fy, k, Math.sin(PT.t * 0.6 + i * 1.7) * 0.2 + (slots.length > 1 ? (i < (slots.length - 1) / 2 ? 0.12 : i > (slots.length - 1) / 2 ? -0.12 : 0) : 0), q.skin, { ph: i, id: 'pt' + i, outfit: mine ? undefined : q.outfit || null });
+        if (pet && G.hero3d) { const hop = Math.max(0, Math.sin(PT.t * 3 + i * 1.9)) * (Math.sin(PT.t * 0.8 + i) > 0.3 ? 3 : 0), px = Math.round(x + hw / 2 + pw / 2 - 4); c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(px, fy + 5, 4 * k, k, 0, 0, Math.PI * 2); c.fill(); G.hero3d.drawPetCrisp(c, pet, px, fy + 5, 2, Math.sin(PT.t * 0.5 + i) * 0.25, Math.round(hop), hop > 0.5 ? Math.floor(PT.t * 8) : 0); }
+        const nm = mine ? (G.online && G.online.realName) || q.name || 'Ти' : q.name || 'Гравець', nw = Math.min(sw - 4, 84), ny = FF + 23;
+        let z = 8; while (z > 6 && u.measure(nm, z) > nw - 6) z--; let nn = nm; while (nn.length > 3 && u.measure(nn, z) > nw - 5) nn = nn.replace(/…$/, '').slice(0, -1) + '…';
+        u.rect(c, mine ? '#fde98f' : '#120a18', xc - nw / 2 - 1, ny - 1, nw + 2, 16); u.rect(c, rd ? '#2f6a28' : '#3a3048', xc - nw / 2, ny, nw, 14); u.text(c, nn, xc, ny + 3, { size: z, align: 'center', color: '#fff8e0' });
+        { // над головою: хто готовий, а хто ще ні
+          const t = q.host ? 'КАПІТАН' : rd ? 'ГОТОВО' : 'НЕ ГОТОВО', col = q.host ? '#c8860a' : rd ? '#3f9a2c' : '#b8342c', tz = [8, 7, 6].find((q) => u.measure(TR(t), q) + 6 <= sw - 3) || 6, w = Math.round(Math.min(sw - 3, u.measure(TR(t), tz) + 10)), ty = Math.round(FF - 25 * k - 13 + (rd && !q.host ? Math.sin(PT.t * 4 + i) : 0));
+          u.rect(c, '#120a18', x - w / 2 - 1, ty - 1, w + 2, 15); u.rect(c, col, x - w / 2, ty, w, 13); u.rect(c, 'rgba(255,255,255,0.25)', x - w / 2, ty, w, 2); u.rect(c, '#120a18', x - 3, ty + 14, 6, 2); u.rect(c, col, x - 2, ty + 13, 4, 2); u.rect(c, col, x - 1, ty + 15, 2, 1);
+          u.text(c, t, x, ty + 3, { size: tz, align: 'center', color: '#fff8e0' });
+        }
+        if (!mine) hit(r, () => { sfx(); const f = SO() && SO().friends.find((e) => e.pid === q.pid); open(Object.assign({ online: true }, f || {}, { pid: q.pid || null, name: q.name, skin: q.skin, pet: q.pet, outfit: q.outfit || null, lv: q.lv, avatar: (f && f.avatar) || 'skin:' + (skinOk(q.skin) ? q.skin : 'office') }), 'party'); });
       }
+      if (plus) { const b = 11, x = Math.round(cx + prx + 22), yy = FF - 34 + Math.sin(PT.t * 1.6) * 2; u.rect(c, '#120a18', x - b - 1, yy - b - 1, b * 2 + 2, b * 2 + 2); u.rect(c, '#4f9a36', x - b, yy - b, b * 2, b * 2); u.rect(c, 'rgba(255,255,255,0.3)', x - b, yy - b, b * 2, 2); u.rect(c, '#ffffff', x - 2, yy - 7, 4, 14); u.rect(c, '#ffffff', x - 7, yy - 2, 14, 4); u.text(c, 'друг', x, yy + 15, { size: 7, align: 'center', color: '#ffffff', shadow: true }); hit({ x: x - 20, y: yy - 22, w: 40, h: 52 }, inviteMore); }
       if (SNOW[myBg()]) snow(c, 0, 0, W, H, G.realTime, 10, true);
-      const gw = Math.min(190, W * 0.42), g = { x: Math.round(W / 2 - gw / 2), y: H - 32, w: gw, h: 25 }, host = L.find((q) => q.host);
-      if (K.role === 'host') { if (K.linked) btn(c, g, 'ГРАТИ', '#4f9a36', () => { sfx('pickup'); K.begin(); }, { size: 14, hot: true }); else btn(c, g, 'ЧЕКАЄМО ДРУГА…', '#4a4458', () => toast('Поклич друга кнопкою «+»'), { size: 9 }); }
-      else btn(c, g, bad ? 'НЕ ВИЙШЛО' : 'ЧЕКАЄМО: ПОЧИНАЄ ' + ((host && host.name) || '…'), '#4a4458', null, { size: 9 });
-      btn(c, { x: 12, y: H - 30, w: Math.min(92, g.x - 20), h: 21 }, 'ПОКИНУТИ', '#a03a3a', leave, { size: 8 });
+      const s1 = { x: 12, y: Math.round(H / 2) - 26, w: lw, h: 30 }, s2 = { x: 12, y: s1.y + 42, w: lw, h: 42 }, all = L.every((q) => q.host || q.rd);
+      btn(c, s1, '', '#3f7fae', () => { sfx(); K.setReady(false); G.setState('wardrobe'); }, { size: 10 }); u.text(c, 'ЗМІНИТИ СКІН', s1.x + s1.w / 2, s1.y + 5, { size: 10, align: 'center', color: '#fff8e0', shadow: true }); u.text(c, 'і улюбленця', s1.x + s1.w / 2, s1.y + 18, { size: 7, align: 'center', color: '#d8efff' });
+      if (K.role === 'host') btn(c, s2, 'ГРАТИ', K.linked && all ? '#4f9a36' : '#5a6a50', go, { size: 16, hot: K.linked && all });
+      else if (!K.linked) btn(c, s2, bad ? 'НЕ ВИЙШЛО' : 'ЗАХОДИМО…', '#4a4458', null, { size: 10 });
+      else btn(c, s2, 'ГОТОВО', K.meReady ? '#2f6a28' : '#4f9a36', () => { sfx('pickup'); K.setReady(!K.meReady); }, { size: K.meReady ? 14 : 16, hot: !K.meReady });
+      if (K.role === 'guest' && K.linked && K.meReady) { const x = s2.x + 11, y = s2.y + s2.h / 2; for (const d of [[0, 0], [2, 2], [4, 4], [6, 2], [8, 0], [10, -2], [12, -4]]) u.rect(c, '#a8f07a', x + d[0], y + d[1] - 1, 3, 3); }
+      btn(c, { x: 10, y: 9, w: 58, h: 16 }, '◀ ВИЙТИ', '#3a2c50', leave, { size: 7 });
       G.ui.drawOverlay && G.ui.drawOverlay(c);
     },
   };
@@ -60383,7 +60412,7 @@ drawHeads(ctx);
         if (n < 4) return null; const q = clearSpot(p, { R, tw: 3, bt: 3, mx: 50, dn: 44, ok: SAFE });
         return q && [[0, 0], [30, 0], [-30, 0], [15, 34], [-15, 34]].slice(0, n).map((o) => [q[1] + o[0], q[2] + o[1]]);
       };
-      const L = row(30, 22) || row(24, 22) || two(22) || row(24, 44) || two(44); if (L) return L;
+      const L = row(38, 22) || row(30, 22) || row(24, 22) || two(22) || row(24, 44) || two(44); if (L) return L;
       const out = []; // ряду нема — кожному окреме відкрите місце неподалік
       for (let i = 0; i < n; i++) { const q = clearSpot(out.length ? { x: out[0][0], y: out[0][1] } : p, { R: 22, avoid: out, ok: SAFE }); if (!q) break; out.push([q[1], q[2]]); }
       return out.length ? out : null;
@@ -65742,6 +65771,12 @@ Object.assign(G.RU, {
   'Кожен бере свій буст — він діє тільки на нього': 'Каждый берёт свой буст — он действует только на него',
   'ОБЕРИ СВІЙ БУСТ': 'ВЫБЕРИ СВОЙ БУСТ',
   'КОМАНДА В ЗБОРІ!': 'КОМАНДА В СБОРЕ!',
+  'КАПІТАН': 'КАПИТАН',
+  'НЕ ГОТОВО': 'НЕ ГОТОВ',
+  'ЗАХОДИМО…': 'ЗАХОДИМ…',
+  '◀ ВИЙТИ': '◀ ВЫЙТИ',
+  'Чекаємо, поки капітан почне': 'Ждём, пока капитан начнёт',
+  'і улюбленця': 'и питомца',
   'ПЕРЕМОЖИ БОСА': 'ПОБЕДИ БОССА',
   'ДІЙДИ ДО': 'ДОЙДИ ДО',
   'ТОЧКИ': 'ТОЧКИ',
@@ -65862,6 +65897,7 @@ Object.assign(G.RU, {
     if (v == null && (m = /^(.+ ДО) (.+)$/.exec(t))) { const a = piece(m[1]), q = piece(m[2]); if (a != null && q != null) v = a + ' ' + q; }
     if (v == null && /\d/.test(t)) { const q = tr0(t); if (q !== t && !UK.test(q)) v = q; }
     if (v == null && (m = /^(.+) \(([+]\d+) ([^()]+)\)$/.exec(t))) { const x = piece(m[1]), y = piece(m[3]); if (x != null && y != null) v = x + ' (' + m[2] + ' ' + y + ')'; }
+    if (v == null && (m = /^Ще не готові: (.+)$/.exec(t))) v = 'Ещё не готовы: ' + m[1];
     if (v == null && (m = /^Гравців: (.+) · код лобі (.+)$/.exec(t))) v = 'Игроков: ' + m[1] + ' · код лобби ' + m[2];
     if (v == null && (m = /^ЧЕКАЄМО: ПОЧИНАЄ (.+)$/.exec(t))) v = 'ЖДЁМ: НАЧИНАЕТ ' + m[1];
     if (v == null && (m = /^Білий квиток: рівень (.+)$/.exec(t))) v = 'Белый билет: уровень ' + m[1];
