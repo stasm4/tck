@@ -3460,7 +3460,7 @@ G.RU = {
   function onStart(t) {
     const id = t.identifier;
     const lq = I.toLogical(t.clientX, t.clientY), lx = lq.x, ly = lq.y;
-    const st = G.state;
+    const st = G.coop && G.coop.overlay ? 'perk' : G.state; // онлайн: вибір буста поверх гри — без кнопок
     const rec = { kind: 'tap', btn: null, cx: t.clientX, cy: t.clientY };
     T.touches[id] = rec;
     if (st === 'play' && G.brawl && G.brawl.grab) { rec.kind = 'none'; pulse('attack'); return; } // Round 22: захват — тап будь-де
@@ -3984,7 +3984,7 @@ G.RU = {
 
   T.draw = function (ctx) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const st = G.state;
+    const st = G.coop && G.coop.overlay ? 'perk' : G.state; // онлайн: вибір буста поверх гри — без кнопок
     if (st === 'play') {
       layout();
       drawStick(ctx);
@@ -23620,7 +23620,7 @@ G.RU = {
       this._lastX = x; this._lastY = y;
     }
 
-    get shadow() { return !this.hidden; }
+    get shadow() { return !this.hidden && !(G.coop && G.coop.arriveHide && G.coop.arriveHide(this)); }
 
     // ───────── рух ─────────
     update(dt) {
@@ -28974,7 +28974,8 @@ G.RU = {
           const capM = modeOn() && G.run && G.run.mission && G.run.mission.tckCap;
           if (!post && capM && !bossIn && G.tck && G.tck.list) {
             let alive = 0; for (const t of G.tck.list) if (t.alive && !t.ko) alive++;
-            if (alive >= capM) { this.crew += this.dropQueue + 1; this.dropQueue = 0; this.closeT = 0.5; return; }
+            const full = G.coop && G.coop.dropFull ? G.coop.dropFull(alive, capM) : null; // онлайн: ліміт — на кожного гравця окремо
+            if (full == null ? alive >= capM : full) { this.crew += this.dropQueue + 1; this.dropQueue = 0; this.closeT = 0.5; return; }
           }
           const types = this.crewTypes && this.crewTypes.length ? [this.crewTypes.shift()] : null;
           if (G.tck && G.tck.spawnGroup) {
@@ -30154,7 +30155,7 @@ G.RU = {
       // round 13: ВТЕЧА — не більше maxBuses + 2 бусів на мапі: замість нового — найближчий наявний з екіпажем
       if (modeOn()) {
         const live = this.list.filter((b) => b.alive && b.mode !== 'leave');
-        if (live.length >= (mission().maxBuses || 2) + 2) {
+        if (live.length >= (mission().maxBuses || 2) + 2 + (opts.fair ? 3 : 0)) { // fair — онлайн: бус до гравця, за яким ніхто не женеться
           let best = null, bd = 900;
           for (const b of live) {
             if (b === opts.avoid || b.crew <= 0 || b.post || b.pickup || b.mode === 'yard' || b.mode === 'script' || (b.mode === 'drop' && b.squad)) continue;
@@ -46344,7 +46345,8 @@ G.RU = {
     const r = rngFor(wave);
     const out = [];
     let guard = 0;
-    const avail = (p) => !p.rep && out.indexOf(p) < 0 && stacks(p.id) < p.max && !perkLocked(p.id);
+    const team = !!(G.coop && G.coop.inGame), TEAM_NO = { otgul: 1, belly: 1, traffic: 1, flow: 1, premiya: 1 }; // онлайн: лише особисті бусти, без тих, що діють на всіх
+    const avail = (p) => !p.rep && out.indexOf(p) < 0 && stacks(p.id) < p.max && !perkLocked(p.id) && !(team && TEAM_NO[p.id]);
     while (out.length < 3 && guard++ < 200) {
       let tot = 0;
       for (const k in RAR) tot += RAR[k].w;
@@ -46355,7 +46357,7 @@ G.RU = {
       out.push(pool[Math.floor(r() * pool.length)]);
     }
     if (out.length < 3) for (const p of PERKS) if (out.length < 3 && avail(p)) out.push(p);
-    if (out.length < 3) for (const p of PERKS) if (out.length < 3 && p.rep && out.indexOf(p) < 0) out.push(p); // усі перки зібрано — безкінечні бонуси
+    if (out.length < 3) for (const p of PERKS) if (out.length < 3 && p.rep && out.indexOf(p) < 0 && !(team && TEAM_NO[p.id])) out.push(p); // усі перки зібрано — безкінечні бонуси
     return out;
   }
 
@@ -46542,6 +46544,16 @@ G.RU = {
     if (fd > 0 && G.bus && G.bus.spawnT < 1000) G.bus.spawnT += fd;
     if (S && fd > 0) S.dispatchAt += Math.min(4, fd * 0.4); // «Знайомий у ТЦК» — перший бус хвилі трохи пізніше
   }
+  // бусти, що спрацьовують на початку кожної хвилі (st(id) — скільки таких узяв саме цей гравець; онлайн — у кожного свої)
+  function wavePerks(p, st) {
+    if (st('shawarma')) p.heal(30 * st('shawarma'));
+    if (st('radar')) p.addBuff('radar', 25);
+    if (st('hood')) p.addBuff('disguise', 15);
+    if (st('banana')) spawnBananas(2 * st('banana'));
+    if (st('kefir')) spawnBananas(2 * st('kefir'), 'bottle');
+    if (st('termos')) p.addBuff('speed', 8 * st('termos'));
+    if (st('oberig')) { p.heal(p.maxHp); p.invuln = Math.max(p.invuln || 0, 5); }
+  }
   function spawnBananas(n, kind) {
     const p = G.player, W = G.world;
     if (!p || !G.items || !G.items.spawn || !W) return;
@@ -46724,13 +46736,7 @@ G.RU = {
     if (p && !first) {
       p.heal(p.maxHp); p.invuln = Math.max(p.invuln || 0, 2); // передих між хвилями — повне здоровʼя (ТЦК у бусах тепер більше)
       if (G.ui && G.ui.bubble) G.ui.bubble(p, '+ здоровʼя', 1400);
-      if (stacks('shawarma')) p.heal(30 * stacks('shawarma'));
-      if (stacks('radar')) p.addBuff('radar', 25);
-      if (stacks('hood')) p.addBuff('disguise', 15);
-      if (stacks('banana')) spawnBananas(2 * stacks('banana'));
-      if (stacks('kefir')) spawnBananas(2 * stacks('kefir'), 'bottle');
-      if (stacks('termos')) p.addBuff('speed', 8 * stacks('termos'));
-      if (stacks('oberig')) { p.heal(p.maxHp); p.invuln = Math.max(p.invuln || 0, 5); }
+      wavePerks(p, stacks);
       for (let i = 0; i < stacks('granny'); i++) G.after(2500 + i * 1500, () => spawnGranny(), {});
     }
     G.events.emit('mode:wave', { wave: n, goal: g ? { kind: g.kind, x: g.x, y: g.y, label: g.label } : null, mods: S.mods.slice(), dur: S.waveDur });
@@ -49299,7 +49305,7 @@ G.RU = {
 
   // ═══════════════════════════ Публічне ═══════════════════════════
   const M = G.modes = {
-    PERKS, RAR, start,
+    PERKS, RAR, start, wavePerks, spawnBananas, spawnGranny,
     // Round 16 (B2): G.startRun кличе reset() ДО run:start — стан минулого забігу (перки) не впливає на нового гравця
     reset() { S = null; },
     restart() {
@@ -49472,7 +49478,7 @@ G.RU = {
       while (line.length > 8 && u.measure(line, 8) > VW() - 24) line = line.slice(0, -2) + '…';
       u.text(ctx, line, VW() / 2, 218, { size: 8, align: 'center', color: '#b4abb2' });
     }
-    u.text(ctx, fmtNum(score()) + ' очок · ' + fmtDur(S ? S.sec : 0), VW() / 2, 232, { size: 8, align: 'center', color: '#fde98f' });
+    if (!(G.coop && G.coop.inGame)) u.text(ctx, fmtNum(score()) + ' очок · ' + fmtDur(S ? S.sec : 0), VW() / 2, 232, { size: 8, align: 'center', color: '#fde98f' });
     if (PK.t > 0.6) u.text(ctx, touch() ? 'Торкнись картки' : '← → — вибір · Enter — узяти', VW() / 2, VH() - 14, { size: 8, align: 'center', color: 'rgba(255,255,255,0.55)' });
     G.ui.drawOverlay(ctx);
   };
@@ -52181,7 +52187,7 @@ G.RU = {
 // G.coop: {role: null|'host'|'guest', room, linked, inGame, players, status, enabled, picking, quick(), create(), join(code)}
 (function () {
   'use strict';
-  const VER = 2, MAXP = 5;
+  const VER = 3, MAXP = 5;
   const LOCAL = /[?&]coop=local\b/.test(location.search);
   const C = G.coop = { role: null, room: '', linked: false, inGame: false, buddyName: '', status: '', relay: false };
   const enabled = () => LOCAL || !!(G.online && G.online.cfg && G.online.cfg.url);
@@ -52512,7 +52518,7 @@ G.RU = {
       this.hp = 3; this.maxHp = 3; this.caught = false; this.out = false; this.hidden = false; this.hideSpot = null; this.riding = null;
       this.visibility = 1; this.running = false; this.invuln = 0; this.hideT = 0; this.hideMax = 6; this.punch = false; this.caughtT = 0; this.revT = 0;
     }
-    get shadow() { return !this.hidden && !this.out; }
+    get shadow() { return !this.hidden && !this.out && !C.arriveHide(this); }
     get up() { return this.alive && !this.caught && !this.out; }
     apply(a, t) { // [x, y, dir, frame, flags, hp, maxHp, vis, skin, pet, анімація, атака улюбленця]
       if (a[10]) this.extApply(a[10]);
@@ -52548,7 +52554,7 @@ G.RU = {
     // «фігура» — те, що малює Player.prototype.draw: усі анімації скіна напарника такі самі, як у нього на екрані
     figUpdate(dt) {
       const f = this.fig || (this.fig = { trail: [], punchT: 0, throwT: 0, fx: 0, fy: 1, h: this.h, z: 0, dashCd: 0, dashT: 0, readyFlash: 0, invuln: 0, stunT: 0, walkDist: 0, vault: null, tumble: null, scoot: null, inventory: null, exhausted: false, hidden: false, inMetro: false, caught: false });
-      const x0 = f.x, y0 = f.y;
+      f.av = this; const x0 = f.x, y0 = f.y;
       f.x = this.x; f.y = this.y; f.dir = this.dir; f.frame = this.frame; f.skin = this.info.skin || 'office'; f.moving = this.moving; f.hidden = this.hidden;
       if (x0 != null) f.walkDist += Math.hypot(f.x - x0, f.y - y0);
       if (f._cfxPX != null && x0 != null && Math.hypot(f.x - x0, f.y - y0) < 90) { f._cfxPX = f.x; f._cfxPY = f.y + f.h / 2; } // за кадром теж стежимо, щоб «поява» не грала щоразу
@@ -52588,8 +52594,8 @@ G.RU = {
     exposed() { if (!this.hidden) return false; this.unhide(); return true; }
     draw(ctx) { this.drawBody(ctx); }
     drawBody(ctx) {
-      if (this.hidden || this.out) return;
-      if (this.invuln > 0 && !this.caught && Math.floor(G.realTime * 16) % 2 === 0) return;
+      if (this.hidden || this.out || G.arriveHold || C.arriveHide(this)) return; // очі ще заплющені або ще не його черга
+      if (this.invuln > 0 && !this.caught && performance.now() > calmT && Math.floor(G.realTime * 16) % 2 === 0) return;
       const O = G.outfit, prev = O ? O.override : null, bx = Math.round(this.x), by = Math.round(this.y + this.h / 2);
       try {
         if (O) O.override = this.info.outfit || null;
@@ -52602,14 +52608,21 @@ G.RU = {
         } else G.Player.prototype.draw.call(this.fig, ctx); // аура, поява, удари, шлейф, кидок, самокат — як у свого героя
       } finally { if (O) O.override = prev; }
       const nm = this.info.name || 'Гравець', U = G.ui && G.ui.gfx;
-      const ty = by - (this.caught ? 22 : 34);
+      let ty = by - (this.caught ? 22 : 34);
       if (U) {
-        const w = U.measure(nm, 7) + 6;
+        const w = U.measure(nm, 7) + 6; ty = labelY(this, bx, ty, w);
         ctx.fillStyle = 'rgba(18,10,24,0.75)'; ctx.fillRect(bx - (w >> 1), ty - 1, w, 10);
         U.text(ctx, nm, bx, ty, { size: 7, align: 'center', color: this.caught ? '#ff9a7a' : '#93c25b' });
       }
       if (this.caught) revRing(ctx, bx, ty - 6, this.caughtT, this.revT);
     }
+  }
+  // імена не накладаються: якщо місце над головою зайняте іншим ім'ям у цьому ж кадрі — на рядок вище
+  let lbF = -1; const lbs = new Map();
+  function labelY(who, x, y, w) {
+    if (lbF !== G.realTime) { lbF = G.realTime; lbs.clear(); }
+    for (let i = 0; i < 4 && [...lbs].some(([k, b]) => k !== who && Math.abs(b[0] - x) < (b[2] + w) / 2 + 1 && Math.abs(b[1] - y) < 10); i++) y -= 11;
+    lbs.set(who, [x, y, w]); return y;
   }
   function revRing(ctx, bx, y, caughtT, revT) {
     const left = Math.max(0, 1 - caughtT / REV_MAX);
@@ -52622,7 +52635,7 @@ G.RU = {
   G.events.on('player:punch', (d) => { if (!d) return; punN = (punN + 1) % 10000; punD = [r1(d.fx || 0), r1(d.fy || 0), d.hits | 0]; });
   const myExt = (p) => [punN, punD[0], punD[1], punD[2], p.throwT > 0 ? 1 : 0, Math.round(p.z || 0), p.scoot ? p.scoot.kind : 0, p.tumble ? [Math.round(Math.min(1, p.tumble.t / (p.tumble.T || 1)) * 100) / 100, p.tumble.dx < 0 ? -1 : 1] : 0, p.dashT > 0 || p.vault ? 1 : 0, p.inventory || 0];
   const myPetNet = () => (G.pass && G.pass.petNet) || null;
-  const REV_T = 1.5, REV_MAX = 15, REV_R = 22, PICK_T = 7; // PICK_T — секунд на вибір перка (уся команда)
+  const REV_T = 1.5, REV_MAX = 15, REV_R = 22, PICK_T = 6; // PICK_T — секунд на вибір перка (уся команда)
   const EV_SYNC = { air_raid: 1, blackout: 1, rain: 1 };
   let snapSeq = 0, lastSeq = 0;
 
@@ -52654,6 +52667,8 @@ G.RU = {
     const b = [];
     if (G.bus) for (const v of G.bus.list) if (v.alive) b.push([v.id, r1(v.x), r1(v.y), Math.round(v.angle * 1000) / 1000, (v.doorOpen ? 1 : 0) | (v.braking ? 2 : 0) | (v.siren ? 4 : 0), Math.round((v.speed || 0) * (v.hx || 0)), Math.round((v.speed || 0) * (v.hy || 0))]);
     out.b = b;
+    if (G.weather && G.weather.kind) out.wk = G.weather.kind;
+    if (G.state === 'arrive') { out.rd = C.arriveCount(); if (AR.open) out.op = 1; }
     out.o = [];
     for (const P of peers.values()) if (P.av && P.av.alive) out.o.push([P.id].concat(P.av.arr()));
     out.bc = {};
@@ -52676,7 +52691,7 @@ G.RU = {
     }
     const MS = G.missions && G.missions.state;
     if (MS && MS.ev) out.ev = Object.keys(MS.ev).filter((kk) => EV_SYNC[kk]).map((kk) => [kk, Math.max(1, Math.round((MS.ev[kk].dur || 30) - (MS.ev[kk].t || 0)))]);
-    if (G.state === 'perk' && S && G.modes.offers) { const of = G.modes.offers(); if (of) out.pk = of.map((x) => x.id); const pc = pickCount(); out.pc = [pc[0], pc[1], Math.max(0, Math.ceil(PICK_T - PW.t))]; }
+    if (G.state === 'perk' && S && G.modes.offers) { const of = G.modes.offers(); if (of) out.pk = of.map((x) => x.id); const pc = pickCount(); out.pc = [pc[0], pc[1], Math.max(0, Math.ceil(PICK_T - PW.t))]; out.pl = pickList().map((q) => [q.id, q.perk || 0, q.out ? 1 : 0]); }
     out.ch = G.tck && G.tck.chaseActive ? 1 : 0;
     out.pu = G.tck && G.tck.pursuit ? 1 : 0;
     return out;
@@ -52697,7 +52712,8 @@ G.RU = {
       const info = Object.assign({}, d.i || {}, { x: P.av ? P.av.x : t.x, y: P.av ? P.av.y : t.y, coop: true });
       if (d.k === 'pet') { if (!t.ko && (t.stunImmune || 0) <= 0) { t.stun = Math.max(t.stun || 0, 1.1); t.kx = (d.i && d.i.kx) || 0; t.ky = 0; } }
       else if (d.k === 'slip' && t.slip) t.slip(info); else if (d.k === 'hurt' && t.hurt) t.hurt(info.damage || 1, info.x, info.y, { stun: info.stun }); else if (t.takeHit) t.takeHit(info);
-    } else if (d.t === 'caught') {
+    } else if (d.t === 'saved') { if (P.av) { P.av.caught = false; P.av._revived = 1; P.av.invuln = 2.5; } } // молитва гостя
+    else if (d.t === 'caught') {
       C.dbg.caught++;
       if (P.av && !P.av.caught) {
         P.av.caught = true; P.av.caughtT = 0; P.av.revT = 0;
@@ -52705,7 +52721,8 @@ G.RU = {
         if (!allDown()) { toast(nm + ' СКРУТИЛИ! Біжи до нього — відбий!', 2600); sfx('whistle_fab'); }
         msgAll(nm + ' скрутили! Біжи відбий!', P);
       }
-    } else if (d.t === 'picked') { P.picked = d.w; }
+    } else if (d.t === 'rdy') { AR.set.add(P.id); if (AR.open) sendTo(P, { t: 'open' }); }
+    else if (d.t === 'picked') { if (P.picked !== d.w) { P.picked = d.w; P.pkId = d.id || null; P.perks = P.perks || {}; if (d.id) { P.perks[d.id] = (P.perks[d.id] || 0) + 1; if (d.id === 'granny') grannyFor(P, 2000); } } }
     else if (d.t === 'alert' && G.tck && G.tck.alert) G.tck.alert(d.x, d.y);
     else if (d.t === 'goal' && G.modes && G.modes.goal && G.modes.reachGoal) {
       C.dbg.goal++; G.modes.reachGoal(); toast((P.info.name || 'Друг') + ' дійшов до евакуації!', 2000);
@@ -52713,10 +52730,16 @@ G.RU = {
     }
   }
   function msgAll(s, except) { for (const P of peers.values()) if (P !== except) sendTo(P, { t: 'msg', s }); }
-  function nearest(self, list, stick, pen) {
+  // скільки ТЦК уже женеться за кожним (оновлюється 4 рази на секунду) — щоб ділились між гравцями, а не бігли всі за одним
+  const LOAD = { t: -1, n: {} };
+  function tckLoad() {
+    if (G.realTime - LOAD.t > 0.25 || G.realTime < LOAD.t) { LOAD.t = G.realTime; LOAD.n = {}; for (const t of (G.tck && G.tck.list) || []) if (t.alive && !t.ko && t._tgt) LOAD.n[t._tgt] = (LOAD.n[t._tgt] || 0) + 1; }
+    return LOAD.n;
+  }
+  function nearest(self, list, stick, pen, load) {
     let best = null, bd = 1e9, cur = null, cd = 1e9;
     for (const o of list) {
-      const e = o.e, d = Math.hypot(self.x - e.x, self.y - e.y) + (e.hidden ? pen : 0) + (e.riding && o.k !== 'p' ? 9999 : 0);
+      const e = o.e, d = Math.hypot(self.x - e.x, self.y - e.y) + (e.hidden ? pen : 0) + (e.riding && o.k !== 'p' ? 9999 : 0) + (load ? 45 * Math.max(0, (load[o.k] || 0) - (self._tgt === o.k ? 1 : 0)) : 0);
       if (d < bd) { bd = d; best = o; }
       if (o.k === self._tgt) { cur = o; cd = d; }
     }
@@ -52726,10 +52749,58 @@ G.RU = {
   // ── вибір перків командою: 7 с на всіх; світ стоїть, поки всі не оберуть ──
   C._pick = () => ({ w: PW.w, t: PW.t, choice: PW.choice, peers: [...peers.values()].map((P) => P.picked) }); // для тестів
   function pickCount() { // [обрали, усього] — хост + гості (кого забрали — не чекаємо)
-    let n = 1, done = PW.choice != null ? 1 : 0;
+    let n = hostOut ? 0 : 1, done = !hostOut && PW.choice != null ? 1 : 0;
     for (const P of peers.values()) { if (P.av && P.av.out) continue; n++; if (P.picked === PW.w) done++; }
     return [done, n];
   }
+  // хто що обрав: [{id, name, skin, outfit, me, perk, out}] — для «лобі» очікування
+  function pickList() {
+    if (C.role === 'host') {
+      const of = (G.modes.offers && G.modes.offers()) || [];
+      return rosterNow().map((r) => { const P = peers.get(r.id); return Object.assign({ me: !P }, r, P ? { perk: P.picked === PW.w ? P.pkId || 'ok' : null, out: !!(P.av && P.av.out) } : { perk: PW.choice != null && of[PW.choice] ? of[PW.choice].id : null, out: hostOut }); });
+    }
+    const me = sig && sig.id, L = new Map(((N.snap && N.snap.pl) || []).map((q) => [q[0], q]));
+    return roster.map((r) => { const q = L.get(r.id), mine = r.id === me; return Object.assign({}, r, { me: mine, perk: (mine && gPicked[m0(N.snap)]) || (q && q[1]) || null, out: mine ? guestOut : !!(q && q[2]) }); });
+  }
+  // бабуся-партизанка гостя: ТЦК веде хост, тож і бабуся виходить у хоста — поруч із тим, хто її обрав
+  function grannyFor(P, ms) { if (G.modes.spawnGranny) G.after(ms, () => { if (C.inGame && P.av && P.av.up) asTarget(P.av, G.modes.spawnGranny, null, []); }, {}); }
+  G.events.on('mode:wave', (d) => { if (C.role === 'host' && C.inGame && d && d.wave > 1) for (const P of peers.values()) for (let i = 0; i < ((P.perks && P.perks.granny) || 0); i++) grannyFor(P, 2500 + i * 1500); });
+  // «лобі» між хвилями: кожен герой на своїй картці, що він обрав, і хто ще думає
+  function drawLobby(ctx, left, t) {
+    const U = G.ui.gfx, W = G.cfg.VIEW_W, H = G.cfg.VIEW_H, L = pickList().filter((q) => !q.out), n = Math.max(1, L.length), ok = L.every((q) => q.perk);
+    ctx.fillStyle = 'rgba(14,7,22,0.88)'; ctx.fillRect(0, 0, W, H);
+    for (let y = 0; y < H; y += 8) U.rect(ctx, 'rgba(255,255,255,0.02)', 0, y, W, 4);
+    U.text(ctx, ok ? 'УСІ ГОТОВІ! ПОГНАЛИ!' : 'ЧЕКАЄМО КОМАНДУ' + '...'.slice(0, 1 + Math.floor(G.realTime * 2.5) % 3), W / 2, 22, { size: 18, align: 'center', color: ok ? '#93c25b' : '#fde98f', outline: '#120a18', shadow: true });
+    if (!ok) timerBar(ctx, W / 2, 50, 1 - left / PICK_T, left);
+    const gap = 8, cw = Math.min(96, Math.floor((W - 24 + gap) / n) - gap), ch = 148, x0 = Math.round(W / 2 - (n * (cw + gap) - gap) / 2), y = 66;
+    L.forEach((q, i) => {
+      const x = x0 + i * (cw + gap), cx = x + cw / 2, pk = q.perk && perkDef(q.perk), col = q.perk ? '#93c25b' : '#5a4a6a';
+      U.rect(ctx, '#0c0612', x - 2, y - 2, cw + 4, ch + 4); U.rect(ctx, col, x - 1, y - 1, cw + 2, ch + 2); U.rect(ctx, q.perk ? '#26321f' : '#241630', x, y, cw, ch);
+      U.rect(ctx, 'rgba(255,255,255,0.06)', x, y, cw, 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(cx, y + 76, 18, 5, 0, 0, Math.PI * 2); ctx.fill();
+      const bob = q.perk ? Math.abs(Math.sin(G.realTime * 5 + i)) * 4 : 0; let d3 = false;
+      try { d3 = G.hero3d && G.hero3d.drawCrisp(ctx, cx, y + 76, 2, 0, { skin: q.skin || 'office', outfit: q.me ? undefined : q.outfit || null, lift: Math.round(bob), id: 'pl' + i }); } catch (e) { d3 = false; }
+      if (!d3) { const im = heroImg(q, 'down', 0); if (im) ctx.drawImage(im, Math.round(cx - im.width), Math.round(y + 76 - im.height * 2 - bob), im.width * 2, im.height * 2); }
+      let nm = q.name || 'Гравець'; while (nm.length > 3 && U.measure(nm, 8) > cw - 8) nm = nm.slice(0, -1);
+      U.text(ctx, nm, cx, y + 86, { size: 8, align: 'center', color: q.me ? '#fde98f' : '#e8dcc8' });
+      if (pk) {
+        if (pk.icon) try { const is = U.iconSize(pk.icon); U.icon(ctx, pk.icon, cx - is.w, y + 109 - is.h, 2); } catch (e) { /* */ }
+        U.wrap(pk.name, cw - 8, 8).slice(0, 2).forEach((l, k) => U.text(ctx, l, cx, y + 123 + k * 11, { size: 8, align: 'center', color: '#93c25b' }));
+      } else if (q.perk) U.text(ctx, 'ГОТОВО', cx, y + 112, { size: 8, align: 'center', color: '#93c25b' });
+      else { U.text(ctx, 'обирає', cx, y + 104, { size: 8, align: 'center', color: '#b4abb2' }); for (let k = 0; k < 3; k++) U.rect(ctx, Math.floor(G.realTime * 3) % 3 === k ? '#fde98f' : '#5a4a6a', Math.round(cx - 11 + k * 9), y + 120, 4, 4); }
+    });
+    U.text(ctx, 'Кожен бере свій буст — він діє тільки на нього', W / 2, H - 32, { size: 8, align: 'center', color: 'rgba(255,255,255,0.55)' });
+  }
+  // під картками — маленькі герої: видно, хто вже обрав
+  function drawHeads(ctx) {
+    const U = G.ui.gfx, L = pickList().filter((q) => !q.out), x0 = Math.round(G.cfg.VIEW_W / 2 - L.length * 15 + 15);
+    L.forEach((q, i) => {
+      const x = x0 + i * 30, im = heroImg(q, 'down', 0); U.rect(ctx, q.perk ? '#93c25b' : '#3a2a46', x - 12, 208, 24, 30); U.rect(ctx, '#1c1026', x - 11, 209, 22, 28);
+      if (im) { ctx.globalAlpha = q.perk ? 1 : 0.55; ctx.drawImage(im, Math.round(x - im.width / 2), 235 - im.height); ctx.globalAlpha = 1; }
+      if (q.perk) { ctx.fillStyle = '#93c25b'; ctx.fillRect(x + 5, 230, 8, 8); U.text(ctx, '✓', x + 9, 229, { size: 8, align: 'center', color: '#120a18' }); }
+    });
+  }
+  Object.defineProperty(C, 'overlay', { get: () => C.role === 'guest' && C.inGame && (!!pick || (N.hostState === 'perk' && G.state === 'play')) });
   setTimeout(() => {
     const M = G.modes, Sc = G.scenes.perk;
     if (!M || !M.choosePerk || !Sc) return;
@@ -52747,27 +52818,24 @@ G.RU = {
       try { choose0.call(M, i); } finally { releasing = false; }
     };
     const up0 = Sc.update, enter0 = Sc.enter, draw0 = Sc.draw;
-    Sc.enter = function (prev, d) { PW.t = 0; PW.choice = null; PW.w = (d && d.wave) || (M.state && M.state.wave) || 0; return enter0.apply(this, arguments); };
+    Sc.enter = function (prev, d) { PW.t = 0; PW.dn = 0; PW.choice = null; PW.w = (d && d.wave) || (M.state && M.state.wave) || 0; return enter0.apply(this, arguments); };
     Sc.update = function (dt, realDt) {
       if (C.role !== 'host' || !C.inGame) return up0.apply(this, arguments);
       PW.t += realDt || dt;
-      if (PW.choice == null) up0.apply(this, arguments);
+      if (PW.choice == null && !hostOut) up0.apply(this, arguments);
       if (G.state !== 'perk') return;
+      if (PW.choice == null && (hostOut || PW.t >= PICK_T)) { const o = M.state && M.state.offers; PW.choice = Math.floor(Math.random() * ((o && o.length) || 3)); if (!hostOut) sfx('pickup'); } // не встиг — випадковий
       const pc = pickCount();
-      if ((PW.choice != null && pc[0] >= pc[1]) || PW.t >= PICK_T) release();
+      if (PW.choice != null && pc[0] >= pc[1]) PW.dn = (PW.dn || 0) + (realDt || dt); // усі обрали — секунду показуємо, хто що взяв
+      if (PW.dn >= 1.1 || PW.t >= PICK_T + 2.2) release();
     };
     Sc.draw = function (ctx) {
+      if (C.role === 'host' && C.inGame && (PW.choice != null || hostOut)) { try { G.drawPlay(ctx); } catch (e) { /* */ } drawLobby(ctx, Math.max(0, Math.ceil(PICK_T - PW.t)), PW.t); return; }
       draw0.apply(this, arguments);
       if (C.role !== 'host' || !C.inGame) return;
       const U = G.ui.gfx, W = G.cfg.VIEW_W, pc = pickCount(), left = Math.max(0, Math.ceil(PICK_T - PW.t));
       timerBar(ctx, W / 2, 58, PW.t / PICK_T, left);
-      if (PW.choice != null) {
-        const S = M.state, pk = S && S.offers && S.offers[PW.choice];
-        const msg = 'Твій перк: ' + (pk ? pk.name : '?') + ' · чекаємо команду ' + pc[0] + '/' + pc[1];
-        const w = U.measure(msg, 8) + 16;
-        U.rect(ctx, '#120a18', Math.round(W / 2 - w / 2) - 1, 207, w + 2, 16); U.rect(ctx, 'rgba(36,20,42,0.96)', Math.round(W / 2 - w / 2), 208, w, 14);
-        U.text(ctx, msg, W / 2, 211, { size: 8, align: 'center', color: '#93c25b' });
-      } else U.text(ctx, 'Обрали: ' + pc[0] + '/' + pc[1], W - 10, 58, { size: 8, align: 'right', color: '#fde98f' });
+drawHeads(ctx);
     };
   }, 0);
   function timerBar(ctx, cx, y, k, left) {
@@ -52786,17 +52854,17 @@ G.RU = {
       const ts = targets();
       // «скрутили»/«сісти» кладуть ТЦК у 'idle' (в одиночній грі — це кінець); у кооп. забігу команда ще тікає — назад на пост і шукати
       if (this.state === 'idle' && ts.length && G.run && !G.run.ended && this.origin !== 'post') { if (!this.home) this.home = { x: this.x, y: this.y }; this.setState(G.tck.chaseActive ? 'search' : 'patrol'); }
-      const tg = nearest(this, ts, 50, 400);
+      const tg = nearest(this, ts, 50, 400, tckLoad());
       if (!tg || tg.k === 'p') { this._tgt = tg ? 'p' : null; return orig.call(this, dt); }
       this._tgt = tg.k;
-      const b = tg.e, real = G.player, M = G.tck, Br = G.brawl;
+      const b = tg.e, real = G.player, cam = G.camera, M = G.tck, Br = G.brawl;
       const sv = { holdT: M.holdT, holdCd: M.holdCd, standT: M.standT, intel: M.intel };
       const gr = Br && Br.tryGrab;
-      G.player = b; M.standT = b.standT || 0; M.intel = b.intel || null;
+      G.camera = camOf(b); G.player = b; M.standT = b.standT || 0; M.intel = b.intel || null;
       if (this.sees || (this.state === 'chase' && Math.hypot(this.x - b.x, this.y - b.y) < 200)) b.intel = { x: b.x, y: b.y, vx: b.vx || 0, vy: b.vy || 0, t: G.realTime };
       if (Br) Br.tryGrab = () => false; // захват-боротьба — лише для свого гравця; гість отримує звичайний удар
       try { return orig.call(this, dt); } finally {
-        G.player = real; if (Br) Br.tryGrab = gr;
+        G.player = real; G.camera = cam; if (Br) Br.tryGrab = gr;
         if (M.holdT > sv.holdT + 0.01) sendTo(b.peer, { t: 'hold', d: M.holdT });
         if (M.intel !== sv.intel && M.intel) b.intel = M.intel;
         M.holdT = sv.holdT; M.holdCd = sv.holdCd; M.standT = sv.standT; M.intel = sv.intel;
@@ -52805,14 +52873,56 @@ G.RU = {
   }
   // буси теж полюють на всіх (ціль — найближчий), висадки — по черзі біля кожного гравця
   const busCoop = () => C.role === 'host' && C.inGame && G.player && buddiesUp().length > 0;
-  function asTarget(e, fn, self, args) { if (e === G.player) return fn.apply(self, args); const real = G.player; G.player = e; try { return fn.apply(self, args); } finally { G.player = real; } }
-  let turn = 0;
+  // місця для бусів і ТЦК шукаються «за краєм екрана» — для гостя це його екран, а не хоста (раніше тих, хто відійшов, майже не чіпали)
+  function camOf(e) { const c = G.camera; if (!c || !e) return c; const k = e._cam && Object.getPrototypeOf(e._cam) === c ? e._cam : (e._cam = Object.create(c)); k.x = e.x; k.y = e.y; k.ox = 0; k.oy = 0; return k; }
+  function asTarget(e, fn, self, args) { if (e === G.player) return fn.apply(self, args); const real = G.player, cam = G.camera; G.camera = camOf(e); G.player = e; try { return fn.apply(self, args); } finally { G.player = real; G.camera = cam; } }
+  // ліміт ТЦК на вулиці: біля кожного гравця свій (інакше натовп біля одного не давав висадитись біля решти); разом — не більше 14
+  C.dropFull = (alive, cap) => {
+    if (!busCoop()) return null;
+    const p = G.player, n = targets().length; let near = 0;
+    for (const t of G.tck.list) if (t.alive && !t.ko && Math.hypot(t.x - p.x, t.y - p.y) < 380) near++;
+    return alive >= 14 || (near >= Math.max(3, Math.ceil(cap / n) + 1) && alive >= cap) || near >= cap;
+  };
+  let turn = 0, forceT = null;
+  const mine = (tg, bus) => { if (bus && typeof bus === 'object') { bus._own = tg.k; bus._ownT = G.realTime; } return bus; };
+  // ── ТЦК полюють на кожного: кого довго ніхто не ганяв (і хто не сховався) — до того їде окремий бус ──
+  const FAIR = { q: {}, cd: {}, t: 0 };
+  function footSquad(e, n) { // ТЦК приходять пішки з-за краю екрана, якщо звідти є шлях
+    const W = G.world, a0 = Math.random() * 6.28, T = G.cfg.TILE;
+    for (let i = 0; i < 24; i++) {
+      const a = a0 + i * 2.4, r = 310 + (i % 4) * 25, x = e.x + Math.cos(a) * r, y = e.y + Math.sin(a) * r * 0.75;
+      if (!W.isWalkable(Math.floor(x / T), Math.floor(y / T)) || W.isSolid(x, y)) continue;
+      let L = null; try { L = W.path({ x, y }, { x: e.x, y: e.y }, { maxNodes: 6000 }); } catch (er) { /* */ }
+      if (!L || !L.length) continue;
+      if (!G.tck.chaseActive && G.tck.forceChase) G.tck.forceChase('fair');
+      return asTarget(e, () => G.tck.spawnGroup(x, y, n, null, { origin: 'bus', state: 'chase' }), null, []);
+    }
+    return null;
+  }
+  function fairTick(dt) {
+    const S = G.modes && G.modes.state; if (!S || S.cleared || G.state !== 'play' || !G.tck || !G.bus) return;
+    if ((FAIR.t += dt) < 0.5) return; const d = FAIR.t; FAIR.t = 0;
+    const ts = targets(); if (ts.length < 2) return;
+    const live = G.tck.list.filter((t) => t.alive && !t.ko), w = S.wave || 1; let worst = null;
+    for (const o of ts) {
+      const e = o.e; FAIR.cd[o.k] = Math.max(0, (FAIR.cd[o.k] || 0) - d);
+      if (live.some((t) => Math.hypot(t.x - e.x, t.y - e.y) < 240 && (t._tgt === o.k || t.sees))) { FAIR.q[o.k] = 0; continue; }
+      if (!e.hidden && !e.riding && !e.inMetro) FAIR.q[o.k] = (FAIR.q[o.k] || 0) + d;
+      if (FAIR.q[o.k] > (w < 3 ? 6 : 5) && !FAIR.cd[o.k] && (!worst || FAIR.q[o.k] > FAIR.q[worst])) worst = o.k;
+    }
+    for (const o of ts) if (FAIR.q[o.k] > 15 && live.length < 14) { FAIR.q[o.k] = 0; const g = footSquad(o.e, w < 4 ? 2 : 3); if (C.dbg.fair) C.dbg.fair.push([Math.round(S.waveT), o.k, g ? 'пішки' : 'нема шляху']); return; } // бус не зміг під'їхати
+    if (!worst || live.length >= ts.length * 4 + 2) return;
+    forceT = worst; let r = null;
+    try { r = G.bus.spawnDrop(110, 340, { crew: w < 4 ? 2 : 3, fair: true }); } catch (e) { console.warn('fair drop', e); } finally { forceT = null; }
+    FAIR.cd[worst] = r ? 12 : 2; if (C.dbg.fair) C.dbg.fair.push([Math.round(S.waveT), worst, r ? r.id : 0]);
+  }
   setTimeout(() => {
     if (G.Bus && G.Bus.prototype.update) {
       const bu = G.Bus.prototype.update;
       G.Bus.prototype.update = function (dt) {
         if (this._mirror || !busCoop()) { this._tgt = null; return bu.call(this, dt); }
-        const tg = nearest(this, targets(), 120, 300);
+        const ts = targets(), own = this._own && (this.crew > 0 || this.dropQueue > 0) && G.realTime - this._ownT < 35 ? ts.find((o) => o.k === this._own) : null;
+        const tg = own || nearest(this, ts, 120, 300); // бус із екіпажем довозить його до того, до кого виїхав, а не до першого зустрічного
         this._tgt = tg ? tg.k : null;
         return tg && tg.k !== 'p' ? asTarget(tg.e, bu, this, arguments) : bu.call(this, dt);
       };
@@ -52824,10 +52934,10 @@ G.RU = {
         const ts = targets(); if (!ts.length) return f.apply(this, arguments);
         // висадка — біля того, за ким зараз менше ТЦК (раніше по черзі: усі збирались біля хоста, гостя ніхто не ганяв)
         const near = (e) => { let n = 0; if (G.tck) for (const t of G.tck.list) if (t.alive && !t.ko && Math.hypot(t.x - e.x, t.y - e.y) < 320) n++; return n; };
-        const k0 = (turn++) % ts.length;
+        const k0 = (turn++) % ts.length, ft = forceT && ts.find((o) => o.k === forceT); if (ft) return mine(ft, asTarget(ft.e, f, this, arguments));
         let tg = ts[k0], bn = near(tg.e);
         for (let i = 1; i < ts.length; i++) { const o = ts[(k0 + i) % ts.length], n = near(o.e); if (n < bn) { bn = n; tg = o; } }
-        return asTarget(tg.e, f, this, arguments);
+        return mine(tg, asTarget(tg.e, f, this, arguments));
       };
     }
   }, 0);
@@ -52862,12 +52972,14 @@ G.RU = {
   function hostTick(dt) {
     const p = G.player;
     wrapHostCatch(p);
+    fairTick(dt);
     const bs = buddies(), S0 = G.modes && G.modes.state;
     if (S0 && S0.bossEnts) for (const e of S0.bossEnts) if (e.alive && e.sp && e.fl && e.z < 14) for (const b of bs) if (b.up && !b.hidden && !b.riding && Math.hypot(b.x - e.x, b.y - e.y) < 11 && b.hurt(PDMG[e.kind] || 6, { x: e.x, y: e.y, knock: 90 })) { e.alive = false; break; }
     for (const b of bs) {
       b.update(dt);
       if (b._revived > 0) b._revived -= dt;
       if (b.invuln > 0) b.invuln -= dt;
+      b.standT = G.tck && G.tck.chaseActive && b.up && !b.hidden && !b.riding && !(b.invuln > 0) && Math.hypot(b.vx || 0, b.vy || 0) < 10 ? (b.standT || 0) + dt : 0; // стоїть і не тікає — скручують, як і хоста
       if (!b.caught || b.out) continue;
       const helper = (hostUp() && Math.hypot(p.x - b.x, p.y - b.y) < REV_R) || bs.some((o) => o !== b && o.up && Math.hypot(o.x - b.x, o.y - b.y) < REV_R);
       if (helper) {
@@ -52915,9 +53027,9 @@ G.RU = {
       try { return drawMe.call(this, ctx); } finally { myLabel(ctx, this); }
     };
     function myLabel(ctx, p) {
-      const U = G.ui && G.ui.gfx; if (!U || p.hidden || (C.role === 'host' ? hostOut : guestOut)) return;
+      const U = G.ui && G.ui.gfx; if (!U || p.hidden || G.arriveHold || C.arriveHide(p) || (C.role === 'host' ? hostOut : guestOut)) return;
       const down = C.role === 'host' ? !!hostDown : guestCaught;
-      const nm = myName(), bx = Math.round(p.x), ty = Math.round(p.y + p.h / 2) - (down ? 22 : 34), w = U.measure(nm, 7) + 6;
+      const nm = myName(), bx = Math.round(p.x), w = U.measure(nm, 7) + 6, ty = labelY(p, bx, Math.round(p.y + p.h / 2) - (down ? 22 : 34), w);
       ctx.fillStyle = 'rgba(18,10,24,0.75)'; ctx.fillRect(bx - (w >> 1), ty - 1, w, 10);
       U.text(ctx, nm, bx, ty, { size: 7, align: 'center', color: '#fde98f' });
     }
@@ -52925,7 +53037,10 @@ G.RU = {
       const out = C.role === 'host' ? hostOut : guestOut;
       if (out) return;
       const down = C.role === 'host' ? !!hostDown : guestCaught;
-      if (!down) return od.call(this, ctx);
+      if (!down) {
+        if (!(this.invuln > 0) || performance.now() > calmT) return od.call(this, ctx);
+        const iv = this.invuln; this.invuln = 0; try { return od.call(this, ctx); } finally { this.invuln = iv; }
+      }
       const fx = Math.round(this.x), fy = Math.round(this.y + this.h / 2) - 2;
       ctx.save(); ctx.translate(fx, fy); ctx.rotate(Math.PI / 2); ctx.translate(-fx, -fy - 3);
       const inv = this.invuln; this.invuln = 0;
@@ -52942,7 +53057,7 @@ G.RU = {
   function guestSnap() {
     const p = G.player;
     if (!p || !G.run) return { t: 'ping' };
-    return { t: 'p', a: [r1(p.x), r1(p.y), dirI(p.dir), p.frame | 0, (p.punchT > 0 ? 1 : 0) | (p.hidden || p.inMetro ? 2 : 0) | (p.running ? 4 : 0) | (p.riding || p.inMetro ? 8 : 0) | (p.invuln > 0 ? 16 : 0) | (guestCaught ? 32 : 0) | (guestOut ? 64 : 0), p.hp, p.maxHp, Math.round((p.visibility == null ? 1 : p.visibility) * 100), p.skin || null, myPet(), myExt(p), myPetNet()], ts: Math.round(performance.now()), of: (++gSeq % 10 === 1) ? myOutfit() : undefined };
+    return { t: 'p', a: [r1(p.x), r1(p.y), dirI(p.dir), p.frame | 0, (p.punchT > 0 ? 1 : 0) | (p.hidden || p.inMetro ? 2 : 0) | (p.running ? 4 : 0) | (p.riding || p.inMetro ? 8 : 0) | (p.invuln > 0 || G.state === 'arrive' ? 16 : 0) | (guestCaught ? 32 : 0) | (guestOut ? 64 : 0), p.hp, p.maxHp, Math.round((p.visibility == null ? 1 : p.visibility) * 100), p.skin || null, myPet(), myExt(p), myPetNet()], ts: Math.round(performance.now()), of: (++gSeq % 10 === 1) ? myOutfit() : undefined };
   }
   function mirrorTck(dt) {
     const ip = interp(this); if (ip) { this.x = ip.x; this.y = ip.y; return; }
@@ -52976,6 +53091,8 @@ G.RU = {
     if (!C.inGame || !G.run || G.run.ended) return;
     const sT = rxTime(N, s.ts);
     if (s.tm != null) G.time = s.tm;
+    if (s.op || (s.st !== 'arrive' && s.st)) AR.open = true;
+    if (G.weather && G.weather.auto) { G.weather.nextT = 1e9; if (s.wk && s.wk !== G.weather.kind && G.weather.set) G.weather.set(s.wk); } // погода одна на всіх
     const seenA = new Set();
     if (s.p) {
       const h = mateAv('H', s.p, sT); seenA.add('H');
@@ -53029,6 +53146,7 @@ G.RU = {
     if (s.bi) { const key = s.bi[0] + ':' + s.bi[1] + ':' + s.bi[3]; if (key !== N.biKey) { N.biKey = key; if (G.modes && G.modes.guestBossIntro) try { G.modes.guestBossIntro(s.bi[0], s.bi[1], s.bi[2]); } catch (e) {} } }
     const m = s.m, p = G.player;
     guestObj(m);
+    if (m && m.w !== N.wv) { if (N.wv != null) guestWave(); N.wv = m.w; }
     if (m && m.as && N.annW !== m.as[0]) { N.annW = m.as[0]; if (m.as[1] && G.ui && G.ui.bigText) G.ui.bigText(String(m.as[1]).slice(0, 48), 2200, { color: '#ffd23a', size: 12 }); }
     if (m && m.cl && m.bk && N.lootW !== m.w) { N.lootW = m.w; const bk = m.bk; setTimeout(() => { try { if (C.inGame && G.bossLoot) G.bossLoot.give(bk); } catch (e) {} }, 700); }
     // евакуація: будь-хто з команди може дійти
@@ -53075,6 +53193,7 @@ G.RU = {
     if (d.t === 's') guestApply(d);
     else if (d.t === 'roster') { roster = Array.isArray(d.list) ? d.list : roster; C.buddyName = hostName(); for (const [id, a] of avs) { const inf = id === 'H' ? roster.find((r) => r.host) : infoOf(id); if (inf) a.info = Object.assign({}, a.info, { name: inf.name }); } }
     else if (d.t === 'start') guestStart(d);
+    else if (d.t === 'open') AR.open = true;
     else if (d.t === 'msg') { if (C.inGame && d.s) toast(String(d.s).slice(0, 60), 2400); }
     else if (d.t === 'hurt' && p && C.inGame && !guestCaught) { if (p.hurt) p.hurt(d.dmg || 1, { x: d.x, y: d.y, source: 'tck', knock: d.k || 100 }); }
     else if (d.t === 'catch' && p && C.inGame && !guestCaught && p.catch) p.catch('tck');
@@ -53114,23 +53233,56 @@ G.RU = {
   function mirrorAll(list) { return (dt) => { for (const e of list()) if (e.alive && e.update) e.update(dt); }; }
 
   const teamName = () => 'ГРА ОНЛАЙН · ' + C.players + ' ' + (C.players >= 5 ? 'гравців' : 'гравці');
-  function guestStart() {
+  // ── спільне пробудження (94b_arrive): хост чекає, поки в кожного завантажиться місто, і відкриває очі всім разом ──
+  const AR = { on: false, me: 0, sent: 0, open: false, set: new Set(), mid: null };
+  // черга появи: зліва направо, один за одним; хто ще не з'явився — невидимий. turn: −1 — ще ніхто, 99 — усі
+  function setSeq(ids) { AR.seq = (ids || []).map((id) => { const r = (C.role === 'host' ? rosterNow() : roster).find((q) => q.id === id) || {}; return { id, me: !!sig && id === sig.id, host: !!r.host, name: r.name || 'Гравець', skin: r.skin || 'office' }; }); AR.turn = -1; }
+  const seqEnt = (q) => (q.me ? G.player : C.role === 'host' ? (peers.get(q.id) || {}).av : avs.get(q.host ? 'H' : q.id)) || null;
+  C.arriveSeq = () => AR.seq || [];
+  C.arriveTurn = (i) => { AR.turn = i; const q = AR.seq && AR.seq[i], e = q && seqEnt(q); if (e && G.bossLoot && G.bossLoot.introAt) G.bossLoot.introAt(e); return e; };
+  C.arriveEnt = (i) => (AR.seq && AR.seq[i] ? seqEnt(AR.seq[i]) : null);
+  C.arriveHide = (who) => {
+    if (G.state !== 'arrive' || !AR.seq || AR.turn >= AR.seq.length) return false;
+    const e = who && who.av ? who.av : who, i = AR.seq.findIndex((q) => seqEnt(q) === e);
+    return i < 0 ? !!e && (e.kind === 'buddy' || e.kind === 'mate') : i > AR.turn;
+  };
+  C.arriveLate = () => C.role === 'guest' && N.hostState === 'play'; // у хоста гра вже йде — не затримуємось
+  function arReset() { AR.seq = null; AR.turn = -1; AR.me = 0; AR.sent = 0; AR.open = false; AR.set.clear(); AR.mid = null; }
+  C.arriveReady = () => {
+    const now = performance.now(); if (!AR.me) AR.me = now;
+    if (C.role === 'guest') { if (now - AR.sent > 400) { AR.sent = now; sendTo(hostP(), { t: 'rdy' }); } if (now - AR.me > 14000) AR.open = true; return; }
+    if (!AR.open && ([...peers.keys()].every((k) => AR.set.has(k)) || now - AR.me > 8000)) { AR.open = true; send({ t: 'open' }); }
+  };
+  C.arriveOpen = () => AR.open;
+  C.arriveCount = () => (C.role === 'host' ? [(AR.me ? 1 : 0) + [...peers.keys()].filter((k) => AR.set.has(k)).length, C.players] : (N.snap && N.snap.rd) || [AR.me ? 1 : 0, C.players]);
+  C.arriveMid = () => AR.mid;
+  C.arriveTick = (dt) => { for (const a of C.role === 'host' ? buddies() : avs.values()) if (a.alive) a.update(dt); };
+  C.arriveDone = () => { calmT = performance.now() + 3300; /* захист на старті — без блимання */ if (G.player) G.player.invuln = 3; if (G.ui && G.ui.banner) G.ui.banner(teamName(), 2400); };
+  const setMid = (L) => { if (L && L.length) { const xs = L.map((q) => q[0]), ys = L.map((q) => q[1]); AR.mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, alive: true, vx: 0, vy: 0, w: 10, h: 6 }; } };
+  // під час появи герой не блимає (захист від ударів на старті діє, але без мигання)
+  const CALM = 40000; let calmT = 0;
+  function placeAt(q) { const p = G.player; if (!p || !q) return; p.x = q[0]; p.y = q[1]; if (p.px != null) { p.px = p.x; p.py = p.y; } if (G.camera && G.camera.follow) G.camera.follow(p, true); }
+  function guestStart(d) {
     if (C.role !== 'guest' || C.inGame) return;
     mirrors.clear(); busM.clear(); clearAvs(); pick = null; lastSeq = 0; N.holdT = 0; myBc = null; N.off = null;
-    for (const k in gPerks) delete gPerks[k]; for (const k in gPicked) delete gPicked[k]; guestOut = false; guestCaught = false; goalSent = -1; N.placed = false; N.allowEnd = false;
+    for (const k in gPerks) delete gPerks[k]; for (const k in gPicked) delete gPicked[k]; guestOut = false; guestCaught = false; goalSent = -1; N.wv = null; N.placed = false; N.allowEnd = false;
     C.inGame = true;
-    G.modes.start('escape');
+    arReset(); G.modes.start('escape', { env: d && d.env });
     if (G.modes.reset) G.modes.reset(); // гість не веде хвиль — їх веде хост
+    calmT = performance.now() + CALM;
+    const at = d && d.at, q = at && sig && at[sig.id];
+    if (q && G.player) { N.placed = true; placeAt(q); setMid(d.all); setSeq(d.seq); for (const k in at) if (G.makeRoom) G.makeRoom(at[k][0], at[k][1]); }
     if (G.tck) { G.tck.list = []; if (G.tck.first) G.tck.first.pending = false; }
     if (G.bus) G.bus.list = [];
-    if (G.ui) { G.ui.reset && G.ui.reset(); G.ui.banner && G.ui.banner(teamName(), 2400); }
+    wrapGuestCatch(G.player);
+    if (G.ui) G.ui.reset && G.ui.reset();
   }
   function guestEnd(st) {
     if (!C.inGame) return;
     C.inGame = false; N.allowEnd = true; clearAvs();
     if (G.run) G.run.ended = true;
     try { G.events.emit('run:end', { result: 'coop' }); } catch (e) {}
-    const money = Math.max(5, Math.round((st.sec || 0) / 5 + 15 * (st.wavesCleared || 0)));
+    const money = Math.max(5, Math.round(((st.sec || 0) / 5 + 15 * (st.wavesCleared || 0)) * (1 + 0.3 * (gPerks.cash || 0))));
     if (G.progress && G.progress.addMoney) G.progress.addMoney(money);
     const rows = { mode: 'coop', modeName: teamName(), score: st.score, best: st.score, sec: st.sec, waves: st.waves, wavesCleared: st.wavesCleared, combo: st.bestCombo, perks: st.perks, money: [['Командна втеча', money]], moneyTotal: money, ending: { kind: 'lose', title: 'УСІХ СКРУТИЛИ!', lines: [] } };
     G.setState('result', rows);
@@ -53199,11 +53351,29 @@ G.RU = {
     if (pick || guestOut) return;
     pick = { wave: m0(s), ids: s.pk.slice(), sel: 0, t: 0 };
   }
+  // гість: нова хвиля — здоров'я й свої бусти, як у хоста (раніше гість не отримував нічого)
+  function guestWave() {
+    const p = G.player; if (!p || guestOut || guestCaught) return;
+    try { p.heal(p.maxHp); p.invuln = Math.max(p.invuln || 0, 2); if (G.ui && G.ui.bubble) G.ui.bubble(p, '+ здоровʼя', 1400); G.modes.wavePerks(p, (id) => gPerks[id] || 0); } catch (e) { console.warn('guest wave', e); }
+  }
+  // гість: «Бабусина молитва» — один раз вириває з рук ТЦК
+  function wrapGuestCatch(p) {
+    if (!p || p._gCatch) return; p._gCatch = true; const inner = p.catch;
+    p.catch = function (by) {
+      if (C.role === 'guest' && C.inGame && !this.caught && gPerks._revive > 0) {
+        gPerks._revive--; this.hp = Math.max(1, Math.round(this.maxHp * 0.6)); this.invuln = 2.5; this.vx = this.vy = 0;
+        if (G.tck) for (const t of G.tck.list) if (t.alive && !t.ko && Math.hypot(t.x - this.x, t.y - this.y) < 110) try { t.hurt(1, this.x, this.y, { stun: 2.5 }); } catch (e) { /* */ }
+        if (G.ui && G.ui.bigText) G.ui.bigText('БАБУСИНА МОЛИТВА!', 1800, { color: '#fde98f', size: 22 });
+        sendTo(hostP(), { t: 'saved' }); return undefined;
+      }
+      return inner.call(this, by);
+    };
+  }
   function perkDef(id) { return (G.modes.PERKS || []).find((x) => x.id === id); }
   function choose(i) {
     if (!pick) return;
     const pk = perkDef(pick.ids[i]);
-    gPicked[pick.wave] = true; sendTo(hostP(), { t: 'picked', w: pick.wave }); pick = null;
+    gPicked[pick.wave] = (pk && pk.id) || 'ok'; sendTo(hostP(), { t: 'picked', w: pick.wave, id: pk && pk.id }); pick = null;
     if (!pk) return;
     gPerks[pk.id] = (gPerks[pk.id] || 0) + 1;
     sfx('pickup'); toast('Перк: ' + pk.name, 1800);
@@ -53216,24 +53386,29 @@ G.RU = {
       if (pk.id === 'hood' && p.addBuff) p.addBuff('disguise', 15);
       if (pk.id === 'aptechka') { p.hp = p.maxHp; p.invuln = Math.max(p.invuln || 0, 5); }
       if (pk.id === 'prayer') gPerks._revive = (gPerks._revive || 0) + 1;
+      if (pk.id === 'banana') G.modes.spawnBananas(2);
+      if (pk.id === 'yashchyk') G.modes.spawnBananas(4);
     } catch (e) {}
   }
   setTimeout(() => {
     const M = G.modes; if (!M || !M.perkBonus) return;
     const pb = M.perkBonus;
     M.perkBonus = function (name) {
-      const base = pb.apply(this, arguments);
-      if (C.role !== 'guest' || !C.inGame) return base;
-      const mul = base === 1;
-      let v = base;
-      for (const id in gPerks) {
+      // хост рахує ТЦК проти гостя — бере бусти саме цього гостя, а не свої
+      const av = C.role === 'host' && C.inGame && G.player && G.player.peer ? G.player.peer : null;
+      if (!av && (C.role !== 'guest' || !C.inGame)) return pb.apply(this, arguments);
+      const own = av ? av.perks || {} : gPerks, mul = !!PMUL[name];
+      let v = mul ? 1 : 0;
+      for (const id in own) {
         const pk = perkDef(id), k = pk && pk.eff && pk.eff[name];
         if (!k) continue;
-        if (mul) v *= Math.pow(1 + k, gPerks[id]); else v += k * gPerks[id];
+        if (mul) v *= Math.pow(1 + k, own[id]); else v += k * own[id];
       }
+      if (!av && name === 'speed' && gPerks.adrenaline && G.player && G.player.hp < (G.player.maxHp || 100) * 0.3) v *= 1.2;
       return v;
     };
   }, 0);
+  const PMUL = { energy: 1, speed: 1, punch: 1, regen: 1, dash: 1, dashCd: 1, comboTime: 1, radarTime: 1, money: 1 }; // як MUL у 83_modes
   function pickRects() {
     if (pick && pick.ids.length === 3 && G.modes && G.modes.perkCardR) return [0, 1, 2].map((i) => G.modes.perkCardR(i));
     const W = G.cfg.VIEW_W, n = pick ? pick.ids.length : 3, cw = Math.min(130, Math.floor((W - 40) / n) - 8), tot = n * cw + (n - 1) * 8, x0 = Math.round(W / 2 - tot / 2);
@@ -53254,10 +53429,10 @@ G.RU = {
     return true;
   }
   function pickDraw(ctx) {
-    if (!pick) return;
+    if (!pick) { if (N.hostState === 'perk' && C.role === 'guest' && C.inGame && G.state === 'play') drawLobby(ctx, (N.snap && N.snap.pc && N.snap.pc[2]) || 0); return; }
     const U = G.ui.gfx, W = G.cfg.VIEW_W, H = G.cfg.VIEW_H;
     ctx.fillStyle = 'rgba(12,6,18,0.74)'; ctx.fillRect(0, 0, W, H);
-    U.text(ctx, 'ОБЕРИ СВІЙ ПЕРК', W / 2, 14, { size: 18, align: 'center', color: '#93c25b', outline: '#120a18', shadow: true });
+    U.text(ctx, 'ОБЕРИ СВІЙ БУСТ', W / 2, 14, { size: 18, align: 'center', color: '#93c25b', outline: '#120a18', shadow: true });
     const pc = N.snap && N.snap.pc, left = pc ? pc[2] : Math.max(0, Math.ceil(PICK_T - pick.t));
     U.text(ctx, 'Обрали: ' + (pc ? pc[0] + '/' + pc[1] : '…') + ' · не встигнеш — буде випадковий', W / 2, 40, { size: 8, align: 'center', color: '#e8dcc8' });
     timerBar(ctx, W / 2, 52, 1 - left / PICK_T, left);
@@ -53275,6 +53450,7 @@ G.RU = {
       y += 4;
       for (const l of U.wrap(pk.desc, r.w - 12, 8).slice(0, 5)) { U.text(ctx, l, r.x + r.w / 2, y, { size: 8, align: 'center', color: '#e8dcc8' }); y += 11; }
     }
+    drawHeads(ctx);
     U.text(ctx, 'Торкнись картки', W / 2, H - 16, { size: 8, align: 'center', color: 'rgba(255,255,255,0.5)' });
   }
 
@@ -53362,7 +53538,6 @@ G.RU = {
     let msg = null;
     if (guestOut) msg = 'Тебе забрали в бус… Дивись, як тікає команда';
     else if (guestCaught) msg = 'СКРУТИЛИ! Чекай — команда може відбити' + (myBc ? ' (' + Math.max(0, Math.ceil(REV_MAX - myBc[0])) + 'с)' : '');
-    else if (N.hostState === 'perk' && !pick) { const pc = N.snap && N.snap.pc; msg = 'Чекаємо, поки всі оберуть перк… ' + (pc ? pc[0] + '/' + pc[1] + ' · ' + pc[2] + 'с' : ''); }
     else if (N.hostState === 'paused') msg = hostName() + ' на паузі';
     if (msg) banner(ctx, msg, guestCaught || guestOut);
   }
@@ -53419,10 +53594,16 @@ G.RU = {
       C.inGame = true; snapSeq = 0; hostDown = null; hostOut = false; allDownT = 0; ending = false;
       for (const P of peers.values()) P.av = null;
       pushRoster();
-      send({ t: 'start', n: C.players });
-      advertise();
+      FAIR.q = {}; FAIR.cd = {}; arReset(); for (const P of peers.values()) { P.perks = {}; P.picked = 0; P.pkId = null; }
       G.modes.start('escape');
-      if (G.ui && G.ui.banner) G.ui.banner(teamName(), 2400);
+      // місця появи: поруч, кожен на своєму відкритому місці — щоб усі бачили появу одне одного (раніше всі гості ставали в одну точку)
+      const ids = [...peers.keys()], sp = G.teamSpots && G.player ? G.teamSpots(G.player, ids.length + 1) : null, at = {};
+      if (sp) { ids.forEach((id, i) => { const q = sp[i + 1] || sp[sp.length - 1]; at[id] = [Math.round(q[0]), Math.round(q[1])]; }); placeAt(sp[0]); setMid(sp); for (const q of sp) if (G.makeRoom) G.makeRoom(q[0], q[1]); }
+      calmT = performance.now() + CALM;
+      const seq = [sig.id, ...ids]; if (sp) { const xOf = (id) => (id === sig.id ? sp[0] : at[id]); seq.sort((a, b) => xOf(a)[0] - xOf(b)[0]); }
+      setSeq(seq);
+      send({ t: 'start', n: C.players, at, seq, all: sp, env: G._escEnv || null });
+      advertise();
     }
   }
   let codeBox = null;
@@ -55974,7 +56155,7 @@ G.RU = {
   const spSfx = (id) => { try { G.audio.spawnSfx(id, { vol: IN && !IN.mine ? 0.4 : 0.75 }); } catch (e) { /* */ } }; // власний звук появи (20b_spawn_sounds)
   function introStart(p, mine) {
     let id = skinOf(p);
-    if (p && !INTRO[id] && mine !== false && G._escEnv && G.run && G.run.mission && G.run.mission.mode === 'escape' && !(G.cases && G.cases.hasFx(id))) id = '_plain';
+    if (p && !INTRO[id] && ((mine !== false && G._escEnv) || (G.coop && G.coop.inGame)) && G.run && G.run.mission && G.run.mission.mode === 'escape' && !(G.cases && G.cases.hasFx(id))) id = '_plain';
     if (!p || !INTRO[id] || INS.has(p)) return null;
     const R = { id, t0: G.realTime, p, fx: [], ev: {}, lt: G.realTime, mine: mine !== false };
     INS.set(p, R);
@@ -56358,9 +56539,9 @@ G.RU = {
   const startMine = () => { const R = introStart(G.player, true); if (R) R.t0 = G.realTime + 0.6; };
   G.events.on('run:start', () => { introStop(); runT0 = G.realTime; IN_PEND = true; if (G.player) { IN_PEND = false; startMine(); } });
   G.events.on('run:end', () => { introStop(); IN_PEND = false; });
-  // напарники в онлайні: аватар з'явився на початку забігу (до 6 с) — грає його поява (у нього на екрані вона теж іде)
+  // напарники в онлайні: аватар з'явився на початку забігу (до 20 с: у друга може довше вантажитись) — грає його поява (у нього на екрані вона теж іде)
   function scanMates() {
-    if (!G.coop || !G.coop.inGame || !G.entities || G.realTime - runT0 > 6) return;
+    if (!G.coop || !G.coop.inGame || !G.entities || G.realTime - runT0 > 20) return;
     for (const e of G.entities) {
       if (!e.alive || (e.kind !== 'buddy' && e.kind !== 'mate') || e._blSeen) continue;
       e._blSeen = 1;
@@ -56373,7 +56554,7 @@ G.RU = {
     if (!INS.size) return;
     const paused = G.state !== 'play' && !G.arriveShow; // arriveShow — поява на вході у ВТЕЧУ (94b_arrive)
     for (const R of Array.from(INS.values())) {
-      if (paused) { R.t0 += Math.max(0, G.realTime - R.lt); R.lt = G.realTime; continue; }
+      if (paused || (G.coop && G.coop.arriveHide && G.coop.arriveHide(R.p))) { R.t0 += Math.max(0, G.realTime - R.lt); R.lt = G.realTime; continue; }
       IN = R;
       try { introFx(ctx); } catch (e) { console.error('bossloot intro', e); introStopOne(R.p); }
     }
@@ -56382,7 +56563,9 @@ G.RU = {
   G.bossLoot = {
     SKIN_OF, DEFS, skinFor: (k) => SKIN_OF[k] || null, has, give, openNext,
     get pending() { return pending.slice(); },
-    get busy() { return !!cur; }, get cur() { return cur; }, draw, close: () => { if (cur) close(false); }, intro: (p) => { introStop(); introStart(p || G.player, !p || p === G.player); }, get introActive() { return INS.size; }, introNow() { const R = INS.get(G.player); if (!R) return 0; R.t0 = R.lt = G.realTime; return INTRO[R.id].dur; }, INTRO,
+    get busy() { return !!cur; }, get cur() { return cur; }, draw, close: () => { if (cur) close(false); }, intro: (p) => { introStop(); introStart(p || G.player, !p || p === G.player); }, get introActive() { return INS.size; },
+    introAt(p) { try { scanMates(); } catch (e) { /* */ } const R = INS.get(p); if (R) R.t0 = R.lt = G.realTime; }, // онлайн: поява одного гравця — з початку, у його чергу
+    introDur: (id) => (INTRO[id] ? INTRO[id].dur : G.cases && G.cases.hasFx && G.cases.hasFx(id) ? 0 : INTRO._plain.dur), introNow() { const R = INS.get(G.player); if (!R) return 0; R.t0 = R.lt = G.realTime; return INTRO[R.id].dur; }, INTRO,
   };
 })();
 
@@ -60155,6 +60338,7 @@ G.RU = {
     for (let ty = y0 - R; ty <= y0 + R; ty++) for (let tx = x0 - R; tx <= x0 + R; tx++) {
       const x = tx * T + T / 2, y = ty * T + T / 2, dx = tx - x0, d = Math.hypot(dx, (ty - y0) * 1.3) - (dx > 0 && !o.tw ? 2 : 0);
       if (/road|crosswalk|water|rail|tram|parking/.test(W.typeAt(x, y) || '')) continue;
+      if (o.avoid && o.avoid.some((a) => Math.hypot(a[0] - x, (a[1] - y) * 1.4) < 26)) continue;
       let ok = true;
       for (let j = -th; j <= (o.bt || 1) && ok; j++) for (let i = -tw; i <= tw; i++) if ((o.ok && !o.ok.test(W.typeAt(x + i * T, y + j * T) || '')) || W.solidBox(tx + i, ty + j) !== null) { ok = false; break; }
       if (!ok) continue;
@@ -60174,8 +60358,8 @@ G.RU = {
     try { const p = G.player, q = p && clearSpot(p); G._arriveSpot = q; if (q) { p.x = q[1]; p.y = q[2]; if (p.px != null) { p.px = p.x; p.py = p.y; } } } catch (e) { console.warn('arrive spot', e); }
   }
   // перехожі не стоять у точці появи: у темряві — одразу геть (far), потім — м'яко розступаються
-  function makeRoom(far) {
-    const p = G.player, W = G.world, L = (G.npcs && G.npcs.list) || [];
+  function makeRoom(far, pt) {
+    const p = pt || G.player, W = G.world, L = (G.npcs && G.npcs.list) || [];
     for (const n of L) {
       if (!n || !n.alive || n.role === 'pigeon') continue;
       const dx = n.x - p.x, dy = n.y - p.y, d = Math.hypot(dx, dy); if (d >= 40) continue;
@@ -60187,45 +60371,84 @@ G.RU = {
       }
     }
   }
+  // онлайн: команда з'являється поруч, кожен на своєму відкритому місці → [[x, y], …] (перший — хост) або null
+  const SAFE = /^(?!.*(road|crosswalk|water|rail|tram|parking))/; // ніхто з команди не стає на проїжджу частину
+  G.teamSpots = function (p, n) {
+    try {
+      const row = (st, R) => { // усі в ряд: досить широке чисте місце
+        const k = Math.ceil((n - 1) / 2), q = clearSpot(p, { R, tw: Math.ceil(k * st / G.cfg.TILE) + 1, mx: k * st + 20, ok: SAFE });
+        return q && Array.from({ length: n }, (_, i) => [q[1] + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * st, q[2]]);
+      };
+      const two = (R) => { // 4–5 гравців у два ряди: троє попереду, решта за ними
+        if (n < 4) return null; const q = clearSpot(p, { R, tw: 3, bt: 3, mx: 50, dn: 44, ok: SAFE });
+        return q && [[0, 0], [30, 0], [-30, 0], [15, 34], [-15, 34]].slice(0, n).map((o) => [q[1] + o[0], q[2] + o[1]]);
+      };
+      const L = row(30, 22) || row(24, 22) || two(22) || row(24, 44) || two(44); if (L) return L;
+      const out = []; // ряду нема — кожному окреме відкрите місце неподалік
+      for (let i = 0; i < n; i++) { const q = clearSpot(out.length ? { x: out[0][0], y: out[0][1] } : p, { R: 22, avoid: out, ok: SAFE }); if (!q) break; out.push([q[1], q[2]]); }
+      return out.length ? out : null;
+    } catch (e) { console.warn('team spots', e); return null; }
+  };
+  G.makeRoom = (x, y) => { try { makeRoom(true, { x, y }); } catch (e) { /* */ } };
   G.arrive = function (env) {
     place();
-    A = { env, d: 0, t: -1, spun: -1, dry: 0, fast: 0, lf: 0, r0: 0, end: 99, done: false }; // d — час у темряві, t — час від розплющення (−1 — ще темно)
+    A = { co: !!(G.coop && G.coop.inGame), env, d: 0, t: -1, spun: -1, dry: 0, fast: 0, lf: 0, r0: 0, end: 99, done: false }; // d — час у темряві, t — час від розплющення (−1 — ще темно)
     G.arriveHold = true; G.arriveShow = false;
     G.setState('arrive');
   };
   function clear() { G.arriveHold = false; G.arriveShow = false; }
-  function go() { if (!A || A.done) return; A.done = true; if (G.player) G.camera.follow(G.player, true); G.camera.setZoom(1); G.setState('play'); clear(); A = null; }
+  function go() { if (!A || A.done) return; A.done = true; if (A.co && G.coop.arriveDone) G.coop.arriveDone(); if (G.player) G.camera.follow(G.player, !A.co); G.camera.setZoom(1); G.setState('play'); clear(); A = null; }
   G.events.on('run:end', () => { clear(); A = null; });
   // телефон після перезавантаження сторінки мовчить, доки не торкнешся: очі розплющуються саме з дотику — і звук точно є
   const locked = () => !!(G.touch && G.touch.supported && G.audio && G.audio.locked);
   const ready = () => !A.lock && A.d - (A.d0 || 0) >= DARK && (A.dry >= 14 || (A.dry >= 5 && A.fast >= 3) || A.d > LOAD_MAX || (A.r0 && performance.now() - A.r0 > LOAD_MAX * 1000));
+  // онлайн: очі розплющують усі разом — коли в кожного все завантажилось (чекаємо не довше 8 с)
+  const opened = () => !A.co || (G.coop.arriveReady(), G.coop.arriveOpen());
+  // онлайн: камера плавно йде до того, чия черга з'являтись; далі — на всю команду
+  function camT(p, dt) {
+    if (!A.co) return p;
+    const i = A.turn, e = i != null && i < A.seq.length ? G.coop.arriveEnt(i) : null, q = e || (G.coop.arriveMid && G.coop.arriveMid()) || p, f = A.fc || (A.fc = { x: q.x, y: q.y }), k = 1 - Math.exp(-8 * (dt || 0));
+    f.x += (q.x - f.x) * k; f.y += (q.y - f.y) * k; return f;
+  }
+  // онлайн: з'являються по черзі — кожен лише після того, як закінчилась поява попереднього
+  const durOf = (skin) => Math.max(1, G.bossLoot && G.bossLoot.introDur ? G.bossLoot.introDur(skin) || 0 : 0, G.cases && G.cases.hasFx && G.cases.hasFx(skin) && G.cases.spDur ? G.cases.spDur(skin) || 0 : 0) + 0.45;
+  function turns(c) {
+    if (A.turn == null) { A.seq = G.coop.arriveSeq(); let s = SHOW + 0.1; A.at = A.seq.map((q) => { const t = s; s += durOf(q.skin); return t; }); A.end = s + 0.7; A.last = s; A.turn = -1; }
+    let i = -1; while (i + 1 < A.at.length && A.t >= A.at[i + 1]) i++;
+    if (A.t >= A.last) i = A.seq.length;
+    if (i !== A.turn) { A.turn = i; G.coop.arriveTurn(i); c.setZoom(i < A.seq.length ? 1.9 : ZOOM); if (i >= 0 && i < A.seq.length) sfx('reel_tick', { pitch: 1 + i * 0.06 }); }
+    if (G.coop.arriveLate()) { A.late = (A.late || 0) + G.cfg.DT; if (A.late > 1.5) { G.coop.arriveTurn(99); go(); } }
+  }
   // місто живе, поки герой прокидається: машини, перехожі, світлофори (ТЦК і хвилі ще стоять)
   function life(dt) {
-    try { for (const m of [G.world, G.traffic, G.npcs]) if (m && m.update) m.update(dt); G.physics.step(dt); G.removeDead(); } catch (e) { console.error('arrive life', e); }
+    try { if (!A.co) for (const m of [G.world, G.traffic, G.npcs]) if (m && m.update) m.update(dt); if (A.co && G.coop.arriveTick) G.coop.arriveTick(dt); G.physics.step(dt); G.removeDead(); } catch (e) { console.error('arrive life', e); }
   }
   G.scenes.arrive = {
     enter() { if (G.audio && G.audio.music) G.audio.music('calm'); },
+    exit(next) { if (next !== 'play') { clear(); A = null; } }, // друг закрив кімнату, поки всі прокидались
     update(dt) {
       if (!A || !G.player) { clear(); G.setState('play'); return; }
       const p = G.player, c = G.camera, D = G.cfg.DT;
       try { if (A.d === 0 && document.getElementById('boot') && !document.documentElement.classList.contains('booted') && (A.w = (A.w || 0) + D) < 6) return; } catch (e) { /* */ } // чекаємо, поки зникне заставка завантаження
-      c.follow(p, true);
+      c.follow(camT(p, D), true);
       if (A.t < 0) {
-        if (!A.d && G.entities.some((e) => e._musician && Math.abs(e.x - p.x) < 44 && Math.abs(e.y - p.y) < 50)) place(); // скрипаль став уже після старту
+        if (!A.d && !A.co && G.entities.some((e) => e._musician && Math.abs(e.x - p.x) < 44 && Math.abs(e.y - p.y) < 50)) place(); // скрипаль став уже після старту
         A.d += D; c.setZoom(ZOOM, true); c.update(dt);
-        const lk = locked(); if (A.lock && !lk) { A.d0 = A.d; A.spun = -1; } A.lock = lk; if (lk) return; // рулетка починає крутитися вже зі звуком
+        const lk = !A.co && locked(); if (A.lock && !lk) { A.d0 = A.d; A.spun = -1; } A.lock = lk; if (lk) return; // рулетка починає крутитися вже зі звуком
         const s = Math.floor(A.d * RATE); if (A.d - (A.d0 || 0) > (A.d0 ? 0.05 : 0.4) && s !== A.spun) { if (A.spun < 0) sfx('reel_start'); A.spun = s; tick(1); }
-        if (ready()) { makeRoom(true); A.t = 0; }
+        if (A.co && G.coop.arriveTick) G.coop.arriveTick(dt);
+        if (ready() && opened()) { makeRoom(true); A.t = 0; }
         return;
       }
       A.t += D; life(dt); makeRoom(false);
       const st = Math.floor(slow(A.t)); if (st !== (A.st || 0) && st < STEPS) { A.st = st; tick(1 - A.t / NAME_T); }
       if (A.t >= NAME_T && !A.hit) { A.hit = true; sfx('reel_stop', { n: 2 }); }
-      if (A.t < SHOW - 0.35 && A.t > 0.2 && (G.input.pressed('confirm') || G.input.pressed('attack') || (G.input.mouse && G.input.mouse.clicked))) A.t = SHOW - 0.35; // дотик — швидше розплющити очі; поява скіна не пропускається
+      if (!A.co && A.t < SHOW - 0.35 && A.t > 0.2 && (G.input.pressed('confirm') || G.input.pressed('attack') || (G.input.mouse && G.input.mouse.clicked))) A.t = SHOW - 0.35; // дотик — швидше розплющити очі; поява скіна не пропускається
+      if (A.co && A.show) { turns(c); if (!A) return; }
       if (A.t >= SHOW && !A.show) {
         A.show = true; G.arriveHold = false; G.arriveShow = true;
         const a = G.bossLoot && G.bossLoot.introNow ? G.bossLoot.introNow() : 0, b = G.cases && G.cases.spDur ? G.cases.spDur(p.skin) : 0;
-        A.end = SHOW + Math.max(1, a, b) + 0.35;
+        A.end = SHOW + Math.max(1, a, b) + 0.35; if (A.co) turns(c);
       }
       if (A.t >= A.end) c.setZoom(1); // камера плавно відходить
       c.update(dt);
@@ -60265,7 +60488,14 @@ G.RU = {
       ctx.save();
       const TT = t < 0 ? A.d : 9;
       if (t < 0.4) { ctx.globalAlpha = Math.max(0, Math.min(1, A.d / 0.4, t < 0 ? 1 : (0.4 - t) / 0.3)); u.text(ctx, 'ДЕ Я' + '?..'.slice(0, 1 + Math.floor(G.realTime * 2.5) % 3), VW / 2, VH - 66, { size: 16, align: 'center', color: '#fbf6ea', outline: '#1a0e20' }); }
+      if (t < 0 && A.co && A.d > 1.2) { const q = G.coop.arriveCount(); ctx.globalAlpha = 0.75 + 0.25 * Math.sin(G.realTime * 4); u.text(ctx, 'ПРОКИДАЄТЬСЯ КОМАНДА ' + q[0] + '/' + q[1], VW / 2, VH - 40, { size: 10, align: 'center', color: '#fde98f', outline: '#1a0e20' }); }
       if (t < 0 && A.lock && A.d > 0.5) { ctx.globalAlpha = 0.7 + 0.3 * Math.sin(G.realTime * 4); u.text(ctx, 'ТОРКНИСЬ, ЩОБ РОЗПЛЮЩИТИ ОЧІ', VW / 2, VH - 40, { size: 10, align: 'center', color: '#fde98f', outline: '#1a0e20' }); }
+      if (A.co && A.seq && A.turn >= 0 && t < A.end) { // нік того, хто з'являється
+        const i = A.turn, q = A.seq[i];
+        if (q) { const e = t - A.at[i], k = ez(e / 0.25); ctx.save(); ctx.globalAlpha = k; ctx.translate(VW / 2, VH - 58 + Math.round((1 - k) * 12)); u.text(ctx, q.name, 0, 0, { size: 22, align: 'center', color: q.me ? '#fde98f' : '#93c25b', outline: '#1a0e20', shadow: true }); ctx.restore(); ctx.globalAlpha = 1; }
+        else { ctx.globalAlpha = ez((t - A.last) / 0.25); u.text(ctx, 'КОМАНДА В ЗБОРІ!', VW / 2, VH - 56, { size: 20, align: 'center', color: '#fde98f', outline: '#1a0e20', shadow: true }); ctx.globalAlpha = 1; }
+        const n = A.seq.length; for (let j = 0; j < n; j++) { ctx.fillStyle = j <= i ? '#93c25b' : 'rgba(255,255,255,0.25)'; ctx.fillRect(Math.round(VW / 2 - n * 6 + j * 12 + 2), VH - 30, 8, 4); }
+      }
       const C = CITY[G.city || 'kyiv'], fin = t >= NAME_T, names = ['КИЇВ', '? ? ?', 'ЛЬВІВ', '? ? ?', 'ОДЕСА', '? ? ?'];
       const y = Math.round(t < 0 ? VH * 0.34 : VH * 0.34 - (VH * 0.34 - 44) * ez(t / 0.9)), a = Math.min(1, TT / 0.5) * (t > SHOW - 0.3 ? Math.max(0, 1 - (t - SHOW + 0.3) / 0.35) : 1) * out; // напис угорі — і зникає перед появою скіна
       if (a > 0) {
@@ -61375,7 +61605,7 @@ G.RU = {
     const od = PP.draw;
     PP.draw = function (ctx) {
       const id = this.skin;
-      if (G.arriveHold && this === G.player) { this._cfxSp = null; return undefined; } // очі ще заплющені — поява почнеться, коли гравець її побачить
+      if ((G.arriveHold && (this === G.player || (G.coop && G.coop.inGame))) || (G.coop && G.coop.arriveHide && G.coop.arriveHide(this))) { this._cfxSp = null; return undefined; } // очі ще заплющені — поява почнеться, коли гравець її побачить
       if (!HAS_FX[id] || this.hidden || this.inMetro) return od.call(this, ctx);
       const x = this.x, yb = this.y + (this.h || 6) / 2, now = G.realTime, dt = Math.min(0.1, Math.max(0, now - (this._cfxT || now))); this._cfxT = now;
       let need = !this._cfxSp || this._cfxSkin !== id || (this._cfxPX != null && Math.hypot(x - this._cfxPX, yb - this._cfxPY) > 90); // з'явився / перемістився
@@ -65505,6 +65735,13 @@ Object.assign(G.RU, {
   'ЗАРЕЄСТРУВАТИСЬ': 'ЗАРЕГИСТРИРОВАТЬСЯ', 'або увійти': 'или войти', 'прогрес не пропаде': 'прогресс не пропадёт', 'ІКОНКА': 'ИКОНКА', 'ПОДІЛИТИСЬ': 'ПОДЕЛИТЬСЯ', 'копіювати': 'копировать',
   'Пропустити не більше 5 ударів': 'Пропустить не больше 5 ударов', '★ ударів': '★ ударов', 'ударів': 'ударов', '(усього': '(всего', 'усього': 'всего',
   'Гроші за преміум повернуто, тому його вимкнено': 'Деньги за премиум возвращены, поэтому он отключён',
+  'ПРОКИДАЄТЬСЯ КОМАНДА': 'КОМАНДА ПРОСЫПАЕТСЯ',
+  'УСІ ГОТОВІ! ПОГНАЛИ!': 'ВСЕ ГОТОВЫ! ПОГНАЛИ!',
+  'ЧЕКАЄМО КОМАНДУ': 'ЖДЁМ КОМАНДУ',
+  'обирає': 'выбирает',
+  'Кожен бере свій буст — він діє тільки на нього': 'Каждый берёт свой буст — он действует только на него',
+  'ОБЕРИ СВІЙ БУСТ': 'ВЫБЕРИ СВОЙ БУСТ',
+  'КОМАНДА В ЗБОРІ!': 'КОМАНДА В СБОРЕ!',
   'ПЕРЕМОЖИ БОСА': 'ПОБЕДИ БОССА',
   'ДІЙДИ ДО': 'ДОЙДИ ДО',
   'ТОЧКИ': 'ТОЧКИ',
@@ -66113,7 +66350,8 @@ Object.assign(G.RU, {
           const solo = mode === 'escape' && !(G.coop && (G.coop.inGame || G.coop.role));
           const want = solo ? (ESC.indexOf(opts.city) >= 0 ? opts.city : pickMap()) : 'kyiv';
           if (solo) { opts.city = want; try { window.localStorage.setItem('tck_esc_last', want); } catch (e) { /* */ } }
-          const env = solo ? opts.env || pickEnv(want, opts) : null; opts.env = env; G._escEnv = env;
+          const team = mode === 'escape' && !solo && G.coop.inGame; // онлайн: година й погода одні на всю команду (вибирає хост)
+          const env = solo ? opts.env || pickEnv(want, opts) : team ? opts.env || (G.coop.role === 'host' ? pickEnv('kyiv', { season: G.cfg.SEASON || 'winter' }) : null) : null; opts.env = env; G._escEnv = env;
           const sea = env ? env.season : 'winter', seaNow = G.cfg.SEASON || 'winter';
           if (((G.city || 'kyiv') !== want || (winterAllowed && sea !== seaNow)) && switchTo(want, { kind: 'mode', mode, opts }, sea === 'winter', sea)) return undefined;
           return ms.call(this, mode, opts);
