@@ -726,7 +726,7 @@ window.TCK_ODESA_VER = '54099914';
     const Q = { PRESET, p: PRESET.high, override: null, auto: 'high', forced: null, changes: 0 };
     // blocked[level] — до якого моменту (мс ігрового часу монітора) не повертатися на рівень, з якого впали;
     // друге падіння з того самого рівня — до кінця сесії
-    const M = { t: 0, sf: 0, n: 0, ut: 0, uf: 0, uw: 0, un: 0, hold: 0, clock: 0, blocked: {}, drops: {} };
+    const M = { t: 0, sf: 0, n: 0, ut: 0, uf: 0, uw: 0, un: 0, hold: 0, clock: 0, up: 0, bad: 0, blocked: {}, drops: {} };
     function resetWin() { M.t = M.sf = M.n = 0; M.ut = M.uf = M.uw = M.un = 0; }
     function apply(level) {
       if (!PRESET[level]) level = 'high';
@@ -738,6 +738,11 @@ window.TCK_ODESA_VER = '54099914';
         if (G.events) G.events.emit('quality:change', { from: was, to: level });
       }
     }
+    // Телефони (2026-12-25): авто саме доходить до «високої» й «ультри», якщо кадри встигають; не потягнув — назад, і пам'ятаємо це тиждень.
+    // gfxa = {lvl: де зупинилось авто, cap: найвищий рівень, що тягне, t: коли це з'ясовано}
+    const HI = (q) => q === 'high' || q === 'ultra';
+    function learned() { const a = G.save.get('gfxa'); return a && typeof a === 'object' ? (a.cap && !(Math.abs(Date.now() - a.t) < 7 * 864e5) ? { lvl: a.lvl } : a) : {}; }
+    function learn(o) { G.save.set('gfxa', Object.assign({}, learned(), o)); }
     Q.detect = function () {
       try {
         const nav = (typeof navigator !== 'undefined' && navigator) || {};
@@ -763,15 +768,15 @@ window.TCK_ODESA_VER = '54099914';
       Q.forced = m ? m[1] : null;
       const sv = G.save.get('gfx');
       Q.override = sv && PRESET[sv.q] ? sv.q : null;
-      if (G.isMobile() && (Q.override === 'ultra' || Q.override === 'high')) Q.override = null; // телефон: «ультра»/«висока» перевантажують відеочип (24–28 к/с на iPhone 13) — авто
+      if (sv && G.isMobile() && !sv.mob && (Q.override === 'ultra' || Q.override === 'high')) Q.override = null; // телефон: важкі рівні лише після свідомого вибору з підписом «може лагати» (24–28 к/с на iPhone 13); старі збереження — авто
       Q.auto = Q.detect();
+      if (G.isMobile()) { const a = learned(); if (HI(a.lvl) && LV.indexOf(a.lvl) <= LV.indexOf(a.cap || 'ultra')) Q.auto = a.lvl; } // телефон уже довів, що тягне, — одразу з цього рівня
       apply(Q.forced || Q.override || Q.auto);
     };
     // null — авто; 'high'|'medium'|'low' — вручну (зберігається)
     Q.setOverride = function (level) {
-      if (G.isMobile() && (level === 'ultra' || level === 'high')) level = null;
       Q.override = PRESET[level] ? level : null;
-      G.save.set('gfx', { q: Q.override });
+      G.save.set('gfx', { q: Q.override, mob: G.isMobile() ? 1 : 0 });
       M.blocked = {}; M.drops = {}; M.hold = 1500; resetWin();
       apply(Q.forced || Q.override || Q.auto);
     };
@@ -787,6 +792,11 @@ window.TCK_ODESA_VER = '54099914';
       const i = LV.indexOf(G.quality);
       if (M.t >= 3000) {
         const avg = M.sf / M.n, wk = (M.w3 || 0) / M.n; M.t = M.sf = M.n = 0; M.w3 = 0;
+        if (G.isMobile() && HI(G.quality)) { // важкий рівень на телефоні: два погані відрізки поспіль (або один зовсім поганий) — нижче, без повернення
+          if (avg <= 18.5) { M.bad = 0; return; }
+          if (avg < 26 && !M.bad) { M.bad = 1; return; }
+          M.bad = 0; const to = LV[i - 1]; learn({ cap: to, lvl: to, t: Date.now() }); Q.auto = to; apply(to); M.hold = 2000; resetWin(); return;
+        }
         // знизили якість, а кадри ті самі й роботи мало — частоту обмежує сам телефон (енергозбереження): повертаємо якість і більше не знижуємо
         if (M.lastDrop) { const L = M.lastDrop; M.lastDrop = null; if (avg > L.avg * 0.92 && avg < 45 && wk < 15) { M.ext = true; Q.auto = L.from; apply(L.from); M.hold = 2000; resetWin(); return; } }
         if (M.ext && avg < 45 && wk < 20) return;
@@ -796,7 +806,11 @@ window.TCK_ODESA_VER = '54099914';
         const af = M.uf / M.un, aw = M.uw / M.un;
         M.ut = M.uf = M.uw = M.un = 0;
         const fast = LV[i] === 'min' ? aw < 6 : (af < 17.5 && aw < 5); // на «мін» кадри 30/с — дивимось на час роботи
-        if (fast && i < LV.length - 1 && LV[i + 1] !== 'ultra' && !(G.isMobile() && LV.indexOf(LV[i + 1]) > LV.indexOf('medium')) && !(M.blocked[LV[i + 1]] > M.clock)) { Q.auto = LV[i + 1]; apply(Q.auto); M.hold = 2000; resetWin(); }
+        if (G.isMobile() && HI(LV[i + 1])) { // до важких рівнів — лише після 20 с рівних 60 к/с
+          const cap = learned().cap; if (!fast || (cap && LV.indexOf(cap) <= i)) { M.up = 0; return; }
+          if (++M.up < 2) return; M.up = M.bad = 0; Q.auto = LV[i + 1]; learn({ lvl: Q.auto }); apply(Q.auto); M.hold = 2000; resetWin(); return;
+        }
+        if (fast && i < LV.length - 1 && LV[i + 1] !== 'ultra' && !(M.blocked[LV[i + 1]] > M.clock)) { Q.auto = LV[i + 1]; apply(Q.auto); M.hold = 2000; resetWin(); }
       }
     };
     Q._mon = M;
@@ -33380,12 +33394,14 @@ G.RU = {
   function gfxLabel() {
     const X = G.gfx;
     if (!X) return 'висока';
+    if (G.isMobile() && X.override === 'ultra') return 'УЛЬТРА · може лагати';
+    if (G.isMobile() && X.override === 'high') return 'висока · може лагати';
     return X.override ? GFX_NAME[X.override] : 'авто (' + (GFX_NAME[G.quality] || G.quality) + ')';
   }
   function gfxCycle(d) {
     const X = G.gfx;
     if (!X) return;
-    const L = G.isMobile() ? GFX_ORDER.filter((q) => q !== 'ultra' && q !== 'high') : GFX_ORDER, i = Math.max(0, L.indexOf(X.override || null));
+    const L = G.isMobile() ? [null, 'min', 'low', 'medium', 'high', 'ultra'] : GFX_ORDER, i = Math.max(0, L.indexOf(X.override || null));
     X.setOverride(L[(i + (d || 1) + L.length) % L.length]);
     click();
   }
@@ -66727,6 +66743,8 @@ Object.assign(G.RU, {
   'Заходь, не бійся!': 'Заходи, не бойся!',
   'Пахлава медова!': 'Пахлава медовая!',
   'Пшонка! Гаряча пшонка!': 'Пшёнка! Горячая пшёнка!',
+  'УЛЬТРА · може лагати': 'УЛЬТРА · может лагать',
+  'висока · може лагати': 'высокая · может лагать',
   'ПЕРЕМОЖИ БОСА': 'ПОБЕДИ БОССА',
   'ДІЙДИ ДО': 'ДОЙДИ ДО',
   'ТОЧКИ': 'ТОЧКИ',
