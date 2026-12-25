@@ -12392,7 +12392,7 @@ G.RU = {
     get ctx() { return ac; },
     // звук ще чекає дотику (після запуску чи перезавантаження сторінки); гравець сам вимкнув звук — не чекаємо
     get locked() { return !failed && !(lv('music') <= 0 && lv('sfx') <= 0) && (!ac || ac.state !== 'running'); },
-    close() { try { if (ac && ac.close) ac.close(); } catch (e) { /* */ } }, // перед перезавантаженням: віддати звук системі
+    close() { try { if (ac && ac.close && ac.state !== 'closed') { const q = ac.close(); if (q && q.catch) q.catch(() => {}); } } catch (e) { /* */ } }, // перед перезавантаженням: віддати звук системі
     get out() { return comp; },
     // приглушити музику на sec секунд (заставка боса)
     duckFor(sec) { if (!ac) return; duck = 0.18; applyVolumes(now(), 0.15); clearTimeout(this._dkT); this._dkT = setTimeout(() => { duck = 1; if (ac) applyVolumes(now(), 0.6); }, sec * 1000); }, // кінцевий вузол міксу (запис відео зі звуком)
@@ -12415,7 +12415,7 @@ G.RU = {
       try {
         document.addEventListener('visibilitychange', () => {
           if (!ac) return;
-          try { if (document.hidden) ac.suspend(); else ac.resume(); } catch (e) { /* */ }
+          try { const q = document.hidden ? ac.suspend() : ac.resume(); if (q && q.catch) q.catch(() => {}); } catch (e) { /* */ }
         });
       } catch (e) { /* */ }
       if (G.events) {
@@ -12484,7 +12484,7 @@ G.RU = {
         noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
         const d = noiseBuf.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-        if (ac.state === 'suspended' && ac.resume) ac.resume();
+        if (ac.state === 'suspended' && ac.resume) { const q = ac.resume(); if (q && q.catch) q.catch(() => {}); }
         this.ready = true;
         try { loadSirenRec(); } catch (e) { /* лишиться синтезована сирена */ }
         try { loadWarRec(); } catch (e) { /* лишаться синтезовані шахед і вибух */ }
@@ -46911,7 +46911,7 @@ G.RU = {
     // перший контакт — за ~2–3.5 с (диспетчер шле бус); облава — одразу три
     S.dispatchAt = (first ? 2.2 : 2) + G.rng.next() * (first ? 0.6 : 1.2);
     if (G.bus) G.bus.spawnT = Math.min(G.bus.spawnT, 4 + G.rng.next() * 3);
-    if (!first) { sfx('whistle_fab'); if (P()) P().chalEvent('wave', n, true); }
+    if (!first) { if (P()) P().chalEvent('wave', n, true); }
     announce();
     spawnPickups();
     // засідка біля точки евакуації (з 2-ї хвилі; щоденна — з 3-ї точки): бус стоїть біля бордюру, екіпаж усередині
