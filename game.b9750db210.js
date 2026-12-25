@@ -1569,17 +1569,18 @@ const __ak=(k)=>!!k&&sha256('tck:'+k)==='398768bcc0a2d0c8a9fbdde4ae4e51adf0e4fe4
   }
   function get(k) {
     const s = localStorage.getItem(k); if (s == null) return null;
-    const g = sigs()[k];
-    if (g ? g === mac(k, s) : !/ $/.test(s)) return s;
-    g_.hit = true;
-    const b = localStorage.getItem(BK + k);
-    if (b != null && g && g === mac(k, b)) { localStorage.setItem(k, b); return b; }
-    // копії нема: прогрес лишаємо, але не «намальовані» гроші й кейси
+    const g = sigs()[k], b = localStorage.getItem(BK + k);
+    if (g && g === mac(k, s)) return s;
+    const old = !g && b == null && !/ $/.test(s); // збереження ще з часів без підпису (до 25.12.2026)
+    if (!old) { g_.hit = true; if (b != null && g && g === mac(k, b)) { localStorage.setItem(k, b); return b; } }
+    // справжньої копії нема: прогрес лишаємо, але без «намальованих» грошей, кейсів і преміуму (справжній поверне Google Play)
     try {
-      const d = JSON.parse(s); if (d.progress && d.progress.money > 1000) d.progress.money = 1000;
-      if (k === 'tck_cases') d.n = Math.min(d.n || 0, 1);
-      const o = JSON.stringify(d); put(k, o); return o; // підписати наново, щоб не попереджати щоразу
-    } catch (e) { return s; }
+      const d = JSON.parse(s), soft = old && Date.now() < 1800000000000, cap = (o, f, m) => { if (o && !(+o[f] <= m)) o[f] = o[f] == null ? o[f] : m; }; // м'яко до 15.01.2027
+      cap(d.progress, 'money', soft ? 20000 : 1000);
+      if (k === 'tck_cases') cap(d, 'n', soft ? 3 : 1);
+      if (k === 'tck_pass') { d.prem = false; d.paid = 0; delete d.tok; if (!old) cap(d, 'xp', 4000); }
+      const o = JSON.stringify(d); put(k, o); return o + ' '; // підписати наново, щоб не попереджати щоразу
+    } catch (e) { return old ? s : null; }
   }
   const g_ = G.guard = { put, get, hit: false };
   const D = () => G.save.data;
@@ -39690,7 +39691,7 @@ G.RU = {
   // преміум не видається нічим: ні тестовим посиланням, ні з консолі. Хто отримав його раніше безкоштовно (тест-посилання),
   // втрачає преміум, улюбленців і скіни пасу; «накручений» тестом досвід скидається — рівні треба заробити завданнями.
   // st.paid = 1 — преміум куплено через Google Play (перевіряється listPurchases у додатку)
-  if (!G.author && st.paid && !st.tok) st.paid = 0; // «куплено» без чека Google — підробка (справжній чек повернеться з Google Play)
+  if (!G.author && st.paid && !/^[A-Za-z0-9._-]{20,2000}$/.test(String(st.tok || ''))) st.paid = 0; // «куплено» без чека Google — підробка (справжній чек повернеться з Google Play)
   if (G.author) { st.prem = true; st.xp = Math.max(st.xp, LV_XP * MAXL); } // посилання автора: повний пас для тестів
   else if (!st.paid && st.prem) { // чесний безкоштовний гравець на 30-му рівні нічого не втрачає
     st.prem = false; st.gotP = []; st.pets = []; st.pet = null;
@@ -50359,9 +50360,10 @@ G.RU = {
     const done = S.major ? d.tck === S.major : S.bossList && S.bossList.length && S.bossList.indexOf(d.tck) >= 0 && S.bossList.every((t) => t.ko || !t.alive);
     if (!done) return;
     S._payW = S.wave;
+    const D = G.save.data; if (!D.bossBeat || typeof D.bossBeat !== 'object') D.bossBeat = beat; beat = D.bossBeat; // у підписаному збереженні: подвійну нагороду не взяти вдруге
     const base = PAY[S.wave] || (S.wave > 50 ? 1200 : 100), first = !!PAY[S.wave] && !beat[S.wave], pay = base * (first ? 2 : 1);
     if (G.run) G.run.bossCash = (G.run.bossCash || 0) + pay;
-    if (first) { beat[S.wave] = 1; try { localStorage.setItem(KEY, JSON.stringify(beat)); } catch (e) { /* */ } }
+    if (first) { beat[S.wave] = 1; G.save.save(); }
     if (G.juice && G.juice.pop) G.juice.pop('+' + pay + ' ГРН', d.tck.x, d.tck.y - 44, { size: 14, color: '#93c25b', life: 1.8, rise: 22, big: true });
     sfx('coin'); sfx('pickup');
   });
@@ -52628,11 +52630,17 @@ G.RU = {
       .catch((e) => { if (p.run === 'legacy' && /404/.test(String(e && e.message)) && st.pend === p) { st.pend = null; persist(); } L.status = 'err'; L.err = String(e && e.message || e); });
   }
   // ── БАН: сервер блокує за неможливий рекорд; гра показує сповіщення з кодом і кнопкою «підтримка» ──
-  let banBox = null, banLater = false;
+  let banBox = null, banLater = false, banAt = 0;
+  // id забаненого пам'ятаємо окремо: змінити свій id у сховищі — не вихід
+  const BD = 'tck_bd';
+  const bdGet = () => { try { const v = localStorage.getItem(BD) || (document.cookie.match(/(?:^|; )tck_bd=([\w-]{8,40})/) || [])[1]; return v || ''; } catch (e) { return ''; } };
+  const bdSet = (v) => { try { if (v) localStorage.setItem(BD, v); else localStorage.removeItem(BD); document.cookie = BD + '=' + (v || '') + ';path=/;max-age=' + (v ? 60 * 60 * 24 * 400 : 0) + ';SameSite=Lax'; } catch (e) { /* */ } };
+  const askBan = (id) => api('/rest/v1/rpc/my_ban', { p_device: id }).then((r) => { const b = Array.isArray(r) ? r[0] : r; return b && b.code ? String(b.code) : null; });
   function checkBan(show) {
     if (!enabled) return Promise.resolve();
-    return api('/rest/v1/rpc/my_ban', { p_device: st.id }).then((r) => {
-      const b = Array.isArray(r) ? r[0] : r, was = st.ban || null; st.ban = b && b.code ? String(b.code) : null;
+    const bd = bdGet();
+    return askBan(st.id).then((c) => { if (c) { bdSet(st.id); return c; } return bd && bd !== st.id ? askBan(bd) : null; }).then((c) => {
+      const was = st.ban || null; st.ban = c; banAt = Date.now(); if (!c && bd) bdSet('');
       if (st.ban !== was) persist();
       if (st.ban && (show || st.ban !== was)) banNotice();
     }).catch(() => {}); // нема зв'язку — лишається як було
@@ -52640,7 +52648,7 @@ G.RU = {
   function banNotice() {
     if (banBox || !st.ban) return;
     if (['menu', 'result', 'leaders', 'coop', 'party', 'friends'].indexOf(G.state) < 0) { banLater = true; return; } // одиночну гру не перериваємо — покажемо в меню
-    banLater = false;
+    banLater = false; try { sessionStorage.setItem('tck_bn', '1'); } catch (e) { /* */ }
     banBox = document.createElement('div');
     banBox.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.82);font-family:monospace;overflow:auto';
     banBox.innerHTML = G.trHtml('<div style="background:#24142a;border:3px solid #ff6050;box-shadow:0 0 0 3px #120a18;padding:14px 18px;width:min(430px,90vw);max-height:94vh;overflow:auto;color:#fbf6ea;text-align:center;box-sizing:border-box">' +
@@ -52658,11 +52666,19 @@ G.RU = {
     ['keydown', 'keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((t) => banBox.addEventListener(t, (e) => e.stopPropagation()));
   }
   // онлайн-кімнати питають дозвіл: забаненому — сповіщення замість гри (і перепитуємо сервер: раптом уже розбанили)
-  function banBlock() { if (!enabled || !st.ban) return false; banNotice(); checkBan(); return true; }
-  setTimeout(() => checkBan(true), 5000);
+  // retry — що зробити, коли сервер відповість «не забанений» (поки він не відповів, в онлайн не пускаємо)
+  function banBlock(retry) {
+    if (!enabled) return false;
+    if (st.ban) { banNotice(); checkBan(); return true; }
+    if (banAt || !retry) return false;
+    checkBan().then(() => { if (st.ban) return; if (banAt) retry(); else if (G.ui && G.ui.toast) G.ui.toast('Нема зв\'язку з сервером. Спробуй ще раз', 2600); });
+    return true;
+  }
+  // саме нагадування — раз за сеанс (сторінка перезавантажується при зміні міста)
+  setTimeout(() => { let first = true; try { first = !sessionStorage.getItem('tck_bn'); } catch (e) { /* */ } checkBan(first); }, 2500);
   function submit(score, waves, sec) { // рекорд поточного забігу
     score = Math.floor(score || 0);
-    if (!enabled || score <= 0 || !runTok || score <= st.sent) return refresh();
+    if (!enabled || score <= 0 || !runTok || score <= st.sent || (st.ban && bdGet() !== st.id)) return refresh();
     if (st.pend && st.pend.score >= score) { runTok = null; return submitPend(); } // ще не відправлений кращий рекорд
     st.pend = { run: runTok, score, waves: Math.max(1, waves | 0), sec: Math.max(0, sec | 0) };
     runTok = null; persist();
@@ -53240,7 +53256,7 @@ G.RU = {
   C.ready = (pend) => { if (!G.worldReady || G.worldReady()) return true; G.toCoopWorld(Object.assign({ kind: 'coop' }, pend)); return false; };
   C.resume = (q) => { G.setState(q.menu ? 'menu' : 'coop'); if (q.act === 'join') join(String(q.code)); else if (q.act === 'invite') { if (G.social && G.social.invite) G.social.invite({ pid: q.pid, name: q.name }); } else if (q.act === 'quick') quick(); else create(); };
   function create() {
-    if (G.online && G.online.banBlock && G.online.banBlock()) return; // забанений — без онлайну
+    if (G.online && G.online.banBlock && G.online.banBlock(create)) return; // забанений — без онлайну
     if (!C.ready({ act: 'create' })) return;
     leave(true);
     C.role = 'host'; C.room = String(1000 + Math.floor(Math.random() * 9000)); C.status = 'wait';
@@ -53248,7 +53264,7 @@ G.RU = {
     openLobby(); advertise();
   }
   function join(code) {
-    if (G.online && G.online.banBlock && G.online.banBlock()) return; // забанений — без онлайну
+    if (G.online && G.online.banBlock && G.online.banBlock(() => join(code))) return; // забанений — без онлайну
     if (!C.ready({ act: 'join', code, menu: G.state === 'menu' })) return;
     leave(true);
     C.role = 'guest'; C.room = code; C.status = 'join';
@@ -53262,7 +53278,7 @@ G.RU = {
     setTimeout(tryHello, 300);
   }
   function quick() {
-    if (G.online && G.online.banBlock && G.online.banBlock()) return; // забанений — без онлайну
+    if (G.online && G.online.banBlock && G.online.banBlock(quick)) return; // забанений — без онлайну
     if (!C.ready({ act: 'quick' })) return;
     const free = roomList().filter((r) => !r.inGame && r.n < MAXP);
     if (free.length) { free.sort((a, b) => b.n - a.n); join(free[0].code); toast('Заходимо до ' + free[0].name + '…', 1500); }
@@ -55175,7 +55191,7 @@ drawHeads(ctx);
   function invite(row) {
     const C = G.coop;
     if (!C || !C.enabled) { toast('Онлайн-гра зараз недоступна'); return; }
-    if (G.online.banBlock && G.online.banBlock()) return; // забанений — без онлайну
+    if (G.online.banBlock && G.online.banBlock(() => invite(row))) return; // забанений — без онлайну
     if (!hasNick()) { askNick(); return; }
     if (C.inGame) { toast('Ви вже в грі'); return; }
     if (invSent[row.pid] && Date.now() - invSent[row.pid] < 5000) { toast('Запрошення вже летить до ' + row.name); return; }
@@ -67032,6 +67048,7 @@ Object.assign(G.RU, {
   "Скинути": "Сбросить",
   "Тягни кнопки пальцем. Торкнись — зміниш розмір.": "Тяни кнопки пальцем. Коснись — изменишь размер.",
   'Збереження змінили не в грі — повернуто справжнє': 'Сохранение изменили не в игре — возвращено настоящее', 'Google не знає такої покупки — преміум вимкнено': 'Google не знает такой покупки — премиум отключён',
+  "Нема зв'язку з сервером. Спробуй ще раз": 'Нет связи с сервером. Попробуй ещё раз',
   'ТЕБЕ ЗАБАНЕНО': 'ТЫ ЗАБАНЕН',
   'Причина: накрутка рекорду.': 'Причина: накрутка рекорда.',
   'Онлайн-ігри для тебе закриті, а твої рекорди прибрано з таблиці. Решта гри працює.': 'Онлайн-игры для тебя закрыты, а твои рекорды убраны из таблицы. Остальная игра работает.',
