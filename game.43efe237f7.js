@@ -11740,15 +11740,25 @@ G.RU = {
   }
   function bufSrc(b, t, rate, dur) { const s = ac.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = rate || 1; s.start(t, Math.random() * (b.duration - 0.1)); if (dur != null) s.stop(t + dur); return s; }
   // грім: глибокий перекат, що кілька разів накочує й тане; близький — ще й м'який тріск на початку (o.far — лише далекий гуркіт)
+  // грім: сухий тріск → удар → довге перекочування по небу. Середні частоти додано навмисно — телефон низів не грає
   R.thunder = (v, t, o) => {
-    const far = !!(o && o.far), d = far ? 6 : 5.2, src = () => (pinkB ? bufSrc(pinkB, t, 0.8, d + 0.1) : noise(t, d + 0.1));
+    const far = !!(o && o.far), d = far ? 6.5 : 6 + Math.random();
     if (!pinkB) natureBufs();
-    const n = src(), f = filt('lowpass', far ? 210 : 520, 0.5), g = gain(0), s = src(), sf = filt('lowpass', 75, 0.8), sg = gain(0);
-    f.frequency.setValueAtTime(far ? 210 : 520, t); f.frequency.exponentialRampToValueAtTime(85, t + d * 0.8);
-    const env = (p, k, at) => { p.setValueAtTime(0, t); p.linearRampToValueAtTime(k, t + at); let q = t + at, a = k; while (q < t + d - 1.3) { q += 0.25 + Math.random() * 0.35; a *= 0.72; p.linearRampToValueAtTime(a * 0.55, q); q += 0.18 + Math.random() * 0.3; p.linearRampToValueAtTime(a * (0.8 + 0.4 * Math.random()), q); } p.linearRampToValueAtTime(0, t + d); };
-    env(g.gain, far ? 0.4 : 0.62, far ? 0.9 : 0.09); env(sg.gain, far ? 0.55 : 0.85, far ? 1.1 : 0.16);
-    chain(n, f, g, v.out); chain(s, sf, sg, v.out); v.add(n, f, g, s, sf, sg);
-    if (!far) { const c = noise(t, 0.7), cf = filt('bandpass', 1100, 0.5), cg = gain(0); cf.frequency.exponentialRampToValueAtTime(260, t + 0.55); cg.gain.setValueAtTime(0, t); cg.gain.linearRampToValueAtTime(0.16, t + 0.025); cg.gain.linearRampToValueAtTime(0.05, t + 0.12); cg.gain.linearRampToValueAtTime(0.11, t + 0.19); cg.gain.linearRampToValueAtTime(0, t + 0.65); chain(c, cf, cg, v.out); v.add(c, cf, cg); }
+    const src = () => (pinkB ? bufSrc(pinkB, t, 0.75 + Math.random() * 0.2, d + 0.1) : noise(t, d + 0.1));
+    // перекочування: кілька хвиль гуркоту, кожна тихіша й глухіша
+    const roll = (type, f0, f1, k, at, q) => {
+      const n = src(), f = filt(type, f0, q || 0.5), g = gain(0);
+      f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d * 0.75);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(k, t + at);
+      let q0 = t + at, a = k; while (q0 < t + d - 1.6) { q0 += 0.16 + Math.random() * 0.3; a *= 0.8; g.gain.linearRampToValueAtTime(a * (0.3 + Math.random() * 0.25), q0); q0 += 0.12 + Math.random() * 0.25; g.gain.linearRampToValueAtTime(a * (0.8 + Math.random() * 0.45), q0); }
+      g.gain.linearRampToValueAtTime(0, t + d); chain(n, f, g, v.out); v.add(n, f, g);
+    };
+    roll('lowpass', far ? 420 : 1300, far ? 110 : 130, far ? 0.7 : 0.95, far ? 0.8 : 0.07);
+    roll('lowpass', 95, 60, far ? 0.5 : 0.8, far ? 1 : 0.12, 0.8);
+    if (!far) { // тріск розряду: 5–8 коротких сухих клацань, що зливаються в удар
+      let q = t; const m = 5 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < m; i++) { const n = noise(q, 0.16), f = filt('bandpass', 2600 - i * 230, 0.6), g = gain(0), k = i === m - 1 ? 0.5 : 0.18 + Math.random() * 0.2; g.gain.setValueAtTime(0, q); g.gain.linearRampToValueAtTime(k, q + 0.004); g.gain.exponentialRampToValueAtTime(0.001, q + 0.14); chain(n, f, g, v.out); v.add(n, f, g); q += 0.018 + Math.random() * 0.04; }
+    }
     return d + 0.1;
   };
   // кроки по снігу: хрусткі «кррх», повільно (кульгає)
@@ -32512,7 +32522,7 @@ G.RU = {
     box.addEventListener('click', (e) => { if (e.target === box) close(); });
     ['keydown', 'keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
   };
-  G.openSupport = () => { if (!G.SUPPORT_TG) return; G.openUrl('https://t.me/' + G.SUPPORT_TG, 'Підтримка в Telegram'); };
+  G.openSupport = (msg) => { if (!G.SUPPORT_TG) return; G.openUrl('https://t.me/' + G.SUPPORT_TG + (typeof msg === 'string' ? '?text=' + encodeURIComponent(msg) : ''), 'Підтримка в Telegram'); };
   G.openLegal = () => G.openUrl('https://stasm4.github.io/tck/privacy.html', 'Правила й конфіденційність');
   // ═══════════════ «НАЛАШТУВАННЯ» (2026-12-25, наново): одне вікно і для меню, і для паузи ═══════════════
   // Ліворуч вкладки ЗВУК · ГРАФІКА · КЕРУВАННЯ · ІНШЕ, під ними завжди «Підтримка» й «Назад»; праворуч — великі прості перемикачі.
@@ -46913,8 +46923,12 @@ G.RU = {
     const prev = S.mods || [];
     const pick = (pool) => { const q = pool.filter((id) => prev.indexOf(id) < 0); const L = q.length ? q : pool; return L[Math.floor(G.rng.next() * L.length)]; };
     // 3–7: по черзі легкий / важкий (з 4-ї), 8+: важкий + легкий
+    // тривога — не рідше ніж раз на 3 хвилі (раніше за весь забіг могла не прозвучати жодного разу)
+    const raidDue = n - (S.raidW || 0) >= 3;
+    if (n < 8 && raidDue) return ['alarm'];
     if (n < 8) return [(n % 2 === 1 || n < 4) ? pick(MOD_SOFT) : pick(MOD_HARD)];
-    const hard = pick(MOD_HARD); let soft = pick(MOD_SOFT);
+    let hard = pick(MOD_HARD), soft = pick(MOD_SOFT);
+    if (raidDue) { soft = 'alarm'; if (hard === 'oblava') hard = 'sprint'; }
     if (hard === 'oblava' && soft === 'alarm') soft = 'rain';
     return [hard, soft];
   }
@@ -46953,7 +46967,8 @@ G.RU = {
     S.ambush = null;
     // тривога з минулої хвилі не тягнеться в нову (нова хвиля — одразу дія)
     const evs = G.missions && G.missions.state && G.missions.state.ev;
-    if (evs && evs.air_raid && !first) evs.air_raid.dur = Math.min(evs.air_raid.dur, evs.air_raid.t + 0.05);
+    // (2026-12-26: обривається лише перед босом — інакше сирена замовкала через кілька секунд разом із хвилею)
+    if (evs && evs.air_raid && !first && bossFor(n)) evs.air_raid.dur = Math.min(evs.air_raid.dur, evs.air_raid.t + 0.05);
     // точка евакуації
     let g = null;
     if (S.mode === 'daily' && S.plan.route && S.plan.route[n - 1]) {
@@ -46987,12 +47002,14 @@ G.RU = {
       const d = difficulty(n);
       const raid = G.missions && G.missions.state && G.missions.state.ev && G.missions.state.ev.air_raid;
       if (raid) { raid.maxBuses = d.maxBuses; delete d.maxBuses; }
+      if (calmObj()) { d.tckCap = Math.min(d.tckCap, n >= 15 ? 3 : 2); if (d.maxBuses != null) d.maxBuses = Math.min(d.maxBuses, 1); else if (raid) raid.maxBuses = Math.min(raid.maxBuses, 1); }
       Object.assign(m, d);
     }
     applyMods(m);
     // перший контакт — за ~2–3.5 с (диспетчер шле бус); облава — одразу три
     S.dispatchAt = (first ? 2.2 : 2) + G.rng.next() * (first ? 0.6 : 1.2);
-    if (G.bus) G.bus.spawnT = Math.min(G.bus.spawnT, 4 + G.rng.next() * 3);
+    if (calmObj()) S.dispatchAt += 14;
+    if (G.bus) G.bus.spawnT = calmObj() ? 22 : Math.min(G.bus.spawnT, 4 + G.rng.next() * 3);
     if (!first) { if (P()) P().chalEvent('wave', n, true); }
     announce();
     spawnPickups();
@@ -47262,8 +47279,8 @@ G.RU = {
       if (!sp) return;
       o.ex = [[-14, 21], [14, 21], [-14, -13], [14, -13]].map((q) => [sp.x + q[0], sp.y + q[1], 0]); o.need = 4; o.noGoal = true; o.tear = 0; o.done = 0; o.x = o.ex[0][0]; o.y = o.ex[0][1];
       parkBus(sp.x, sp.y);
-      G.after(400, () => { if (S && S.obj === o && G.tck && G.tck.spawnGroup) G.tck.spawnGroup(sp.x + 6, sp.y + 26, 2, ['rude', 'polite'], { state: 'patrol' }); }, {});
-      S.waveDur = goalTime(len, n) + 21;
+      G.after(400, () => { if (S && S.obj === o && G.tck && G.tck.spawnGroup) G.tck.spawnGroup(sp.x + 6, sp.y + 26, n >= 15 ? 2 : 1, ['polite'], { state: 'patrol' }); }, {});
+      S.waveDur = goalTime(len, n) + 36;
     } else if (type === 'doors') { // подзвони в домофон біля трьох під'їздів — попередь про облаву
       const A = doorSpots(), pts = []; let len = 0, from = p;
       for (let i = 0; i < 3; i++) {
@@ -47426,6 +47443,8 @@ G.RU = {
     for (const t of (G.tck && G.tck.list) || []) { if (!t.alive || t.ko || t.stun > 0 || t.bossSkin || t._mirror || G.realTime - (t._flk || -99) < 7) continue; const d = Math.hypot(t.x - p.x, t.y - p.y); if (d < bd) { bd = d; b = t; } }
     return b;
   }
+  const TEAR = 0.8; // с на одне колесо
+  const calmObj = () => !!(S && S.obj && S.obj.type === 'tires'); // «спусти колеса»: гравець стоїть на місці — ТЦК менше
   function objUpdate(dt, p) {
     const o = S.obj, tm = team(), n = S.wave; o.t += dt;
     const near = (x, y, r) => { let best = null, bd = r; for (const e of tm) { if (e.hidden) continue; const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; best = e; } } return best; };
@@ -47493,22 +47512,23 @@ G.RU = {
       if (o.prog >= o.need) { objDone('ПЕРЕЧЕКАВ!', 220); return; }
     } else if (o.type === 'tires') {
       if (o.fin) { o.fin += dt; o.ph = 0; if (o.fin > 1.1) objDone('БУС НІКУДИ НЕ ЇДЕ!', 300); return; } // даємо додивитись, як бус гепнувся
-      if (!o.tear) exNext(o, tm);
+      if (!o.tear || !near(o.x, o.y, 15)) { const x0 = o.x, y0 = o.y; exNext(o, tm); if (o.x !== x0 || o.y !== y0) o.tear = 0; } // перейшов до іншого колеса — беремо його
       const c = near(o.x, o.y, 15);
       if (c && !(c === p && G.brawl && G.brawl.grab)) { // поки тримають — не до коліс
         const b0 = Math.floor(o.tear * 2.6); if (!o.tear) sfx('hiss'); o.tear += dt; o.ph = 1; if (Math.floor(o.tear * 2.6) !== b0) sfx('hiss');
-        if (o.tear >= 1.25) {
+        if (o.tear >= TEAR) {
           const q = o.ex.find((e) => !e[2] && e[0] === o.x && e[1] === o.y); if (q) q[2] = 1;
           o.done++; o.tear = 0; o.ph = 0;
           pop((o.ex[0][0] + o.ex[1][0]) / 2, o.ex[2][1] - 34, 'БАБАХ! ' + o.done + '/4', '#f7c948', 11);
-          if (o.done === 1) { objSay(c, G.rng.pick(['Далеко не заїдеш!', 'Шиномонтаж викликали?'])); dispatch('tires', 1); }
+          if (o.done === 1) { objSay(c, G.rng.pick(['Далеко не заїдеш!', 'Шиномонтаж викликали?'])); }
+          if (o.done === 3 && n >= 10) dispatch('tires', 1); // підмога — лише на пізніх хвилях і під кінець
           if (o.done >= 4) {
             if (G.bus) for (const b of G.bus.list) if (b.alive && !b._mirror && b.setMode && b.mode === 'chase') b.setMode('leave');
             o.prog = 4; o.fin = 0.001; return;
           }
         }
-      } else { o.tear = Math.max(0, o.tear - dt * 1.5); o.ph = 0; }
-      o.prog = o.done + Math.min(0.9, o.tear / 1.25);
+      } else { o.tear = Math.max(0, o.tear - dt * 0.25); o.ph = 0; } // відбіг — почате майже не пропадає
+      o.prog = o.done + Math.min(0.9, o.tear / TEAR);
     } else if (o.type === 'doors') {
       if (o.fin) { o.fin += dt; o.ph = 0; if (o.fin > 0.8) objDone('ВСІХ ПОПЕРЕДЖЕНО!', 260); return; }
       if (!o.tear) exNext(o, tm);
@@ -49325,8 +49345,8 @@ G.RU = {
     // диспетчер: перший контакт хвилі (≈2–4 с), друга хвиля тиску з 3-ї хвилі
     const chase = G.tck && G.tck.chaseActive;
     const raid = G.missions && G.missions.state && G.missions.state.ev && G.missions.state.ev.air_raid;
-    if (!raid && S.dispatches === 0 && S.waveT >= S.dispatchAt) dispatch('director', S.modOn.oblava ? 3 : 1);
-    else if (!raid && S.dispatches === 1 && S.wave >= 3 && S.waveT >= S.dispatchAt + 12 && !chase && !squadOnWay()) dispatch('director', 1);
+    if (!raid && S.dispatches === 0 && S.waveT >= S.dispatchAt) dispatch('director', S.modOn.oblava && !calmObj() ? 3 : 1);
+    else if (!raid && !calmObj() && S.dispatches === 1 && S.wave >= 3 && S.waveT >= S.dispatchAt + 12 && !chase && !squadOnWay()) dispatch('director', 1);
     // сторож контакту: ТЦК поруч «загубили» гравця, що стоїть на виду, — чують/бачать його; 12 с ніхто не підходив — ще один бус
     if (!raid && G.tck && G.tck.list) {
       let nearT = false;
@@ -49338,7 +49358,7 @@ G.RU = {
       }
       S.noContactT = nearT ? 0 : (S.noContactT || 0) + dt;
       // 12 с — якщо жоден бус облави вже не їде; 16 с — у будь-якому разі
-      if (!p.hidden && !p.riding && S.dispatches > 0 && S.dispatchAt < 1e8 && ((S.noContactT > 12 && !squadOnWay()) || S.noContactT > 16)) { S.noContactT = 0; dispatch('watchdog', 1); }
+      if (!calmObj() && !p.hidden && !p.riding && S.dispatches > 0 && S.dispatchAt < 1e8 && ((S.noContactT > 12 && !squadOnWay()) || S.noContactT > 16)) { S.noContactT = 0; dispatch('watchdog', 1); }
     }
     // камера-сторож: бус з екіпажем стоїть поруч, а його дверей не видно (двір біля краю мапи, під міні-картою, черга) — показати
     S.camDogT = (S.camDogT || 0) - dt;
@@ -49356,7 +49376,7 @@ G.RU = {
       else if (cb && S.cam && S.cam.bus !== cb && (!S.cam.bus.alive || cd < Math.hypot(S.cam.bus.x - p.x, S.cam.bus.y - p.y) - 40)) { S.cam.bus = cb; S.cam.t = 0; S.cam.wait = 0; }
     }
     // модифікатори з часом
-    if (S.modOn.alarm && !S.alarmDone && S.waveT >= 10) { S.alarmDone = true; if (G.missions && G.missions.forceEvent) G.missions.forceEvent('air_raid', 20); big('ТРИВОГА! ТЦК В УКРИТТІ — БІЖИ!', 1800, { color: '#ff6050', size: 18 }); }
+    if (S.modOn.alarm && !S.alarmDone && S.waveT >= 6 && !(S.obj && S.obj.type === 'flock')) { S.alarmDone = true; S.raidW = S.wave; if (G.missions && G.missions.forceEvent) G.missions.forceEvent('air_raid', 20); big('ТРИВОГА! ТЦК В УКРИТТІ — БІЖИ!', 1800, { color: '#ff6050', size: 18 }); }
     if (S.waveT < 1) S.alarmDone = false;
     if (bossMod() && !S.majorThisWave && S.waveT >= 6) spawnBoss();
     bossTick(dt, p); bossUnstick(dt, p);
@@ -52604,9 +52624,40 @@ G.RU = {
       ? api('/rest/v1/rpc/submit_score', { p_device: st.id, p_name: st.name, p_score: p.score, p_waves: p.waves, p_sec: p.sec }).then(() => true)
       : api('/rest/v1/rpc/submit_run', { p_device: st.id, p_name: st.name, p_score: p.score, p_waves: p.waves, p_sec: p.sec, p_run: p.run });
     return req
-      .then((ok) => { if (ok) st.sent = Math.max(st.sent, p.score); if (st.pend === p) st.pend = null; persist(); return refresh(); })
+      .then((ok) => { if (ok) st.sent = Math.max(st.sent, p.score); if (st.pend === p) st.pend = null; persist(); checkBan(); return refresh(); })
       .catch((e) => { if (p.run === 'legacy' && /404/.test(String(e && e.message)) && st.pend === p) { st.pend = null; persist(); } L.status = 'err'; L.err = String(e && e.message || e); });
   }
+  // ── БАН: сервер блокує за неможливий рекорд; гра показує сповіщення з кодом і кнопкою «підтримка» ──
+  let banBox = null;
+  function checkBan(show) {
+    if (!enabled) return Promise.resolve();
+    return api('/rest/v1/rpc/my_ban', { p_device: st.id }).then((r) => {
+      const b = Array.isArray(r) ? r[0] : r, was = st.ban || null; st.ban = b && b.code ? String(b.code) : null;
+      if (st.ban !== was) persist();
+      if (st.ban && (show || st.ban !== was)) banNotice();
+    }).catch(() => {}); // нема зв'язку — лишається як було
+  }
+  function banNotice() {
+    if (banBox || !st.ban) return;
+    if (G.state === 'play' && G.setState) G.setState('pause');
+    banBox = document.createElement('div');
+    banBox.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.82);font-family:monospace;overflow:auto';
+    banBox.innerHTML = G.trHtml('<div style="background:#24142a;border:3px solid #ff6050;box-shadow:0 0 0 3px #120a18;padding:14px 18px;width:min(430px,90vw);max-height:94vh;overflow:auto;color:#fbf6ea;text-align:center;box-sizing:border-box">' +
+      '<div style="color:#ff6050;font-size:18px;font-weight:bold;margin-bottom:8px">ТЕБЕ ЗАБАНЕНО</div>' +
+      '<div style="font-size:13px;line-height:1.45">Причина: накрутка рекорду. Таблиця лідерів і онлайн для тебе закриті.</div>' +
+      '<div style="font-size:13px;line-height:1.45;margin-top:6px">Це помилка? Напиши в підтримку й надішли свій код:</div>' +
+      '<div class="bn-c" style="font-size:22px;font-weight:bold;color:#fde98f;letter-spacing:2px;margin:8px 0;user-select:text;-webkit-user-select:text"></div>' +
+      '<div style="display:flex;gap:8px"><button class="bn-x" style="flex:1;font:bold 14px monospace;padding:10px;border:2px solid #120a18;background:#3a2a46;color:#e8dcc8">Закрити</button>' +
+      '<button class="bn-s" style="flex:1.4;font:bold 14px monospace;padding:10px;border:2px solid #120a18;background:#2f7fb8;color:#fff">Оскаржити</button></div></div>');
+    banBox.querySelector('.bn-c').textContent = st.ban;
+    document.body.appendChild(banBox);
+    banBox.querySelector('.bn-x').onclick = () => { banBox.remove(); banBox = null; };
+    banBox.querySelector('.bn-s').onclick = () => { if (G.openSupport) G.openSupport('Мене забанило в грі, хочу оскаржити. Мій код: ' + st.ban); };
+    ['keydown', 'keyup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((t) => banBox.addEventListener(t, (e) => e.stopPropagation()));
+  }
+  // онлайн-кімнати питають дозвіл: забаненому — сповіщення замість гри (і перепитуємо сервер: раптом уже розбанили)
+  function banBlock() { if (!enabled || !st.ban) return false; banNotice(); checkBan(); return true; }
+  setTimeout(() => checkBan(true), 5000);
   function submit(score, waves, sec) { // рекорд поточного забігу
     score = Math.floor(score || 0);
     if (!enabled || score <= 0 || !runTok || score <= st.sent) return refresh();
@@ -52731,6 +52782,7 @@ G.RU = {
   }
 
   G.online = {
+    banBlock, checkBan, get banned() { return st.ban || null; },
     get enabled() { return enabled; }, get name() { return st.name; }, get device() { return st.id; },
     get data() { return L; }, cfg: enabled ? { url: SUPA_URL, key: SUPA_KEY } : null, setName, autoName, get asked() { return !!st.asked; }, get isAuto() { return !!st.auto; }, get realName() { return st.auto ? '' : st.name; }, submit, refresh, askName, cleanName, _api: api, submitTeam, submitDaily, refreshDaily, refreshTeam, get daily() { return LD; }, get team() { return LT; },
   };
@@ -52774,6 +52826,7 @@ G.RU = {
   const ROW = 16;
   function reloadTab() { if (LB.tab === 'solo') refresh(); else if (LB.tab === 'team') refreshTeam(); else refreshDaily(); }
   function setTab(id) { if (LB.tab === id) return; LB.tab = id; LB.scroll = 0; LB.sel = -1; G.audio && G.audio.sfx && G.audio.sfx('click'); const d = id === 'team' ? LT : id === 'day' ? LD : L; if (Date.now() - d.at > 15000 || d.status !== 'ok') reloadTab(); }
+  G.events.on('state:change', (d) => { if (d && d.to === 'leaders') banBlock(); });
   function act(id) {
     G.audio && G.audio.sfx && G.audio.sfx('click');
     if (id === 'back') G.setState('menu');
@@ -53181,6 +53234,7 @@ G.RU = {
   C.ready = (pend) => { if (!G.worldReady || G.worldReady()) return true; G.toCoopWorld(Object.assign({ kind: 'coop' }, pend)); return false; };
   C.resume = (q) => { G.setState(q.menu ? 'menu' : 'coop'); if (q.act === 'join') join(String(q.code)); else if (q.act === 'invite') { if (G.social && G.social.invite) G.social.invite({ pid: q.pid, name: q.name }); } else if (q.act === 'quick') quick(); else create(); };
   function create() {
+    if (G.online && G.online.banBlock && G.online.banBlock()) return; // забанений — без онлайну
     if (!C.ready({ act: 'create' })) return;
     leave(true);
     C.role = 'host'; C.room = String(1000 + Math.floor(Math.random() * 9000)); C.status = 'wait';
@@ -53188,6 +53242,7 @@ G.RU = {
     openLobby(); advertise();
   }
   function join(code) {
+    if (G.online && G.online.banBlock && G.online.banBlock()) return; // забанений — без онлайну
     if (!C.ready({ act: 'join', code, menu: G.state === 'menu' })) return;
     leave(true);
     C.role = 'guest'; C.room = code; C.status = 'join';
@@ -53201,6 +53256,7 @@ G.RU = {
     setTimeout(tryHello, 300);
   }
   function quick() {
+    if (G.online && G.online.banBlock && G.online.banBlock()) return; // забанений — без онлайну
     if (!C.ready({ act: 'quick' })) return;
     const free = roomList().filter((r) => !r.inGame && r.n < MAXP);
     if (free.length) { free.sort((a, b) => b.n - a.n); join(free[0].code); toast('Заходимо до ' + free[0].name + '…', 1500); }
@@ -61001,6 +61057,18 @@ drawHeads(ctx);
   const lp = (n, v) => { try { if (G.audio && G.audio.loop) G.audio.loop(n, v); } catch (e) { /* */ } };
   function hush() { lp('rain', 0); lp('wind', 0); }
   const evRain = () => { const st = G.missions && G.missions.state; return !G.cfg.WINTER && st && st.ev && st.ev.rain || null; }; // злива-подія хвилі
+  // удар блискавки: у відкрите місце вулиці на екрані, не ближче 70 px до героя. far — лише зарниця за обрієм
+  W.strike = (far) => {
+    const VW = G.cfg.VIEW_W, VH = G.cfg.VIEW_H, c = G.camera, z = (c && c.zoom) || 1, p = G.player; let q = null;
+    for (let i = 0; i < 24 && !far && c; i++) {
+      const x = c.x + (0.36 + Math.random() * 0.4 - 0.5) * VW / z, y = c.y + (0.36 + Math.random() * 0.4 - 0.5) * VH / z;
+      if (p && Math.hypot(p.x - x, (p.y - y) * 1.3) < 70) continue;
+      const tt = tileType(Math.floor(x / T), Math.floor(y / T)); // спершу дорога чи площа — там дерева не затуляють
+      if (tt === 'road' || tt === 'plaza' || tt === 'crosswalk' || (i > 12 && OPEN[tt]) || i > 20) { q = { x: Math.round(x), y: Math.round(y), t: 0 }; break; }
+    }
+    W.boltT = 28 + Math.random() * 27; /* рідко: раз на 28–55 с (юзер 2026-12-26) */ W.bolt = 1; W.boltS = (Math.random() * 1e6) | 0; W.boltFar = !q; if (q) W.hit = q;
+    setTimeout(() => { if (G.state === 'play') sfx('thunder', { far: !q }); }, q ? 180 + Math.random() * 250 : 1300 + Math.random() * 900);
+  };
   G.updateWeather = (dt) => {
     if (!W.auto || !W.kind) return;
     W.drift += (16 + 150 * LV.wind) * dt;
@@ -61014,8 +61082,9 @@ drawHeads(ctx);
     lp('rain', LV.rain * 0.8); lp('wind', Math.max(LV.wind * 0.7, LV.dust * 0.9) - 0.1);
     W.nextT -= dt;
     if (W.nextT <= 0) { W.nextT = 35 + Math.random() * 25; W.set(er ? (W.kind === 'rain' ? 'thunder' : 'rain') : W.pick(W.season, W.kind, isNight())); }
-    W.bolt = Math.max(0, W.bolt - dt * 1.5);
-    if (LV.bolt > 0.6) { W.boltT -= dt; if (W.boltT <= 0) { const esc = !!((G.modes && G.modes.state) || (G.coop && G.coop.inGame)); W.boltT = 6 + Math.random() * 8; W.bolt = 1; W.boltX = 0.12 + Math.random() * 0.76; W.boltS = (Math.random() * 1e6) | 0; W.boltFar = Math.random() < 0.4; const far = W.boltFar; setTimeout(() => { if (G.state === 'play' && !esc) sfx('thunder', { far }); /* у ВТЕЧІ грім без тривоги сприймали як прильоти — лишилась тільки блискавка */ }, far ? 1500 + Math.random() * 1200 : 450 + Math.random() * 500); } }
+    W.bolt = Math.max(0, W.bolt - dt / 0.62);
+    if (W.hit && (W.hit.t += dt) > 7) W.hit = null;
+    if (LV.bolt > 0.6) { W.boltT -= dt; if (W.boltT <= 0) W.strike(Math.random() < 0.3); }
   };
   G.events.on('state:change', (d) => { if (d && d.to !== 'play') hush(); });
   G.events.on('state:change', (d) => {
@@ -61073,7 +61142,8 @@ drawHeads(ctx);
       }
     }
   }
-  W._groundFx = (ctx, r) => drawGroundFx(ctx, r);
+  function scorch(ctx) { const h = W.hit; if (!h || h.t < 0.05) return; ctx.save(); ctx.globalAlpha = h.t > 5 ? 0.25 : h.t > 3.5 ? 0.45 : 0.65; ctx.fillStyle = '#2a2630'; pell(ctx, h.x, h.y, 8, 3, 0); ctx.fillRect(h.x - 11, h.y, 22, 1); ctx.fillRect(h.x - 5, h.y - 4, 3, 1); ctx.fillRect(h.x + 3, h.y + 4, 4, 1); ctx.fillStyle = h.t < 0.8 ? '#ffb347' : '#15121a'; pell(ctx, h.x, h.y, 4, 1, 0); ctx.restore(); }
+  W._groundFx = (ctx, r) => { drawGroundFx(ctx, r); scorch(ctx); };
   function ell(ctx, cx, cy, rx, ry) { ctx.beginPath(); ctx.ellipse(Math.round(cx), Math.round(cy), rx, ry, 0, 0, Math.PI * 2); ctx.fill(); }
 
   // ── екран: мряка (відлига), листя на вітрі (без снігу), кольорова гама ──
@@ -61085,7 +61155,7 @@ drawHeads(ctx);
   }
   // ── заготовки (малюються один раз): кільця, калюжі, шари дощу ──
   let RG = null, PD = null; const RT = {};
-  G.events.on('gfx:lost', () => { RG = PD = fogTex = warmTex = boltC = fogB = heatB = dotC = null; for (const q in RT) delete RT[q]; });
+  G.events.on('gfx:lost', () => { litC = RG = PD = fogTex = warmTex = boltC = fogB = heatB = dotC = null; for (const q in RT) delete RT[q]; });
   function rings() { // 6 кадрів: кільце на воді росте й тане, 16×8
     if (RG) return RG;
     const r = []; for (let f = 0; f < 6; f++) {
@@ -61112,13 +61182,13 @@ drawHeads(ctx);
     }
     return (PD = r);
   }
-  const RL = [[360, 5, 4, 0.36, 290, 0.5], [190, 10, 7, 0.62, 420, 0.8], [38, 18, 9, 0.5, 600, 1.15]]; // [крапель, довжина, +розкид, яскравість, швидкість px/с, паралакс]
+  const RL = [[360, 5, 4, 0.36, 290, 0.5], [210, 11, 8, 0.82, 420, 0.8], [44, 19, 10, 0.62, 600, 1.15]]; // [крапель, довжина, +розкид, яскравість, швидкість px/с, паралакс]
   function rainTex(L, sl) { // безшовна плитка 384×288: крапля — м'який штрих, що світлішає донизу
     const key = L + '|' + sl; if (RT[key]) return RT[key];
     const w = 384, h = 288, c = G.util.makeCanvas(w, h), g = c.getContext('2d'), q = RL[L], A = new Float32Array(w * h);
     for (let i = 0; i < q[0]; i++) {
       const x = hsh(i, L, 821) * w, y = hsh(i, L, 822) * h, n = q[1] + hsh(i, L, 823) * q[2], a = q[3] * (0.55 + 0.45 * hsh(i, L, 824));
-      for (let j = 0; j < n; j++) { const X = x + j * sl, f = X - Math.floor(X), al = a * Math.pow((j + 1) / n, 1.4), yy = (Math.floor(y) + j) % h, x0 = Math.floor(X) % w; A[yy * w + x0] += al * (1 - f); A[yy * w + (x0 + 1) % w] += al * f; if (L === 2) { A[yy * w + (x0 + 1) % w] += al * 0.35; } }
+for (let j = 0; j < n; j++) { const X = Math.floor(x + j * sl) % w, yy = (Math.floor(y) + j) % h, al = a * (j > n - 3 ? 1 : j > n * 0.45 ? 0.62 : 0.3); A[yy * w + X] = Math.max(A[yy * w + X], al); if (L === 2 && j > n * 0.45) A[yy * w + (X + 1) % w] = Math.max(A[yy * w + (X + 1) % w], al * 0.6); } // чіткі пікселі: хвіст темніший, голівка світла
     }
     const im = g.createImageData(w, h), d = im.data;
     for (let i = 0; i < A.length; i++) { d[i * 4] = 214; d[i * 4 + 1] = 227; d[i * 4 + 2] = 243; d[i * 4 + 3] = Math.min(200, A[i] * 255); }
@@ -61130,7 +61200,7 @@ drawHeads(ctx);
     for (const [sl, m] of [[0.13, 1 - storm], [0.32, storm]]) {
       if (m < 0.03) continue;
       for (let L = lite === 2 ? 1 : 0; L < (lite ? 2 : 3); L++) {
-        const q = RL[L], gust = 0.86 + 0.14 * Math.sin(t * 0.7 + L * 2) * Math.sin(t * 0.31 + 1), a = Math.min(1, k * 1.25 - (L === 2 ? 0.25 : 0)) * m * gust * (1 - 0.25 * nt);
+        const q = RL[L], gust = 0.86 + 0.14 * Math.sin(t * 0.7 + L * 2) * Math.sin(t * 0.31 + 1), a = Math.min(1, k * 1.25 - (L === 2 ? 0.25 : 0)) * m * gust * (1 - 0.25 * nt) * (1 + 0.9 * flash());
         if (a < 0.03) continue;
         const tex = rainTex(L, sl), ox = Math.round(mod(t * q[4] * sl - cam.x * z * q[5], w)) - w, oy = Math.round(mod(t * q[4] - cam.y * z * q[5], h)) - h;
         ctx.globalAlpha = a;
@@ -61138,39 +61208,81 @@ drawHeads(ctx);
       }
     }
     // краплі розбиваються об землю (не об дахи й дерева)
-    const R = rings(), n = Math.round((lite === 2 ? 16 : lite ? 26 : 56) * k * VW / 480); ctx.globalAlpha = Math.min(1, k * 1.6);
+    const R = rings(), n = Math.round((lite === 2 ? 18 : lite ? 32 : 84) * k * VW / 480); ctx.globalAlpha = Math.min(1, k * 1.6);
     for (let i = 0; i < n; i++) {
       const u = t * (1.5 + hsh(i, 14, 601) * 0.8) + hsh(i, 15, 601) * 9, f = ((u % 1) * 9) | 0; if (f > 5) continue;
       const c0 = u | 0, wx = cam.x + (mod(hsh(i, c0, 616) * VW - 0, VW) - VW / 2) / z, wy = cam.y + (hsh(i, c0, 617) * VH - VH / 2) / z;
       // місце тримається за землю: запам'ятовуємо на початку циклу
       let q = SPL[i]; if (!q || q.c !== c0) { q = SPL[i] = { c: c0, x: wx, y: wy, ok: !!OPEN[tileType(Math.floor(wx / T), Math.floor(wy / T))] }; }
       if (!q.ok) continue;
-      ctx.drawImage(R[f], Math.round((q.x - cam.x) * z + VW / 2) - 8, Math.round((q.y - cam.y) * z + VH / 2) - 4);
+      const sx = Math.round((q.x - cam.x) * z + VW / 2), sy = Math.round((q.y - cam.y) * z + VH / 2);
+      ctx.drawImage(R[f], sx - 8, sy - 4);
+      if (f < 4 && lite !== 2) { // корона: дрібні бризки підлітають і падають
+        const h = [2, 4, 4, 2][f], s = 1 + f; ctx.fillStyle = f < 2 ? '#f2f8ff' : '#c4d6ec';
+        ctx.fillRect(sx - s, sy - h, 1, 1); ctx.fillRect(sx + s, sy - h + (i & 1), 1, 1); if (i % 3 === 0) ctx.fillRect(sx, sy - h - 2, 1, 1);
+      }
     }
     ctx.globalAlpha = 1;
   }
   const SPL = [];
+  // яскравість спалаху — сходинками, як кадри піксельної анімації: удар, темрява, другий удар, згасання
+  const age = () => (1 - (W.bolt || 0)) * 0.62;
+  const flash = () => { if (!(W.bolt > 0)) return 0; const a = age(); return (a < 0.1 ? 1 : a < 0.17 ? 0.25 : a < 0.3 ? 0.7 : a < 0.42 ? 0.35 : a < 0.54 ? 0.15 : 0) * (W.boltFar ? 0.6 : 1); };
   // м'яка цятка пуху / пилинки
   let dotC = null;
   function dot() { if (dotC) return dotC; const c = G.util.makeCanvas(5, 5), g = c.getContext('2d'), gr = g.createRadialGradient(2.5, 2.5, 0, 2.5, 2.5, 2.5); gr.addColorStop(0, 'rgba(255,252,236,0.95)'); gr.addColorStop(0.45, 'rgba(255,248,224,0.5)'); gr.addColorStop(1, 'rgba(255,246,216,0)'); g.fillStyle = gr; g.fillRect(0, 0, 5, 5); return (dotC = c); }
-  // ── блискавка: гілляста, зі світінням; малюється раз на удар ──
-  let boltC = null, boltK = -1;
-  function boltImg(VW, VH) {
-    if (boltC && boltK === W.boltS && boltC.width === VW) return boltC;
-    if (!boltC || boltC.width !== VW || boltC.height !== VH) boltC = G.util.makeCanvas(VW, VH);
-    const g = boltC.getContext('2d'); g.clearRect(0, 0, VW, VH); boltK = W.boltS;
-    let n = 0; const rnd = () => hsh(n++, 7, W.boltS);
-    const lines = [];
-    const seg = (x0, y0, x1, y1, w, dep) => { // ламана поділом навпіл
-      let P = [[x0, y0], [x1, y1]], am = Math.hypot(x1 - x0, y1 - y0) * 0.17;
-      for (let k = 0; k < 5; k++) { const Q = [P[0]]; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i]; Q.push([(a[0] + b[0]) / 2 + (rnd() - 0.5) * am, (a[1] + b[1]) / 2 + (rnd() - 0.5) * am * 0.4], b); } P = Q; am *= 0.55; }
-      lines.push([P, w]);
-      if (dep) for (let q = 0; q < (dep === 2 ? 4 : 1); q++) { const a = P[Math.floor(P.length * (0.18 + 0.6 * rnd()))], s = rnd() < 0.5 ? -1 : 1, L = (y1 - y0) * (0.18 + 0.22 * rnd()); seg(a[0], a[1], a[0] + s * L * (0.5 + 0.5 * rnd()), a[1] + L, w * 0.5, dep - 1); }
-    };
-    const x = W.boltX * VW; seg(x, -6, x + (rnd() - 0.5) * VW * 0.2, VH * (0.5 + 0.2 * rnd()), 1, 2);
-    g.lineJoin = g.lineCap = 'round';
-    for (const [w, c] of [[11, 'rgba(120,140,255,0.07)'], [6, 'rgba(150,170,255,0.16)'], [2.6, 'rgba(195,208,255,0.5)'], [1.1, 'rgba(255,255,255,1)']]) for (const [P, k] of lines) { g.strokeStyle = c; g.lineWidth = Math.max(0.6, w * (0.35 + 0.65 * k)); g.beginPath(); g.moveTo(P[0][0], P[0][1]); for (const q of P) g.lineTo(q[0], q[1]); g.stroke(); }
-    return boltC;
+  // ── блискавка: піксельний спрайт (жодних розмиттів): білий стрижень, блакитний край, синій контур. Низ по центру = місце удару
+  const BW = 150, boltM = {};
+  function boltImg(v, thin) {
+    const key = W.boltS + '|' + v + '|' + (thin ? 1 : 0); if (boltM.k0 !== W.boltS) { for (const q in boltM) delete boltM[q]; boltM.k0 = W.boltS; }
+    if (boltM[key]) return boltM[key];
+    const H = G.cfg.VIEW_H + 20, c = G.util.makeCanvas(BW, H), g = c.getContext('2d'); let n = 0; const rnd = () => hsh(n++, 7 + v, W.boltS);
+    const mid = BW >> 1, L = []; let x = mid + Math.round((rnd() - 0.5) * 70), y = 0, s = rnd() < 0.5 ? -1 : 1; const P = [[x, y]];
+    while (y < H - 14) { // рублений зиґзаґ: довга коса ділянка — коротка назад
+      const k = y / H, d = P.length % 2 ? 13 + rnd() * 15 : 5 + rnd() * 6, dx = P.length % 2 ? s * (6 + rnd() * 9) : -s * (4 + rnd() * 6);
+      y = Math.min(H - 8, y + d); x = Math.round(x + dx + (mid - x) * k * 0.45); x = Math.max(26, Math.min(BW - 26, x)); P.push([x, Math.round(y)]); if (rnd() < 0.35) s = -s;
+    }
+    P.push([mid, H - 1]); L.push([P, 2]);
+    for (let b = 0; b < 4; b++) { // кілька коротких відгалужень униз і вбік, не перетинаються зі стовбуром
+      const a = P[Math.floor(P.length * (0.3 + 0.17 * b))]; if (!a) continue; const e = b % 2 ? 1 : -1; let bx = a[0], by = a[1]; const Q = [[bx, by]], m = 2 + (rnd() * 2 | 0);
+      for (let q = 0; q < m; q++) { bx += e * (q % 2 ? 2 + rnd() * 3 : 7 + rnd() * 8); by += q % 2 ? 7 + rnd() * 6 : 6 + rnd() * 7; Q.push([Math.round(bx), Math.round(by)]); }
+      L.push([Q, 1]);
+    }
+    const line = (Q, w, o, col) => { g.fillStyle = col; for (let i = 1; i < Q.length; i++) { const [x0, y0] = Q[i - 1], [x1, y1] = Q[i], N = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let q = 0; q <= N; q++) g.fillRect(Math.round(x0 + (x1 - x0) * q / N) - o, Math.round(y0 + (y1 - y0) * q / N) - (o ? 1 : 0), w + o * 2, o ? 3 : 1); } };
+    if (!thin) { for (const [Q, w] of L) line(Q, w, w === 2 ? 2 : 1, '#4a52b8'); line(P, 2, 1, '#9cc8f4'); }
+    for (const [Q, w] of L) line(Q, thin ? 1 : w, 0, thin ? '#9cc8f4' : w === 2 ? '#ffffff' : '#d4e8ff');
+    return (boltM[key] = c);
+  }
+  // піксельний еліпс без згладжування
+  const pell = (ctx, cx, cy, rx, ry, hole) => { for (let y = -ry; y <= ry; y++) { const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - y * y / (ry * ry + 0.5)))), iy = ry - hole; if (hole && Math.abs(y) < iy) { const v = Math.round((rx - hole * 1.6) * Math.sqrt(Math.max(0, 1 - y * y / (iy * iy + 0.5)))); if (w > v) { ctx.fillRect(cx - w, cy + y, w - v, 1); ctx.fillRect(cx + v, cy + y, w - v, 1); } } else ctx.fillRect(cx - w, cy + y, w * 2, 1); } };
+  // світло на землі: піксельний розсип (дизеринг Баєра 4×4) — густо в центрі, рідшає до країв, без кілець
+  let litC = null;
+  function litImg() {
+    if (litC) return litC; const c = G.util.makeCanvas(128, 54), g = c.getContext('2d'), B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    for (let y = 0; y < 54; y++) for (let x = 0; x < 128; x++) {
+      const k = 1 - Math.hypot((x - 64) / 64, (y - 27) / 27); if (k <= 0) continue;
+      const v = k * k * 3.2, th = (B[(y & 3) * 4 + (x & 3)] + 0.5) / 16, n = Math.min(3, Math.floor(v) + (v % 1 > th ? 1 : 0));
+      if (n) { g.fillStyle = ['', '#1c2440', '#343f68', '#566492'][n]; g.fillRect(x, y, 1, 1); }
+    }
+    return (litC = c);
+  }
+  function drawBolt(ctx, VW, VH, lite) {
+    const e = flash(), a = age();
+    const op = ctx.globalCompositeOperation; // світло додається до кольорів, а не лягає білою плівкою
+    if (e > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(74,88,140,' + (0.5 * e).toFixed(3) + ')'; ctx.fillRect(0, 0, VW, VH); ctx.globalCompositeOperation = op; }
+    const h = W.hit, c = G.camera; if (W.boltFar || !h || !c) return;
+    const z = c.zoom || 1, X = Math.round((h.x - c.x) * z + VW / 2), Y = Math.round((h.y - c.y) * z + VH / 2);
+    if (e > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(70,90,150,' + (0.4 * e).toFixed(3) + ')'; ctx.globalAlpha = Math.min(1, e); ctx.drawImage(litImg(), X - 64, Y - 27); ctx.globalAlpha = 1; ctx.globalCompositeOperation = op; } // світло на асфальті — три чіткі сходинки
+    const v = a < 0.1 ? 0 : a < 0.17 ? -1 : a < 0.3 ? 1 : a < 0.38 ? 2 : -2;
+    if (v !== -2) { const im = v < 0 ? boltImg(0, true) : v === 2 ? boltImg(1, true) : boltImg(v, false); ctx.drawImage(im, X - (BW >> 1), Y - im.height + 1); }
+    if (a < 0.3 && v >= 0) { ctx.fillStyle = '#9cc8f4'; pell(ctx, X, Y, 9, 4, 0); ctx.fillStyle = '#ffffff'; pell(ctx, X, Y, 6, 2, 0); ctx.fillRect(X - 1, Y - 9, 2, 9); ctx.fillRect(X - 12, Y, 24, 1); }
+    if (lite === 2) return;
+    const f = Math.floor(h.t * 14); // кадри по 1/14 с
+    if (f < 6) { ctx.fillStyle = ['#ffffff', '#d4e8ff', '#9cc8f4', '#7f9bd8', '#5a68b0', '#474f8c'][f]; pell(ctx, X, Y, 9 + f * 6, 4 + Math.round(f * 2.5), f < 3 ? 2 : 1); }
+    if (f < 9) for (let i = 0; i < 8; i++) { const u = f / 14, vx = (i - 3.5) * 17 + (hsh(i, 3, W.boltS) - 0.5) * 14, vy = -62 - 50 * hsh(i, 4, W.boltS), s = f < 5 && i % 3 === 0 ? 2 : 1; ctx.fillStyle = f < 3 ? '#ffffff' : f < 6 ? '#ffe9a0' : '#e08a3c'; ctx.fillRect(Math.round(X + vx * u), Math.round(Y + Math.min(3, vy * u + 210 * u * u)), s, s); }
+    if (h.t > 0.25 && h.t < 1.7) for (let i = 0; i < 4; i++) { // димок
+      const u = Math.floor((h.t - 0.25 - i * 0.12) * 10) / 10; if (u < 0 || u > 1.1) continue; const r = u < 0.3 ? 2 : u < 0.8 ? 3 : 2; ctx.fillStyle = u < 0.5 ? '#8d93a6' : '#6d7288'; ctx.globalAlpha = u < 0.7 ? 0.8 : 0.45; pell(ctx, X - 5 + i * 3 + Math.round(u * 5), Y - 3 - Math.round(u * 20), r, r, 0); ctx.globalAlpha = 1;
+    }
   }
   // ── спека: повітря над асфальтом тремтить (зсув рядків кадру), тепле сонце з кута ──
   let heatB = null, warmTex = null;
@@ -61222,12 +61334,7 @@ drawHeads(ctx);
       if (!lite && LV.rain > 0.5) { ctx.globalAlpha = 0.3 * (LV.rain - 0.5); const tex = fogTexture(), tw = VW * 1.3, ox = -mod(-t * 30 + cx * 0.6, tw); ctx.imageSmoothingEnabled = true; for (let x = ox; x < VW; x += tw) ctx.drawImage(tex, Math.round(x), 0, Math.ceil(tw), VH); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; } // водяний серпанок зливи
       rainLayers(ctx, LV.rain, storm, lite, nt);
     }
-    if (W.bolt > 0) { // блискавка: спалах — мерехтіння — згасання
-      const b = W.bolt, e = (b > 0.88 ? 1 : b > 0.76 ? 0.3 : b > 0.62 ? 0.85 : b / 0.62 * 0.7) * (W.boltFar ? 0.55 : 1), X = W.boltX * VW;
-      if (lite === 2) { ctx.fillStyle = 'rgba(200,212,255,' + (0.16 * e).toFixed(3) + ')'; ctx.fillRect(0, 0, VW, VH); }
-      else { const gr = ctx.createRadialGradient(X, 0, 0, X, 0, VW * 0.8); gr.addColorStop(0, 'rgba(214,222,255,' + (0.42 * e).toFixed(3) + ')'); gr.addColorStop(0.5, 'rgba(170,186,250,' + (0.2 * e).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(150,168,240,' + (0.1 * e).toFixed(3) + ')'); ctx.fillStyle = gr; ctx.fillRect(0, 0, VW, VH); }
-      if (!W.boltFar) { ctx.globalAlpha = Math.min(1, e * 1.1); ctx.drawImage(boltImg(VW, VH), 0, 0); ctx.globalAlpha = 1; }
-    }
+    if (W.bolt > 0 || (W.hit && W.hit.t < 1.8)) drawBolt(ctx, VW, VH, lite);
     ctx.restore();
   }
   // табличка «погода змінилась» під верхньою панеллю; без тексту хвилі поверх
@@ -66918,6 +67025,10 @@ Object.assign(G.RU, {
   "Скинути": "Сбросить",
   "Тягни кнопки пальцем. Торкнись — зміниш розмір.": "Тяни кнопки пальцем. Коснись — изменишь размер.",
   'Збереження змінили не в грі — повернуто справжнє': 'Сохранение изменили не в игре — возвращено настоящее', 'Google не знає такої покупки — преміум вимкнено': 'Google не знает такой покупки — премиум отключён',
+  'ТЕБЕ ЗАБАНЕНО': 'ТЫ ЗАБАНЕН',
+  'Причина: накрутка рекорду. Таблиця лідерів і онлайн для тебе закриті.': 'Причина: накрутка рекорда. Таблица лидеров и онлайн для тебя закрыты.',
+  'Це помилка? Напиши в підтримку й надішли свій код:': 'Это ошибка? Напиши в поддержку и пришли свой код:',
+  'Оскаржити': 'Обжаловать',
   'ПЕРЕМОЖИ БОСА': 'ПОБЕДИ БОССА',
   'ДІЙДИ ДО': 'ДОЙДИ ДО',
   'ТОЧКИ': 'ТОЧКИ',
