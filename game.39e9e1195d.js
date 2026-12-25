@@ -52589,7 +52589,7 @@ G.RU = {
     const pMe = api('/rest/v1/rpc/my_rank', { p_device: st.id });
     return Promise.all([pTop, pMe]).then(([top, me]) => {
       const m = Array.isArray(me) ? me[0] : me;
-      L.me = m && m.rank ? { rank: m.rank, score: m.score, total: m.total } : null;
+      L.me = m && m.rank && !st.ban ? { rank: m.rank, score: m.score, total: m.total } : null;
       L.top = (top || []).map((r, i) => ({ name: r.name, score: r.score, waves: r.waves, avatar: r.avatar, frame: r.frame, level: r.level, me: !!(L.me && L.me.rank === i + 1) }));
       L.status = 'ok'; L.at = Date.now();
     }).catch((e) => { L.status = 'err'; L.err = String(e && e.message || e); });
@@ -52628,7 +52628,7 @@ G.RU = {
       .catch((e) => { if (p.run === 'legacy' && /404/.test(String(e && e.message)) && st.pend === p) { st.pend = null; persist(); } L.status = 'err'; L.err = String(e && e.message || e); });
   }
   // ── БАН: сервер блокує за неможливий рекорд; гра показує сповіщення з кодом і кнопкою «підтримка» ──
-  let banBox = null;
+  let banBox = null, banLater = false;
   function checkBan(show) {
     if (!enabled) return Promise.resolve();
     return api('/rest/v1/rpc/my_ban', { p_device: st.id }).then((r) => {
@@ -52639,12 +52639,14 @@ G.RU = {
   }
   function banNotice() {
     if (banBox || !st.ban) return;
-    if (G.state === 'play' && G.setState) G.setState('pause');
+    if (['menu', 'result', 'leaders', 'coop', 'party', 'friends'].indexOf(G.state) < 0) { banLater = true; return; } // одиночну гру не перериваємо — покажемо в меню
+    banLater = false;
     banBox = document.createElement('div');
     banBox.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(12,6,18,.82);font-family:monospace;overflow:auto';
     banBox.innerHTML = G.trHtml('<div style="background:#24142a;border:3px solid #ff6050;box-shadow:0 0 0 3px #120a18;padding:14px 18px;width:min(430px,90vw);max-height:94vh;overflow:auto;color:#fbf6ea;text-align:center;box-sizing:border-box">' +
       '<div style="color:#ff6050;font-size:18px;font-weight:bold;margin-bottom:8px">ТЕБЕ ЗАБАНЕНО</div>' +
-      '<div style="font-size:13px;line-height:1.45">Причина: накрутка рекорду. Таблиця лідерів і онлайн для тебе закриті.</div>' +
+      '<div style="font-size:13px;line-height:1.45">Причина: накрутка рекорду.</div>' +
+      '<div style="font-size:13px;line-height:1.45">Онлайн-ігри для тебе закриті, а твої рекорди прибрано з таблиці. Решта гри працює.</div>' +
       '<div style="font-size:13px;line-height:1.45;margin-top:6px">Це помилка? Напиши в підтримку й надішли свій код:</div>' +
       '<div class="bn-c" style="font-size:22px;font-weight:bold;color:#fde98f;letter-spacing:2px;margin:8px 0;user-select:text;-webkit-user-select:text"></div>' +
       '<div style="display:flex;gap:8px"><button class="bn-x" style="flex:1;font:bold 14px monospace;padding:10px;border:2px solid #120a18;background:#3a2a46;color:#e8dcc8">Закрити</button>' +
@@ -52826,7 +52828,11 @@ G.RU = {
   const ROW = 16;
   function reloadTab() { if (LB.tab === 'solo') refresh(); else if (LB.tab === 'team') refreshTeam(); else refreshDaily(); }
   function setTab(id) { if (LB.tab === id) return; LB.tab = id; LB.scroll = 0; LB.sel = -1; G.audio && G.audio.sfx && G.audio.sfx('click'); const d = id === 'team' ? LT : id === 'day' ? LD : L; if (Date.now() - d.at > 15000 || d.status !== 'ok') reloadTab(); }
-  G.events.on('state:change', (d) => { if (d && d.to === 'leaders') banBlock(); });
+  G.events.on('state:change', (d) => {
+    if (!d || !enabled || !st.ban) return;
+    if (d.to === 'coop' || d.to === 'party') setTimeout(() => { if (G.state === 'coop' || G.state === 'party') { G.setState('menu'); banBlock(); } }, 0); // онлайн забаненому закритий
+    else if (banLater && (d.to === 'menu' || d.to === 'result')) setTimeout(banNotice, 300);
+  });
   function act(id) {
     G.audio && G.audio.sfx && G.audio.sfx('click');
     if (id === 'back') G.setState('menu');
@@ -55169,6 +55175,7 @@ drawHeads(ctx);
   function invite(row) {
     const C = G.coop;
     if (!C || !C.enabled) { toast('Онлайн-гра зараз недоступна'); return; }
+    if (G.online.banBlock && G.online.banBlock()) return; // забанений — без онлайну
     if (!hasNick()) { askNick(); return; }
     if (C.inGame) { toast('Ви вже в грі'); return; }
     if (invSent[row.pid] && Date.now() - invSent[row.pid] < 5000) { toast('Запрошення вже летить до ' + row.name); return; }
@@ -67026,7 +67033,8 @@ Object.assign(G.RU, {
   "Тягни кнопки пальцем. Торкнись — зміниш розмір.": "Тяни кнопки пальцем. Коснись — изменишь размер.",
   'Збереження змінили не в грі — повернуто справжнє': 'Сохранение изменили не в игре — возвращено настоящее', 'Google не знає такої покупки — преміум вимкнено': 'Google не знает такой покупки — премиум отключён',
   'ТЕБЕ ЗАБАНЕНО': 'ТЫ ЗАБАНЕН',
-  'Причина: накрутка рекорду. Таблиця лідерів і онлайн для тебе закриті.': 'Причина: накрутка рекорда. Таблица лидеров и онлайн для тебя закрыты.',
+  'Причина: накрутка рекорду.': 'Причина: накрутка рекорда.',
+  'Онлайн-ігри для тебе закриті, а твої рекорди прибрано з таблиці. Решта гри працює.': 'Онлайн-игры для тебя закрыты, а твои рекорды убраны из таблицы. Остальная игра работает.',
   'Це помилка? Напиши в підтримку й надішли свій код:': 'Это ошибка? Напиши в поддержку и пришли свой код:',
   'Оскаржити': 'Обжаловать',
   'ПЕРЕМОЖИ БОСА': 'ПОБЕДИ БОССА',
