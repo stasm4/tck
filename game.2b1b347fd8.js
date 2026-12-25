@@ -2,13 +2,29 @@
 window.TCK_WORLD_VER = '5e94b5005c';
 window.TCK_LVIV_VER = '9e0dd04183';
 window.TCK_ODESA_VER = '54099914';
+/*@seal*/(function(){const __g={G:{}},G=__g.G;function sha256(str) { // синхронний SHA-256 → hex
+    const K = [], H = []; let n = 2, c = 0; const fr = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+    while (c < 64) { let p = true; for (let i = 2; i * i <= n; i++) if (n % i === 0) { p = false; break; } if (p) { if (c < 8) H[c] = fr(Math.pow(n, 1 / 2)); K[c++] = fr(Math.pow(n, 1 / 3)); } n++; }
+    const u = new TextEncoder().encode(str), L = u.length, N = ((L + 8) >> 6) + 1, b = new Uint8Array(N * 64); b.set(u); b[L] = 128;
+    const dv = new DataView(b.buffer); dv.setUint32(N * 64 - 8, Math.floor(L / 536870912)); dv.setUint32(N * 64 - 4, (L << 3) >>> 0);
+    const w = new Int32Array(64), r = (x, k) => (x >>> k) | (x << (32 - k));
+    for (let o = 0; o < N * 64; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getInt32(o + i * 4);
+      for (let i = 16; i < 64; i++) { const x = w[i - 15], y = w[i - 2]; w[i] = w[i - 16] + (r(x, 7) ^ r(x, 18) ^ (x >>> 3)) + w[i - 7] + (r(y, 17) ^ r(y, 19) ^ (y >>> 10)); }
+      let [A, B, C, D, E, F, Q, J] = H;
+      for (let i = 0; i < 64; i++) { const t = (J + (r(E, 6) ^ r(E, 11) ^ r(E, 25)) + ((E & F) ^ (~E & Q)) + K[i] + w[i]) | 0, v = ((r(A, 2) ^ r(A, 13) ^ r(A, 22)) + ((A & B) ^ (A & C) ^ (B & C))) | 0; J = Q; Q = F; F = E; E = (D + t) | 0; D = C; C = B; B = A; A = (t + v) | 0; }
+      [A, B, C, D, E, F, Q, J].forEach((v, i) => { H[i] = (H[i] + v) | 0; });
+    }
+    return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+const __ak=(k)=>!!k&&sha256('tck:'+k)==='398768bcc0a2d0c8a9fbdde4ae4e51adf0e4fe4eafce38d9e35ad302041cda96';
 /* ===== 00_core.js ===== */
 // 00_core.js — game-architect
 // Двигун: G, cfg, цикл з фіксованим кроком, масштаб, input, події, камера,
 // rng, save, physics, Entity, тіні, сортування за y, машина станів сцен.
-// Усі модулі загорнуті в IIFE і спілкуються лише через window.G.
+// Усі модулі загорнуті в IIFE і спілкуються лише через __g.G.
 (function () {
-  const G = (window.G = window.G || {});
+  const G = (__g.G = __g.G || {});
 
   // ───────────────────────── Конфіг ─────────────────────────
   G.cfg = {
@@ -34,7 +50,7 @@ window.TCK_ODESA_VER = '54099914';
   // ?author=КЛЮЧ — режим автора: усі місії пройдені, усе куплено, пас «Білий квиток» повний (преміум + 30 рівнів)
   // ?fresh=КЛЮЧ  — стерти все збереження гри на цьому пристрої (як новий гравець; режим автора теж вимикається)
   try {
-    const AK = 'avtor-87de3a', q = new URLSearchParams(window.location.search);
+    const q = new URLSearchParams(window.location.search), AK = [q.get('author'), q.get('fresh')].find((k) => k && __ak(k)) || '-';
     let clean = false;
     if (q.get('fresh') === AK) {
       for (const k of Object.keys(localStorage)) if (/^tck/.test(k)) localStorage.removeItem(k);
@@ -42,12 +58,12 @@ window.TCK_ODESA_VER = '54099914';
       localStorage.setItem('tck_wipe', String(Date.now())); // інші відкриті вкладки з грою перезавантажаться (інакше запишуть старе назад)
     }
     if (q.get('author') === AK) { if (q.get('bosses') === '0') localStorage.setItem('tck_author_nb', 'new'); else localStorage.removeItem('tck_author_nb'); } // &bosses=0 — усе відкрито, КРІМ скінів босів @chunkver-skip-line @lvver-skip-line
-    if (q.get('author') === AK) { localStorage.setItem('tck_author', '1'); clean = true; G._bootMsg = 'author'; localStorage.setItem('tck_wipe', String(Date.now())); }
+    if (q.get('author') === AK) { localStorage.setItem('tck_author', AK); clean = true; G._bootMsg = 'author'; localStorage.setItem('tck_wipe', String(Date.now())); }
     if (clean && history.replaceState) history.replaceState(null, '', window.location.pathname);
     // інша вкладка стерла/змінила збереження — ця перезавантажується, щоб не перезаписати його старими даними
     window.addEventListener('storage', (e) => { if (e.key === 'tck_wipe' && e.newValue) { G._wiped = true; try { window.location.reload(); } catch (er) { /* */ } } });
   } catch (e) { /* без location (тести) */ }
-  G.author = (() => { try { return localStorage.getItem('tck_author') === '1'; } catch (e) { return false; } })();
+  G.author = (() => { try { return __ak(localStorage.getItem('tck_author')); } catch (e) { return false; } })();
 
   G.state = 'boot';
   G.prevState = null;
@@ -1517,6 +1533,62 @@ window.TCK_ODESA_VER = '54099914';
   G.startLoop = function () {
     window.requestAnimationFrame(G._loop);
   };
+})();
+
+
+/* ===== 00b_guard.js ===== */
+// 00b_guard.js — захист збереження: гроші, пас і кейси підписані. Змінили файл збереження не грою → повертається остання
+// справжня копія. G.guard.put(ключ, рядок) / get(ключ). Старі збереження без підпису приймаються і підписуються.
+(function () {
+  'use strict';
+  const G = __g.G, SEC = 'b0890411a3e4824125ae612486fc1b62832ff6b994b67cc3';
+  /*@sha*/function sha256(str) { // синхронний SHA-256 → hex
+    const K = [], H = []; let n = 2, c = 0; const fr = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+    while (c < 64) { let p = true; for (let i = 2; i * i <= n; i++) if (n % i === 0) { p = false; break; } if (p) { if (c < 8) H[c] = fr(Math.pow(n, 1 / 2)); K[c++] = fr(Math.pow(n, 1 / 3)); } n++; }
+    const u = new TextEncoder().encode(str), L = u.length, N = ((L + 8) >> 6) + 1, b = new Uint8Array(N * 64); b.set(u); b[L] = 128;
+    const dv = new DataView(b.buffer); dv.setUint32(N * 64 - 8, Math.floor(L / 536870912)); dv.setUint32(N * 64 - 4, (L << 3) >>> 0);
+    const w = new Int32Array(64), r = (x, k) => (x >>> k) | (x << (32 - k));
+    for (let o = 0; o < N * 64; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getInt32(o + i * 4);
+      for (let i = 16; i < 64; i++) { const x = w[i - 15], y = w[i - 2]; w[i] = w[i - 16] + (r(x, 7) ^ r(x, 18) ^ (x >>> 3)) + w[i - 7] + (r(y, 17) ^ r(y, 19) ^ (y >>> 10)); }
+      let [A, B, C, D, E, F, Q, J] = H;
+      for (let i = 0; i < 64; i++) { const t = (J + (r(E, 6) ^ r(E, 11) ^ r(E, 25)) + ((E & F) ^ (~E & Q)) + K[i] + w[i]) | 0, v = ((r(A, 2) ^ r(A, 13) ^ r(A, 22)) + ((A & B) ^ (A & C) ^ (B & C))) | 0; J = Q; Q = F; F = E; E = (D + t) | 0; D = C; C = B; B = A; A = (t + v) | 0; }
+      [A, B, C, D, E, F, Q, J].forEach((v, i) => { H[i] = (H[i] + v) | 0; });
+    }
+    return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');
+  }/*@sha-end*/
+  const SG = 'tck_sg', BK = 'tck_bk_', last = {};
+  const mac = (k, s) => sha256(SEC + sha256(SEC + k + '\n' + s)).slice(0, 32);
+  const sigs = () => { try { const o = JSON.parse(localStorage.getItem(SG) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
+  function put(k, s) { // кидає помилку, якщо сховище повне (як звичайний setItem)
+    s += ' '; // пробіл у кінці — мітка «підписане»: якщо підпис просто стерти, це видно
+    if (last[k] === s && localStorage.getItem(k) === s) return;
+    localStorage.setItem(k, s);
+    const o = sigs(); o[k] = mac(k, s); localStorage.setItem(SG, JSON.stringify(o)); last[k] = s;
+    try { localStorage.setItem(BK + k, s); } catch (e) { /* копія не обов'язкова */ }
+  }
+  function get(k) {
+    const s = localStorage.getItem(k); if (s == null) return null;
+    const g = sigs()[k];
+    if (g ? g === mac(k, s) : !/ $/.test(s)) return s;
+    g_.hit = true;
+    const b = localStorage.getItem(BK + k);
+    if (b != null && g && g === mac(k, b)) { localStorage.setItem(k, b); return b; }
+    // копії нема: прогрес лишаємо, але не «намальовані» гроші й кейси
+    try {
+      const d = JSON.parse(s); if (d.progress && d.progress.money > 1000) d.progress.money = 1000;
+      if (k === 'tck_cases') d.n = Math.min(d.n || 0, 1);
+      const o = JSON.stringify(d); put(k, o); return o; // підписати наново, щоб не попереджати щоразу
+    } catch (e) { return s; }
+  }
+  const g_ = G.guard = { put, get, hit: false };
+  const D = () => G.save.data;
+  G.save.load = function () {
+    let d = {}; try { d = JSON.parse(get(G.cfg.SAVE_KEY) || '{}') || {}; } catch (e) { d = {}; }
+    const c = D(); for (const k in c) delete c[k]; Object.assign(c, d); return c;
+  };
+  G.save.save = function () { if (G._wiped) return; try { put(G.cfg.SAVE_KEY, JSON.stringify(D())); } catch (e) { /* приватний режим тощо */ } };
+  setTimeout(() => { if (g_.hit) try { G.ui.toast('Збереження змінили не в грі — повернуто справжнє', 4000); } catch (e) { /* */ } }, 6000);
 })();
 
 
@@ -3286,7 +3358,7 @@ G.RU = {
 //   E пульсує, коли G.player.hint є (поруч сховок/метро/самокат). ВМІННЯ (дія 'ability', 53_heroes) тьмяніє на перезарядці
 //   (G.heroes.ab.cd > 0) і світиться, коли вміння діє.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const VW = () => G.cfg.VIEW_W - (G._ui || !G.safe ? 0 : 2 * G.safe.s), VH = () => G.cfg.VIEW_H; // Round 21: ширина безпечної зони
   const I = G.input;
 
@@ -4108,7 +4180,7 @@ G.RU = {
 //   build_fence_v {h} 8×(h*16+10) · debris {frame 0..3} 32×20 · site_fence {frame} 16×16 · slide 16×28 · carousel {frame 0..3} 24×24
 // ═══════════════════════════════════════════════════════════════════════
 (function () {
-  const G = window.G;
+  const G = __g.G;
 
   // ───────────────────────── Палітра (≈32 кольори, тепла) ─────────────────────────
   const P = {
@@ -10565,7 +10637,7 @@ G.RU = {
 // Автоматично: chase:start → 'chase' (якщо грає 'calm'), chase:end → 'calm' (якщо грає 'chase');
 // пауза приглушує музику.
 (function () {
-  const G = window.G;
+  const G = __g.G;
 
   const LOOKAHEAD = 0.2;   // сек: наскільки наперед плануємо ноти
   const FADE = 1.0;        // сек: кросфейд треків
@@ -12627,7 +12699,7 @@ G.RU = {
 /* ===== 20b_spawn_sounds.js ===== */
 // 20b_spawn_sounds.js — власні звуки появи скінів: 'sp_<id скіна>'. Усе синтезується, моменти збігаються з анімацією (97_cases, 91_bossloot).
 (function () {
-  const G = window.G, S = G.audio && G.audio._syn; if (!S) return;
+  const G = __g.G, S = G.audio && G.audio._syn; if (!S) return;
   const { R, osc, noise, gain, filt, chain } = S;
   const N = (s) => { const m = /^([A-G])([#b]?)(\d)$/.exec(s), b = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (m[3] - 4) * 12; return 440 * Math.pow(2, (b - 9) / 12); };
   const f_ = (x) => (typeof x === 'string' ? N(x) : x);
@@ -12721,7 +12793,7 @@ G.RU = {
 // Рендер: земля і верхній шар (крони) чанками 16×16 тайлів на offscreen canvas, лише видимі.
 // A* по тайлах з вагами (тротуар дешевше за дорогу), lineOfSight — Брезенхем по непрозорих тайлах.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const T = G.cfg.TILE;
   const W = 240, H = 180;
   const CH = 16, CPX = CH * T;
@@ -17335,7 +17407,7 @@ G.RU = {
 // Продуктивність: тіні — низькороздільний буфер; карта світла — один екранний канвас 480×270 (заливка + ~100
 // готових радіальних спрайтів з 'lighter') і один multiply; усі градієнти закешовані.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   // Round 18: ширина логічного екрана динамічна (G.cfg.VIEW_W 480..640) — VW оновлюється на вході post/grade/
   // drawShadows, екранні кеші перебудовуються за шириною (ключі містять VW)
   let VW = G.cfg.VIEW_W;
@@ -18770,7 +18842,7 @@ G.RU = {
 // Усе детерміноване від G.realTime (анімація) і координат; на логіку гри не впливає (декор не має колізій —
 // тверді лише кіоск і машина, їх позначає world тайлами PROP).
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const T = G.cfg.TILE;
 
   // ───────────── піксельний буфер ─────────────
@@ -19617,7 +19689,7 @@ G.RU = {
 //   glow=true — лише світні вікна (нічний шар 35_lighting)
 // G.lvivArt.prop(p) → canvas | null — ratusha_tower (вежа Ратуші, висока), lion (кам'яний лев), tram_pole
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const A = G.kyivArt;
   if (!A) return;
   const Pix = A.Pix, hsh = A.hsh;
@@ -20527,7 +20599,7 @@ G.RU = {
 // G.odArt.prop(p) → canvas | null — od_crane (портовий кран), od_cont (контейнер), od_lighthouse (маяк), od_tower (рятувальна вежа),
 //   mickiewicz з type 'duke' (пам'ятник Дюку де Рішельє)
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const A = G.kyivArt;
   if (!A) return;
   const Pix = A.Pix;
@@ -20635,7 +20707,7 @@ G.RU = {
 // 39_odesa_art.js — нові одеські пам'ятки для карти «Одеса» (ВТЕЧА): Опера, Пасаж, «12-й стілець», пляж Аркадія.
 // Додає свої види пропів до G.odArt.prop (38_odesa). У хеші кешу Києва/Львова не входить (у Одеси свій TCK_ODESA_VER).
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const A = G.kyivArt;
   if (!A || !G.odArt) return;
   const Pix = A.Pix, INK = '#1a0e20';
@@ -21076,7 +21148,7 @@ G.RU = {
 // 39b_winter_roofs.js — зима: сніг на дахах кам'яниць Львова й Одеси (G.lvivArt.bld) і на мідному даху Одеської опери.
 // Дах — верхні (h − fh) тайлів спрайта: світлі пікселі вкриваються снігом, темні (вікна мансард, контур) лишаються видними.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   if (!G.cfg.WINTER || !G.lvivArt || !G.lvivArt.bld) return;
   const KINDS = { kam: 1, hostel: 1 };
   const done = new WeakMap();
@@ -21160,7 +21232,7 @@ G.RU = {
 // (подія car:hit_player тоді з handled:true). Поїздка — через G.player.startRide(v)/endRide(x, y).
 // Метро за замовчуванням обробляє 50_player; G.traffic.handlesMetro = true — перехід з затемненням робить traffic.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const T = G.cfg.TILE;
   const U = G.util;
 
@@ -22786,7 +22858,7 @@ G.RU = {
 // Події: npc:shout {text, x, y, npc, kind}, npc:snitch {x, y, npc, dir, from:{x,y}},
 //        npc:hint {text, x, y, npc, threat:{x,y}} (бабуся-підказчиця).
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const T = G.cfg.TILE;
   const U = G.util;
 
@@ -23559,7 +23631,7 @@ G.RU = {
 //   (kx, ky — імпульс відкидання, px/с). Інакше — фолбек: hp -= damage, stun = stunned = stun, vx/vy += kx/ky.
 //   Повернути false з takeHit — "удар не зарахувався" (напр., вже нокаутований).
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const U = G.util;
 
   const CFG = {
@@ -24860,7 +24932,7 @@ G.RU = {
 // Події: item:picked {type, x, y}, item:slip {target, x, y} (ТЦК наступив на банан), item:impact {type, x, y, target?}
 // Протокол влучання — G.applyHit(e, info) з 50_player.js (takeHit або фолбек); для банана спершу e.slip(info), якщо є.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const U = G.util;
 
   const TYPES = {
@@ -25272,7 +25344,7 @@ G.RU = {
 // Малює: поверх G.ui.drawHUD (обгортка ставиться на першому run:start) — спалах і лінії швидкості під HUD,
 //        лічильник комбо, спливні написи і банер «ВТІК!» над HUD. Камера: обгортка G.camera.update (look-ahead).
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const U = G.util;
 
   const CFG = {
@@ -25842,7 +25914,7 @@ G.RU = {
 // G.heroes.RENT — параметри; G.heroes.rentals — на мапі; spawnRental(kind, x, y, opts); nearRental(p); tryMount(p, r);
 // dropRental(p, scoot, reason). Події: scoot:start {kind}, scoot:end {reason}, scoot:crash {why, x, y, speed}.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const U = G.util;
   const T = G.cfg.TILE;
 
@@ -26345,7 +26417,7 @@ G.RU = {
 // Слухає: run:end, player:hide, npc:snitch, metro:enter (з шансом на виході іншої станції — бус-пост).
 // Налагодження: G.cfg.debugAI = true → лог переходів станів у консоль.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const T = G.cfg.TILE;
   const U = G.util;
 
@@ -28166,7 +28238,7 @@ G.RU = {
 // 60b_city_bosses.js — моделі босів ВТЕЧІ для Львова й Одеси (ескізи схвалені 2026-12-17 / 2026-12-20).
 // G.cityBossImg(kind, back, frame) → canvas | null; G.cityBossImg.has(kind). 60_tck.bossImg кличе сюди для своїх невідомих видів.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const LV_D = { pampuh: [44, 52], oseledets: [42, 50], buhh: [40, 48], shchyt: [36, 48], likar: [38, 50], lystonosha: [44, 50], kushch: [40, 50], vodiy: [38, 50] };
   const OD_D = { roza: [48, 50], bocman: [46, 52], fima: [44, 48], tolik: [48, 48], sonya: [44, 48], kapel: [46, 48], kefal: [48, 50], pakhlava: [48, 50] };
   function lvImg(kind, back, frame) {
@@ -28508,7 +28580,7 @@ G.RU = {
 // • Бус облави застряг за кадром → інший заїжджає з іншого боку (bus:replaced); не більше maxBuses + 2 на мапі (спершу — наявні).
 // • Двері після висадки грюкають («ГРЮК!» + sfx door_slam).
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const T = G.cfg.TILE;
   const U = G.util;
 
@@ -30676,7 +30748,7 @@ G.RU = {
 //
 // Слухає: npc:shout {text, x, y, entity?|npc?} → бульбашка; tck:shout {entity, text} → бульбашка.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const VW = () => G.cfg.VIEW_W, VH = () => G.cfg.VIEW_H;
 
   // ═══════════════════════════ Хелпери малювання ═══════════════════════════
@@ -33525,7 +33597,7 @@ G.RU = {
 //           (G.player.punch() | .attack() | інакше — імпульс дії 'attack')
 //   sit   → G.tck.dismissGroup() + G.cutscene.play('bus_inside', () => G.endRun('bus'))   (бус → окоп → ФАБ → результат)
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const U = () => G.ui && G.ui.gfx;
 
   // ───────────────────────── Тексти ─────────────────────────
@@ -33904,7 +33976,7 @@ G.RU = {
 //
 // Слухає `player:caught` → якщо забіг іде і ніхто ще не запустив фінал — play('caught', () => G.endRun('caught')).
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const VW = () => G.cfg.VIEW_W, VH = () => G.cfg.VIEW_H;
   const U = () => G.ui && G.ui.gfx;
   const LOSE = { caught: 1, bus_inside: 1, trench_fab: 1 };
@@ -38596,7 +38668,7 @@ G.RU = {
 // Кожен фон — статична основа (малюється раз у Pix і кешується за розміром кадру) + живі шари (сніг, світло, «ТУК», пара з рота).
 // Андрій тут у сірому худі (його підняли з ліжка), Катя — у нічній сорочці, «чорні» — балаклави, тактичні куртки, рукавиці.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const A = G.kyivArt;
   if (!A || !A.Pix) return;
   const Pix = A.Pix, hsh = A.hsh;
@@ -39600,7 +39672,7 @@ G.RU = {
   const XP = { daily: 60, dailyAll: 60, weekly: 150, run: 10, win: 15 };
   const LS = 'tck_pass';
   let st = { s: SEASON.id, xp: 0, got: [], gotP: [], prem: false, wk: { key: '', list: [] }, pets: [], pet: null };
-  try { const r = JSON.parse(localStorage.getItem(LS) || 'null'); if (r && r.s === SEASON.id) st = Object.assign(st, r); } catch (e) { /* */ }
+  try { const r = JSON.parse(G.guard.get(LS) || 'null'); if (r && r.s === SEASON.id) st = Object.assign(st, r); } catch (e) { /* */ }
   if (!Array.isArray(st.gotP)) st.gotP = [];
   const RV = 2; if (st.rv !== RV) { st.rv = RV; st.got = []; st.gotP = []; } // змінився список нагород — забрати можна наново
   let migrated = false;
@@ -39608,6 +39680,7 @@ G.RU = {
   // преміум не видається нічим: ні тестовим посиланням, ні з консолі. Хто отримав його раніше безкоштовно (тест-посилання),
   // втрачає преміум, улюбленців і скіни пасу; «накручений» тестом досвід скидається — рівні треба заробити завданнями.
   // st.paid = 1 — преміум куплено через Google Play (перевіряється listPurchases у додатку)
+  if (!G.author && st.paid && !st.tok) st.paid = 0; // «куплено» без чека Google — підробка (справжній чек повернеться з Google Play)
   if (G.author) { st.prem = true; st.xp = Math.max(st.xp, LV_XP * MAXL); } // посилання автора: повний пас для тестів
   else if (!st.paid && st.prem) { // чесний безкоштовний гравець на 30-му рівні нічого не втрачає
     st.prem = false; st.gotP = []; st.pets = []; st.pet = null;
@@ -39615,7 +39688,7 @@ G.RU = {
     st.revoke = 1;
   }
   const PREM_PRICE = 159; // грн
-  const save = () => { try { localStorage.setItem(LS, JSON.stringify(st)); } catch (e) { /* */ } };
+  const save = () => { try { G.guard.put(LS, JSON.stringify(st)); } catch (e) { /* */ } };
   const sfx = (n) => { try { G.audio && G.audio.sfx && G.audio.sfx(n); } catch (e) { /* */ } };
   const toast = (t, ms) => { try { G.ui && G.ui.toast && G.ui.toast(t, ms || 2400); } catch (e) { /* */ } };
   const P = () => G.progress;
@@ -39645,21 +39718,25 @@ G.RU = {
   let ackT = 0;
   // Google підтвердив скасування/повернення грошей: зникають преміум, його скіни й улюбленці. Рівні, гривні, одяг лишаються.
   // З gotP прибираємо лише скіни й улюбленців: якщо гравець купить знову, поверне їх, але гривні й кейси вдруге не візьме
-  function dropPrem() {
+  function dropPrem(fake) {
     if (!st.paid) return;
     const took = st.gotP.map((L) => PREM[L]).filter(Boolean), sk = took.filter((r) => r.k === 'skin').map((r) => r.id), pt = took.filter((r) => r.k === 'pet').map((r) => r.id);
     st.gotP = st.gotP.filter((L) => PREM[L] && PREM[L].k !== 'skin' && PREM[L].k !== 'pet');
     st.pets = st.pets.filter((id) => pt.indexOf(id) < 0); if (pt.indexOf(st.pet) >= 0) st.pet = null;
     st.prem = false; st.paid = 0; delete st.tok; save();
     try { if (sk.length && P() && P().revokeSkins) P().revokeSkins(sk); } catch (e) { /* */ }
-    toast('Гроші за преміум повернуто, тому його вимкнено', 4000);
+    toast(fake ? 'Google не знає такої покупки — преміум вимкнено' : 'Гроші за преміум повернуто, тому його вимкнено', 4000);
   }
   // Покупки нема в списку Google Play (повернення, інший акаунт, збій): вимикаємо, лише якщо сервер прямо каже «скасовано».
   // Нема інтернету чи сервер мовчить — нічого не чіпаємо, щоб чесний покупець не втратив пас
   async function checkRefund() {
     if (G.author || !st.paid || !st.tok) return;
     const tok = st.tok;
-    try { const v = await server({ token: tok }); if (v && v.valid === false && v.reason === 'canceled' && st.tok === tok) dropPrem(); } catch (e) { /* */ }
+    try { const v = await server({ token: tok }); if (!v || st.tok !== tok) return;
+      if (v.valid === false && v.reason === 'canceled') dropPrem();
+      // чека не існує (вигаданий): вимикаємо, лише якщо Google сказав це двічі з перервою понад 10 хв
+      else if (v.valid === false && v.reason === 'unknown') { const n = Date.now(); if (!st.unk) { st.unk = n; save(); } if (n - st.unk > 600000) { delete st.unk; dropPrem(true); } else setTimeout(checkRefund, 660000); }
+      else if (st.unk) { delete st.unk; save(); } } catch (e) { /* */ }
   }
   // → true (преміум є) | false (нема) | 'pending' (оплата ще йде)
   async function checkOwned(n) {
@@ -39934,6 +40011,11 @@ G.RU = {
       P().revokeSkins(ids); st.revoke = 0; save();
     }
     if (G.author) { for (let L = 1; L <= MAXL; L++) { claim(L, 'f', true); claim(L, 'p', true); } FREE.concat(PREM).forEach((r) => { if (r && r.k === 'skin') P().grantSkin(r.id); if (r && r.k === 'pet' && st.pets.indexOf(r.id) < 0) st.pets.push(r.id); }); save(); } // автор: усі нагороди вже забрані
+    if (!st.prem && !G.author) { // без преміуму преміум-скінів і улюбленців бути не може
+      const fr = (k) => FREE.filter((r) => r && r.k === k).map((r) => r.id), pr = (k) => PREM.filter((r) => r && r.k === k && fr(k).indexOf(r.id) < 0).map((r) => r.id), pp = pr('pet');
+      if (P().revokeSkins) P().revokeSkins(pr('skin'));
+      if (st.pets.some((id) => pp.indexOf(id) >= 0)) { st.pets = st.pets.filter((id) => pp.indexOf(id) < 0); if (pp.indexOf(st.pet) >= 0) st.pet = null; save(); }
+    }
     let ch = false;
     const owns = (r) => r && ((r.k === 'skin' && P().skins.some((q) => q.id === r.id && q.unlocked)) || (r.k === 'pet' && st.pets.indexOf(r.id) >= 0) || (r.k === 'acc' && P().accOwned && P().accOwned(r.id)));
     for (let L = 1; L <= MAXL; L++) {
@@ -40684,7 +40766,7 @@ G.RU = {
 // Міграції: старі пласкі ключі заглушки ('escapes', 'day', 'skins', 'equipped') → 'progress';
 // версія < SAVE_VERSION → покрокова міграція; усе санітизується (числа, відомі id).
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const SAVE_VERSION = 4;
   const FLASH_DUR = 35;            // "Флеш" — дійти за 35 хв гри від старту місії (раніше: до 8:15 при старті 7:40)
   const STOP_SPEED = 6;            // px/с — менше вважаємо "зупинився"
@@ -41618,9 +41700,9 @@ G.RU = {
     boot() {
       const r = loadData();
       D = r.data;
-      // тест: ?dev=vsi2026 — усі 30 місій сюжету пройдені на 3 зірки (лише на цьому пристрої), параметр прибирається з адреси
+      // тест: ?dev — усі 30 місій сюжету пройдені на 3 зірки (лише на цьому пристрої), параметр прибирається з адреси
       try {
-        let devQ = false; try { devQ = new URLSearchParams(location.search).get('dev') === 'vsi2026'; } catch (e) { /* */ }
+        let devQ = false; try { devQ = false; } catch (e) { /* */ }
         if (devQ || G.author) {
           D.done = D.done || {}; D.stars = D.stars || {};
           const NN = G.author ? CAMP() : 30; // автор: пройдені обидві частини (Київ і Львів)
@@ -42126,7 +42208,7 @@ G.RU = {
 // Події: mission:step {index, step, done}, mission:side {id, state}, mission:event {type, state}, mission:reached.
 // Хуки в інших модулях: лише G.updatePlay обгорнуто (виклик G.missions.update(dt) після кроку гри) — 99_main не чіпаємо.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const T = G.cfg.TILE;
   const WALK = 70;
 
@@ -46234,7 +46316,7 @@ G.RU = {
 // Щоденна: комбо дня тижня (DAILY_COMBO) на всі 5 точок фіксованого маршруту (plan.route), перемога — усі 5.
 // G.modes.goal / holding / MODS / UNLOCKS / unlockInfo(total) / forceMods([...]) / forceGoal(fn) / dispatch(why, n) / reachGoal() / addScore
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const T = G.cfg.TILE;
   const U = () => G.ui && G.ui.gfx;
   const VW = () => G.cfg.VIEW_W, VH = () => G.cfg.VIEW_H;
@@ -50238,7 +50320,7 @@ G.RU = {
 // 83b_upgrades.js — екран «ПРОКАЧКА» (8 карток + шлях до босів) і нагороди за босів ВТЕЧІ.
 // Числа прокачки — 80_progress UPG; сила, радена для боса, — RECO (з каліброваних боїв ботом).
 (function () {
-  const G = window.G, P = () => G.progress, U = () => G.ui.gfx, Sc = G.scenes;
+  const G = __g.G, P = () => G.progress, U = () => G.ui.gfx, Sc = G.scenes;
   const sfx = (n, o) => { try { G.audio.sfx(n, o); } catch (e) { /* */ } };
   if (G.RU) Object.assign(G.RU, {
     'УДАР': 'УДАР', 'ЗДОРОВʼЯ': 'ЗДОРОВЬЕ', 'ХВАТКА': 'ХВАТКА', 'ШВИДКІСТЬ': 'СКОРОСТЬ', 'ЕНЕРГІЯ': 'ЭНЕРГИЯ', 'РИВОК': 'РЫВОК', 'ХИТРІСТЬ': 'ХИТРОСТЬ', 'ГАМАНЕЦЬ': 'КОШЕЛЁК',
@@ -50382,7 +50464,7 @@ G.RU = {
 // Вороги: сітка, бус упоперек вулиці. (Round 31: дрон прибрано — нереалістично.)
 // G.minigames.start(game, cb) — міні-ігри 'vlk' / 'vlk_psy' / 'date' (сцена 'mini'); cb({clean, hits}).
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const inStub = () => typeof globalThis !== 'undefined' && globalThis.__stub && !G.cfg.fullBrawl;
   const P = () => G.player;
   const sfx = (n, o) => { try { if (G.audio && G.audio.sfx) G.audio.sfx(n, o); } catch (e) { /* */ } };
@@ -51296,7 +51378,7 @@ G.RU = {
 //   • сніг над меню.
 // G.winter = { on, fall, base, blizzard, drawSnow(ctx, k, opts), snowman() }
 (function () {
-  const G = window.G;
+  const G = __g.G;
   if (!G.cfg.WINTER) { G.winter = { on: false }; return; }
   const T = G.cfg.TILE;
   const WN = G.winter = { on: true, fall: 0, base: 0, blizzard: 0 };
@@ -51926,7 +52008,7 @@ G.RU = {
 //   • обгортка G.sprites.get — крони й кущі (жовто-руді восени, цвіт навесні);
 //   • Львів без зими: замість новорічної ялинки — звичайне дерево, ятки без снігу.
 (function () {
-  const G = window.G, SEA = G.cfg.SEASON;
+  const G = __g.G, SEA = G.cfg.SEASON;
   if (!SEA || SEA === 'winter' || G.cfg.WINTER) return;
   const hsh = (x, y, s) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const hx = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -52142,7 +52224,7 @@ G.RU = {
 // Дані й покупки — G.progress.accItems/buyAcc/equipAcc/outfit (80_progress). Тут лише малювання.
 // G.outfit.override = {hat?, beard?, top?} — тимчасова примірка (гардероб), G.outfit.dress(img, outfit, opts).
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const O = G.outfit = { override: null };
   function hsh(i, m) { let h = (i * 2654435761 + m * 40503) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; }
   const hexA = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -52497,13 +52579,22 @@ G.RU = {
   // Рекорд, поставлений ще без ніку, чекає в st.pend (з номером забігу) і відправляється, щойно гравець обере нік.
   let runTok = null, runSeq = 0, legacy = false;
   function startRun() {
-    runTok = null;
+    runTok = null; tickAt = Date.now();
     if (!enabled) return;
     const my = ++runSeq;
     // поки на сервері старий SQL (немає start_run → HTTP 404) — працюємо по-старому через submit_score
     api('/rest/v1/rpc/start_run', { p_device: st.id }).then((id) => { legacy = false; if (my === runSeq && typeof id === 'string') runTok = id; })
       .catch((e) => { if (/404/.test(String(e && e.message))) { legacy = true; if (my === runSeq) runTok = 'legacy'; } });
   }
+  // Поки йде забіг, кожні ~20 с сервер отримує хвилю й очки (run_tick): рекорд, що взявся нізвідки, у таблицю не потрапить
+  let tickAt = 0;
+  setInterval(() => {
+    if (!enabled || !runTok || runTok === 'legacy' || G.state !== 'play' || !G.modes || !G.modes.active || (G.coop && G.coop.role)) return;
+    const n = Date.now(); if (n - tickAt < 19000) return; tickAt = n;
+    let s = null; try { s = G.modes.summary(); } catch (e) { return; }
+    if (!s || s.mode !== 'escape') return;
+    api('/rest/v1/rpc/run_tick', { p_device: st.id, p_run: runTok, p_waves: Math.max(1, s.waves | 0), p_score: Math.max(0, Math.floor(s.score || 0)), p_sec: Math.max(0, s.sec | 0) }).catch(() => {});
+  }, 1000);
   function submitPend() {
     const p = st.pend;
     if (!enabled || !p || !st.name) return refresh();
@@ -53926,7 +54017,7 @@ drawHeads(ctx);
     if (C.role !== 'guest' || C.inGame) return;
     mirrors.clear(); busM.clear(); clearAvs(); pick = null; lastSeq = 0; N.holdT = 0; myBc = null; N.off = null;
     for (const k in gPerks) delete gPerks[k]; for (const k in gPicked) delete gPicked[k]; guestOut = false; guestCaught = false; goalSent = -1; N.wv = null; N.placed = false; N.allowEnd = false;
-    C.inGame = true;
+    C.inGame = true; N.t0 = performance.now();
     arReset(); G.modes.start('escape', { env: d && d.env });
     if (G.modes.reset) G.modes.reset(); // гість не веде хвиль — їх веде хост
     calmT = performance.now() + CALM;
@@ -53942,6 +54033,10 @@ drawHeads(ctx);
     C.inGame = false; N.allowEnd = true; clearAvs();
     if (G.run) G.run.ended = true;
     try { G.events.emit('run:end', { result: 'coop' }); } catch (e) {}
+    { // хост не може «подарувати» більше, ніж реально тривав забіг
+      const el = Math.max(0, (performance.now() - (N.t0 || 0)) / 1000) + 5, nn = (v) => (isFinite(+v) && +v > 0 ? +v : 0);
+      st = Object.assign({}, st || {}); st.sec = Math.min(nn(st.sec), el); st.wavesCleared = Math.min(nn(st.wavesCleared), el / 8 + 2);
+    }
     const money = Math.max(5, Math.round(((st.sec || 0) / 5 + 15 * (st.wavesCleared || 0)) * (1 + 0.3 * (gPerks.cash || 0))));
     if (G.progress && G.progress.addMoney) G.progress.addMoney(money);
     const rows = { mode: 'coop', modeName: teamName(), score: st.score, best: st.score, sec: st.sec, waves: st.waves, wavesCleared: st.wavesCleared, combo: st.bestCombo, perks: st.perks, money: [['Командна втеча', money]], moneyTotal: money, ending: { kind: 'lose', title: 'УСІХ СКРУТИЛИ!', lines: [] } };
@@ -55582,7 +55677,7 @@ drawHeads(ctx);
   // ── знімок збереження ──
   function snapshot() {
     const d = {};
-    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && /^tck/.test(k) && !SKIP[k]) d[k] = localStorage.getItem(k); }
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && /^tck/.test(k) && !/^tck_bk_/.test(k) && !SKIP[k]) d[k] = localStorage.getItem(k); }
     return d;
   }
   const lvl = () => { try { return (G.ui && G.ui.level && G.ui.level().L) || 0; } catch (e) { return 0; } };
@@ -57262,7 +57357,7 @@ drawHeads(ctx);
 //  • біля Ратуші — вуличний скрипаль: грає вальс, коли гравець поруч, ноти злітають угору, капелюх з монетами
 //  Репліки перехожих по-львівськи — 41_npc (LV_TALK).
 (function () {
-  const G = window.G;
+  const G = __g.G;
   if (G.city !== 'lviv') return;
   const T = 16;
   let trams = [], musician = null, lastHour = null, wrapped = false, seqT = [];
@@ -57780,7 +57875,7 @@ drawHeads(ctx);
 // 92c_odesa_sea.js — живе море Одеси: хвилі, що котяться на берег, прибій, відблиски, буї, чайки, люди у воді (лише картинка).
 // Лінія берега — G.world.od (30_world): E(y) — x берега на сході, S(x) — y берега на півдні, D(x, y) > 0 — суходіл.
 (function () {
-  const G = window.G, od = G.world && G.world.od;
+  const G = __g.G, od = G.world && G.world.od;
   if (!od || typeof document === 'undefined') return;
   const T = G.cfg.TILE, W = G.world.w * T, H = G.world.h * T, SEG = 64, WIN = !!G.cfg.WINTER, SE = G.cfg.SEASON, HOT = !WIN && (!SE || SE === 'summer');
   const hs = (a, b) => { let n = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
@@ -58052,7 +58147,7 @@ drawHeads(ctx);
 // Параметри місії (поля в CAMPAIGN): fog — туман (ТЦК бачать гірше, і ти теж); radar — Майор підказує, де ТЦК;
 //   strike: [мін, макс] с — прильот поруч під час тривоги; step.radio: [who, text] — повідомлення рації на старті кроку.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   if (!G.missions || !G.missions.EXT) return;
   const EXT = G.missions.EXT, X = G.missions.X, POI = G.missions.POI;
   const T = G.cfg.TILE;
@@ -60826,7 +60921,7 @@ drawHeads(ctx);
 // мокрий сніг на екрані, легка кольорова гама і повідомлення про погоду на старті.
 // G.weather = { kind, msg(kind) }   G.weatherMul — множник швидкості героя (50_player)
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const T = G.cfg.TILE;
   const W = G.weather = { kind: null, drift: 0 };
   const MSG = {
@@ -61239,7 +61334,7 @@ drawHeads(ctx);
 //   2) герой розплющує очі, назва зупиняється: КИЇВ / ЛЬВІВ / ОДЕСА, пора року, година, погода;
 //   3) поява скіна гравця — завжди повністю; потім гра.  G.arrive(env)
 (function () {
-  const G = window.G;
+  const G = __g.G;
   if (G.STATES.indexOf('arrive') < 0) G.STATES.push('arrive');
   const w0 = G.isWorldState; G.isWorldState = (st) => (st || G.state) === 'arrive' || w0(st);
   const CITY = { kyiv: ['КИЇВ', '#8fc7e4'], lviv: ['ЛЬВІВ', '#f7c948'], odesa: ['ОДЕСА', '#5ad0d8'] };
@@ -61462,7 +61557,7 @@ drawHeads(ctx);
 // Фінал місії теж тут: дзвонить пан Богдан, напис «ПЕРЕМОГА», затемнення — і одразу підсумок, без окремого мультика.
 // G.mak.start(cb) — сцена 'mak'; cb() після того, як герой доїв.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   if (G.STATES.indexOf('mak') < 0) G.STATES.push('mak');
   const VW = () => G.cfg.VIEW_W, VH = () => G.cfg.VIEW_H, U = () => G.ui.gfx;
   const R = (c, col, x, y, w, h) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
@@ -61685,7 +61780,7 @@ drawHeads(ctx);
 // 96_shops.js — АТВ і Нова Пішта всередині. G.shops.start('atb' | 'post', cb) — сцена 'store' ('shop' — це крамниця меню); cb() на виході.
 // АТВ: полиця зі списком → каса → вихід. Пішта: знайди свою коробку за номером → відкрий → вихід.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   if (G.STATES.indexOf('store') < 0) G.STATES.push('store');
   const VW = () => G.cfg.VIEW_W, VH = () => G.cfg.VIEW_H, U = () => G.ui.gfx, O = '#1a0e20';
   const R = (c, col, x, y, w, h) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
@@ -61892,7 +61987,7 @@ drawHeads(ctx);
 // G.cases: {count, add(n), price, odds, pool, open() → {id, rar, dup, refund}, drawChest(...), fx(...)}; сцена 'cases'.
 (function () {
   'use strict';
-  const G = window.G;
+  const G = __g.G;
 
   // ═══════════════ 1. Спрайти скінів (G.sprites.addSkin) ═══════════════
   // Геометрія героя (20×24): голова 10×9 у (hx, hy), тулуб tw×th у (tx, ty), ноги до shoeY. dir: down | right | up.
@@ -62123,8 +62218,8 @@ drawHeads(ctx);
   // ═══════════════ 3. Сховище кейсів ═══════════════
   const LS = 'tck_cases';
   let st = { n: 0, opened: 0, sinceE: 0, sinceL: 0 };
-  try { const r = JSON.parse(localStorage.getItem(LS) || 'null'); if (r) st = Object.assign(st, r); } catch (e) { /* */ }
-  const save = () => { try { localStorage.setItem(LS, JSON.stringify(st)); } catch (e) { /* */ } };
+  try { const r = JSON.parse(G.guard.get(LS) || 'null'); if (r) st = Object.assign(st, r); } catch (e) { /* */ }
+  const save = () => { try { G.guard.put(LS, JSON.stringify(st)); } catch (e) { /* */ } };
   if (G.author && !st.authorGift) { st.authorGift = 1; st.n += 10; save(); } // посилання автора: 10 кейсів на тести
   // ?boxreset — тільки для автора: знову «закрити» всі скіни з кейсів і дати 10 кейсів, щоб пооткривати з нуля
   setTimeout(() => {
@@ -62930,7 +63025,7 @@ drawHeads(ctx);
 // Ціна й заклик купити — лише там, де купити справді можна (G.pass.canBuy: додаток з Google Play).
 // Нова новина: додай обʼєкт у NEWS зверху (новий id — кнопка засвітиться сама). Перегляд: ?news=demo.
 (function () {
-  const G = window.G; if (!G || !G.ui) return;
+  const G = __g.G; if (!G || !G.ui) return;
   const LS = 'tck_news', H20 = 20 * 3600e3, WEEK = 7 * 86400e3;
   const U = () => G.ui.gfx, VW = () => G.cfg.VIEW_W, VH = () => G.cfg.VIEW_H, PS = () => G.pass;
   const sfx = (n) => { try { G.audio && G.audio.sfx && G.audio.sfx(n); } catch (e) { /* */ } };
@@ -63313,7 +63408,7 @@ drawHeads(ctx);
 // 97b_ru_menu.js — російські переклади меню, пасу, кейсів, скінів і віконець (те, чого не було в 02_ru.js).
 // Окремим файлом: 02_ru.js входить у хеш кешу карти, його краще не чіпати.
 (function () {
-  const G = window.G; if (!G.RU) return;
+  const G = __g.G; if (!G.RU) return;
   Object.assign(G.RU, {
     // меню і налаштування
     '61 місія, дві карти:': '61 миссия, две карты:', 'спершу Київ, потім Львів': 'сначала Киев, потом Львов', 'Буси, Майор, Катя і весілля': 'Бусы, Майор, Катя и свадьба', 'Пройди Частину 1': 'Пройди Часть 1',
@@ -66822,6 +66917,7 @@ Object.assign(G.RU, {
   "Готово": "Готово",
   "Скинути": "Сбросить",
   "Тягни кнопки пальцем. Торкнись — зміниш розмір.": "Тяни кнопки пальцем. Коснись — изменишь размер.",
+  'Збереження змінили не в грі — повернуто справжнє': 'Сохранение изменили не в игре — возвращено настоящее', 'Google не знає такої покупки — преміум вимкнено': 'Google не знает такой покупки — премиум отключён',
   'ПЕРЕМОЖИ БОСА': 'ПОБЕДИ БОССА',
   'ДІЙДИ ДО': 'ДОЙДИ ДО',
   'ТОЧКИ': 'ТОЧКИ',
@@ -66987,7 +67083,7 @@ Object.assign(G.RU, {
 //   'g' — чанк землі (+ форми для зіткнень тайлів), 'o' — крони, 'b' — будинок (спрайт, нічний шар, форма, вікна).
 // Нема OffscreenCanvas / помилка / завис — усе як раніше (покрокова добудова в 30_world). ?worker=0 — вимкнути.
 (function () {
-  const G = window.G, W = G.world, H = W && W._wk;
+  const G = __g.G, W = G.world, H = W && W._wk;
   const MODS = ['00_core', '01_i18n', '02_ru', '10_sprites', '30_world', '35_lighting', '36_scenes', '37_lviv', '38_odesa', '39_odesa_art', '39b_winter_roofs', '85_winter', '85b_season', '86_outfit'];
   const cw = G.chunkWorker = { ready: false, off: false, why: '', done: 0, ms: 0, bootMs: 0, step: () => false, idle: () => false, has: () => false, hasB: () => false };
   const off = (why) => { cw.off = true; cw.ready = false; cw.why = String(why); try { if (cw.w) cw.w.terminate(); } catch (e) { /* */ } cw.w = null; fly.clear(); };
@@ -66996,7 +67092,7 @@ Object.assign(G.RU, {
 
   // ── код воркера ──
   const ENV = function (LS) {
-    self.window = self;
+    self.window = self; self.__g = self;
     try { Object.defineProperty(self, 'indexedDB', { value: undefined, configurable: true }); } catch (e) { /* */ }
     self.localStorage = { getItem: (k) => (k in LS ? LS[k] : null), setItem() {}, removeItem() {}, key: (i) => Object.keys(LS)[i] || null, get length() { return Object.keys(LS).length; } };
     self.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
@@ -67072,7 +67168,7 @@ Object.assign(G.RU, {
   function start() {
     const t0 = performance.now(); cw.lang = G.lang;
     source.then((txt) => {
-      const parts = [txt.slice(0, txt.indexOf('/* ===== '))];
+      const parts = [txt.slice(0, txt.indexOf('/* ===== ')).replace(/\/\*@seal\*\/[\s\S]*$/, '')]; // без обгортки релізу (build_release)
       for (const m of MODS) {
         const a = txt.indexOf('/* ===== ' + m + '.js ===== */'); if (a < 0) throw new Error('нема модуля ' + m);
         const b = txt.indexOf('/* ===== ', a + 12); parts.push(txt.slice(a, b < 0 ? undefined : b));
@@ -67177,7 +67273,7 @@ Object.assign(G.RU, {
 // 99_main.js — game-architect
 // Зшивання модулів: сцени intro/play/paused/dialog/cutscene, порядок кадру, старт гри.
 (function () {
-  const G = window.G;
+  const G = __g.G;
   const call = (obj, m, a, b) => (obj && typeof obj[m] === 'function' ? obj[m](a, b) : undefined);
 
   // Модулі, що мають одноразовий boot() і reset() на кожен забіг
@@ -67492,3 +67588,6 @@ Object.assign(G.RU, {
   G.boot();
 })();
 
+
+Object.defineProperty(window,'G',{value:Object.freeze({get state(){return __g.G.state;}})});
+})();
