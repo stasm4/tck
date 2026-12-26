@@ -12885,6 +12885,7 @@ G.RU = {
   const walk = (x, y) => inb(x, y) && !solid[idx(x, y)];
 
   // ───────────────────────── Колекції ─────────────────────────
+  let noSign = null; // @chunkver-skip-line @lvver-skip-line @odesa-line @odver-skip-line
   const buildings = [], props = [], trees = [], signs = [], hideSpots = [], zones = [], metro = [], stops = [], scenes = [];
   const sp = { player: null, items: [], bus: [], npc: [], tck: [], metroPatrol: [], firstBus: null };
   const px = (t) => (t + 0.5) * T;  // центр тайла в px
@@ -14924,6 +14925,7 @@ G.RU = {
     buildSpawns();
     if (LVIV) lvPost(); // @chunkver-skip-line
     if (ODESA) odPost(); // @chunkver-skip-line
+    for (let i = signs.length - 1; i >= 0; i--) if (signs[i].kind === 'plate' && /теща/i.test(signs[i].text)) noSign = signs.splice(i, 1)[0]; // @chunkver-skip-line @lvver-skip-line @odesa-line @odver-skip-line велику табличку «Обережно, теща!» прибрано
     for (let i = 0; i < N; i++) {
       vari[i] = Math.floor(R.next() * 256);
       if (!type[i]) { type[i] = GRASS; under[i] = GRASS; }
@@ -16454,6 +16456,7 @@ G.RU = {
   const CC = { db: null, has: null, busy: {}, bt: {}, n: 0, off: false, ver: '', idle: null, idleK: 0 };
   function ccVer() { return (LVIV ? 'lviv-' + (window.TCK_LVIV_VER || 'dev') + '|' : '') + (window.TCK_WORLD_VER || 'dev') + '|' + (WINTER ? 'w' : 's') + '|' + (G.lang || 'uk'); }
   function ccKey(kind, k) { return CC.ver + '|' + kind + k; }
+  { const k0 = ccKey; ccKey = (kind, k) => k0(kind, k) + (kind === 'g' && noSign && Math.abs((k % NCX + 0.5) * CPX - noSign.x) < CPX / 2 + 70 && Math.abs((Math.floor(k / NCX) + 0.5) * CPX - noSign.y) < CPX / 2 + 24 ? 'n' : ''); } // @chunkver-skip-line @lvver-skip-line @odesa-line @odver-skip-line лише чанки, де була табличка, малюються наново
   if (!WINTER && G.cfg.SEASON) { const v1 = ccVer; ccVer = () => v1() + '|' + G.cfg.SEASON + '3'; } // @chunkver-skip-line @lvver-skip-line @odesa-line пора року — свій кеш
   (function ccOpen() {
     try {
@@ -18318,6 +18321,7 @@ G.RU = {
       if (p.kind === 'kiosk') {
         if (hsh(p.x, p.y, 13) < 0.3 && S.m > 22 * 60) continue; // частина кіосків уночі зачинена
         rectAt(g, flat, px + 1, py + ph - 22, pw2 - 2, 20, 0.7 * lk * pw);
+        if (G.kioskArt) rectAt(g, flat, px + 5, py + ph - 46, pw2 - 10, 16, 0.6 * lk * pw); // фігура товару на даху світиться
         rectAt(g, spill, px - 6, py + ph - 2, pw2 + 12, 28, 0.6 * lk * pw);
       } else spot(g, glow('#dfe8ff', true), px + pw2 / 2, py + ph / 2 - 4, pw2 + 30, ph + 30, 0.6 * lk * pw);
     }
@@ -19690,6 +19694,199 @@ G.RU = {
   };
 
   G.events.on('run:start', () => S.spawn());
+})();
+
+
+/* ===== 36b_kiosks.js ===== */
+// 36b_kiosks — живі ларьки замість коробки з написом (2026-12-26): кава, преса, шаурма, квіти, пломбір.
+// На даху — велика фігура товару, у віконці продавець, тепле світло, товар на прилавку. Чанки землі не змінюються:
+// новий ларьок (40×46) малює сутність поверх старого 32×32. G.kioskArt.sprite(type, frame) → canvas.
+(function () {
+  'use strict';
+  const G = __g.G, T = G.cfg.TILE, INK = '#22142a';
+  const W = 40, H = 46, cache = {};
+  const K = {
+    coffee: { wall: '#7a4a30', wl: '#9c6642', wd: '#54301f', awn: ['#8c3f2a', '#f6e8cc'], roof: '#5c3828', in: ['#ffd68a', '#e8a050'], trim: '#e8b868' },
+    press: { wall: '#2f6296', wl: '#4b86bd', wd: '#1f4168', awn: ['#2b62a8', '#f4f4ee'], roof: '#26476c', in: ['#ffe6a8', '#d8a868'], trim: '#dfe8f0' },
+    shawarma: { wall: '#c4502a', wl: '#e67a40', wd: '#8c3018', awn: ['#d83a2a', '#ffd860'], roof: '#6e3020', in: ['#ffcf70', '#e87a30'], trim: '#ffd860' },
+    flowers: { wall: '#4c8658', wl: '#70ac74', wd: '#30603e', awn: ['#d8588c', '#fff0f4'], roof: '#36543e', in: ['#fff0c0', '#d8c088'], trim: '#f8d8e4' },
+    icecream: { wall: '#7cc4d4', wl: '#aee4ec', wd: '#4c90a8', awn: ['#f088a8', '#fffaf0'], roof: '#5aa0b4', in: ['#f4fcff', '#b8e0ec'], trim: '#ffffff' },
+  };
+  // продавець у віконці: голова 7×7 + плечі
+  function seller(b, x, y, o) {
+    b.r(x - 2, y + 7, 11, 5, o.top); b.hl(x - 1, y + 7, 9, o.topL || o.top);
+    if (o.apron) b.r(x + 1, y + 8, 5, 4, o.apron);
+    if (o.long) { b.r(x - 1, y + 1, 9, 8, o.hair); }
+    b.r(x, y, 7, 7, '#f2b890'); b.vl(x, y + 1, 6, '#d08e6a'); b.hl(x + 1, y + 6, 5, '#d08e6a');
+    b.r(x, y - 1, 7, 3, o.hair); b.vl(x, y, 3, o.hair); b.vl(x + 6, y, 3, o.hair); b.hl(x + 1, y - 1, 4, o.hairL || o.hair);
+    b.r(x + 2, y + 3, 1, 2, INK); b.r(x + 5, y + 3, 1, 2, INK); b.hl(x + 3, y + 5, 2, '#b8584a');
+    if (o.cap) { b.r(x - 1, y - 2, 9, 3, o.cap); b.hl(x, y - 2, 6, o.capL); }
+    if (o.scarf) { b.r(x - 1, y - 2, 9, 3, o.scarf); b.vl(x - 1, y, 6, o.scarf); b.vl(x + 7, y, 6, o.scarf); b.hl(x, y - 2, 5, o.scarfL); }
+  }
+  function base(b, C) {
+    // дах (вид трохи згори) + тильна кромка
+    b.r(4, 14, 32, 7, C.roof); b.hl(4, 14, 32, C.wl); b.hl(4, 15, 32, C.wall);
+    for (let x = 7; x < 35; x += 5) b.vl(x, 16, 5, C.wd);
+    // стіни
+    b.r(4, 21, 32, 25, C.wall); b.vl(4, 21, 25, C.wl); b.vl(5, 21, 25, C.wl); b.vl(35, 21, 25, C.wd); b.vl(34, 21, 25, C.wd);
+    // віконце: тепле світло, полиця
+    b.r(7, 27, 26, 13, INK); b.r(8, 28, 24, 12, C.in[1]); b.r(8, 28, 24, 6, C.in[0]);
+    b.hl(8, 28, 24, C.wd);
+    // нижня панель з фільонками
+    b.r(6, 43, 28, 2, C.wd); b.hl(4, 45, 32, INK);
+    for (let x = 7; x < 33; x += 9) { b.r(x, 42, 8, 3, C.wall); b.hl(x, 42, 8, C.wl); b.hl(x, 44, 8, C.wd); }
+  }
+  function counter(b, C) { // прилавок виступає вперед
+    b.r(5, 39, 30, 3, C.trim); b.hl(5, 39, 30, '#fff8e8'); b.hl(5, 41, 30, C.wd);
+  }
+  function awning(b, C) { // маркіза з фестонами
+    for (let x = 2; x < 38; x++) {
+      const s = ((x - 2) / 4 | 0) & 1, c = C.awn[s], k = (x - 2) % 4;
+      b.vl(x, 20, 6, c); b.p(x, 20, '#ffffff', 0.4); b.p(x, 25, '#2a1030', 0.18);
+      if (k > 0 && k < 3) b.p(x, 27, c); b.p(x, 26, c); b.p(x, 26, '#2a1030', 0.25);
+      if (k > 0 && k < 3) b.p(x, 27, '#2a1030', 0.32);
+    }
+    b.r(8, 28, 24, 1, '#2a1030', 0.35);
+  }
+  function snow(b, y0, y1) { // шапка снігу: лише там, де зверху нічого нема
+    for (let x = 0; x < W; x++) for (let y = y0; y < y1; y++) if (b.get(x, y) > 200) {
+      const d = 1 + ((x * 7 + (x >> 2) * 5) % 3 ? 1 : 0); for (let k = 0; k < d; k++) b.p(x, y + k, k ? '#d4def0' : '#ffffff'); break;
+    }
+  }
+  const TOP = {
+    coffee(b, f) { // великий паперовий стаканчик з паром
+      for (let y = 5; y < 16; y++) { const k = (y - 5) / 5 | 0, x0 = 14 + k, w = 12 - k * 2; b.r(x0, y, w, 1, '#f8f0e0'); b.r(x0, y, 2, 1, '#ffffff'); b.r(x0 + w - 3, y, 3, 1, '#d8c8b0'); }
+      for (let y = 8; y < 13; y++) { const k = (y - 5) / 5 | 0; b.r(14 + k, y, 12 - k * 2, 1, y === 8 ? '#b87848' : '#96582f'); b.r(23 - k, y, 3, 1, '#70401f'); }
+      b.r(19, 9, 2, 3, '#f6dcae'); b.p(18, 10, '#f6dcae'); b.p(21, 10, '#f6dcae'); // зернятко
+      b.r(13, 3, 14, 2, '#4a2a20'); b.hl(14, 3, 10, '#7c4c38'); b.r(15, 2, 10, 1, '#4a2a20');
+    },
+    press(b) { // складена газета
+      b.r(10, 4, 20, 11, '#f4f0e4'); b.r(10, 4, 20, 1, '#ffffff'); b.vl(29, 4, 11, '#c0b8a8'); b.r(27, 5, 2, 10, '#dcd4c4');
+      b.r(12, 6, 14, 2, '#2a2638'); b.r(12, 9, 6, 5, '#5a8ac0'); b.r(12, 12, 6, 2, '#4c8a54'); b.r(15, 10, 2, 2, '#ffd860');
+      for (let y = 9; y < 14; y += 2) b.hl(20, y, 6, '#8a8494'); b.hl(12, 14, 14, '#c0b8a8');
+    },
+    shawarma(b) { // шаурма в папері
+      for (let i = 0; i < 20; i++) { const y = 11 - (i >> 2); b.r(9 + i, y - 1, 1, 6, '#e8b878'); b.p(9 + i, y - 1, '#ffdca0'); b.p(9 + i, y + 4, '#b07838'); }
+      for (let i = 0; i < 11; i++) { const y = 11 - (i >> 2); b.r(8 + i, y - 1, 1, 7, i % 4 < 2 ? '#fbf6ea' : '#e0402e'); b.p(8 + i, y + 5, '#c8b8a8'); }
+      b.r(28, 4, 4, 8, '#7ab848'); b.r(30, 5, 2, 3, '#e0402e'); b.r(29, 8, 3, 2, '#a86030'); b.r(31, 9, 2, 2, '#f8f0dc'); b.p(29, 4, '#b4e070'); b.p(31, 4, '#7ab848'); b.p(32, 7, '#7ab848');
+    },
+    flowers(b) { // букет
+      b.r(17, 10, 6, 6, '#4c8a48'); b.vl(17, 10, 6, '#74b060'); b.r(15, 12, 10, 3, '#f8d8e4'); b.r(15, 12, 10, 1, '#ffffff');
+      const F = [[11, 7, '#f05878', '#ff9cb0'], [17, 3, '#ffd040', '#fff0a0'], [23, 6, '#b070e0', '#dcb0ff'], [27, 9, '#f87848', '#ffb890'], [18, 8, '#fff4f4', '#ffffff']];
+      b.r(12, 9, 16, 3, '#4c8a48');
+      for (const [x, y, c, l] of F) { b.r(x - 2, y - 1, 5, 3, c); b.r(x - 1, y - 2, 3, 5, c); b.p(x - 1, y - 1, l); b.p(x, y - 2, l); b.p(x, y, '#8a3a20'); }
+    },
+    icecream(b) { // ріжок
+      for (let y = 8; y < 16; y++) { const k = (y - 8) >> 1; b.r(15 + k, y, 10 - k * 2, 1, (y & 1) ? '#e0a050' : '#f0bc70'); }
+      b.r(14, 4, 12, 5, '#fff2e0'); b.r(16, 2, 8, 3, '#f8a0b8'); b.r(18, 0, 4, 2, '#f8a0b8'); b.r(15, 4, 4, 2, '#ffffff'); b.r(22, 7, 4, 2, '#e4d0bc'); b.p(17, 2, '#ffd8e4'); b.r(15, 9, 2, 1, '#fff2e0'); b.r(21, 9, 2, 2, '#fff2e0'); b.r(21, 0, 2, 2, '#e03048');
+    },
+  };
+  const FRONT = {
+    coffee(b, f, C) {
+      b.r(9, 32, 8, 7, '#b8bcc8'); b.hl(9, 32, 8, '#f0f2f8'); b.r(10, 34, 6, 2, '#3a3444'); b.r(12, 36, 2, 1, '#6a4028'); b.p(15, 33, f & 1 ? '#ff5040' : '#7ae070'); // кавомашина
+      seller(b, 19, 29, { hair: '#7a3c20', hairL: '#a85c30', long: true, top: '#3a7a68', topL: '#5aa088', apron: '#f4ead4' });
+      b.r(28, 30, 4, 1, C.wd); b.r(28, 34, 4, 1, C.wd); for (const y of [28, 32]) { b.r(28, y, 1, 2, '#f8f0e0'); b.r(30, y, 2, 2, '#d88a4a'); }
+      counter(b, C);
+      for (const x of [9, 13]) { b.r(x, 36, 3, 4, '#fbf4e6'); b.hl(x, 37, 3, '#96582f'); b.hl(x, 36, 3, '#4a2a20'); }
+      b.r(27, 37, 6, 2, '#d8903e'); b.hl(28, 36, 4, '#f4bc6a'); b.p(29, 37, '#8a4a1c'); b.p(31, 37, '#8a4a1c'); // круасан
+      b.r(24, 41, 9, 4, '#2a2e34'); b.hl(24, 41, 9, '#b8844c'); b.hl(25, 42, 5, '#e8e4da'); b.hl(25, 44, 6, '#e8b868'); // крейдяна дошка
+    },
+    press(b, f, C) {
+      const M = ['#e04848', '#f2c840', '#48a868', '#e878a8', '#f4f0e4', '#e88838', '#6ab0e0'];
+      for (let r = 0; r < 2; r++) for (let i = 0; i < 2; i++) for (const x0 of [8, 26]) { const x = x0 + i * 3, y = 29 + r * 5; b.r(x, y, 3, 4, M[(i * 3 + r * 2 + x0) % 7]); b.hl(x, y, 2, '#fff8e8'); b.p(x + 1, y + 2, INK); }
+      seller(b, 17, 30, { hair: '#c8c4cc', hairL: '#ecebf0', top: '#8a4a6a', topL: '#b06c8c', scarf: '#c8443c', scarfL: '#e87868' });
+      b.r(15, 38, 11, 2, '#f4f0e4');
+      counter(b, C);
+      for (let i = 0; i < 4; i++) { const x = 6 + i * 7; b.r(x, 38, 6, 6, i & 1 ? '#f4f0e4' : '#ece4d0'); b.hl(x, 38, 6, '#ffffff'); b.hl(x + 1, 39, 4, i & 1 ? '#c83838' : '#2a2638'); b.r(x + 1, 41, 2, 2, M[i + 2]); b.p(x + 4, 41, '#8a8494'); b.p(x + 4, 43, '#8a8494'); b.vl(x + 5, 38, 6, '#c0b8a8'); }
+    },
+    shawarma(b, f, C) {
+      // вертел: м'ясо крутиться, позаду жар
+      b.r(9, 29, 9, 10, '#8a2a18'); b.r(9, 29, 9, 10, f & 1 ? '#ff7a30' : '#f05a24'); b.vl(9, 29, 10, '#ffc050'); b.vl(17, 29, 10, '#ffc050');
+      b.vl(13, 28, 12, '#c8ccd8');
+      for (let y = 30; y < 38; y++) { const w = y < 32 ? 7 : y < 35 ? 5 : 3, x0 = 13 - (w >> 1); b.r(x0, y, w, 1, '#a85a2c'); for (let i = 0; i < w; i++) if ((i + y * 2 + f * 2) % 5 === 0) b.p(x0 + i, y, '#e89850'); else if ((i + y + f) % 4 === 0) b.p(x0 + i, y, '#743416'); }
+      seller(b, 21, 30, { hair: '#2a1c1c', top: '#f4f0e8', topL: '#ffffff', cap: '#e8402c', capL: '#ff7a5a' }); b.r(22, 35, 5, 2, '#2a1c1c'); b.hl(24, 35, 2, '#b8584a');
+      counter(b, C);
+      b.r(8, 37, 5, 2, '#7ab848'); b.p(9, 37, '#b4e070'); b.r(14, 37, 4, 2, '#e0402e'); b.r(29, 34, 2, 5, '#e0302a'); b.p(29, 33, '#ffffff'); b.r(32, 34, 1, 5, '#fff0c0'); b.p(32, 33, '#ffffff');
+    },
+    flowers(b, f, C) {
+      seller(b, 17, 29, { hair: '#e0a848', hairL: '#f8d080', long: true, top: '#e87898', topL: '#f8a8bc', apron: '#5a9a58' });
+      const F = ['#f05878', '#ffd040', '#b070e0', '#fff4f4', '#f87848'];
+      for (let i = 0; i < 4; i++) for (const x0 of [8, 27]) { const x = x0 + (i & 1) * 3, y = 29 + (i >> 1) * 4; b.r(x, y + 2, 2, 2, '#4c8a48'); b.r(x, y, 2, 2, F[(i + x0) % 5]); b.p(x, y, '#ffffff', 0.5); }
+      counter(b, C);
+      for (let i = 0; i < 4; i++) { const x = 5 + i * 8; b.r(x + 1, 41, 5, 5, i & 1 ? '#a8b4c4' : '#8c98ac'); b.vl(x + 1, 41, 5, '#d8e0ea'); b.r(x, 38, 7, 3, '#4c8a48'); for (let k = 0; k < 3; k++) { b.r(x + k * 2 + (k === 1 ? 0 : 0), 36 + (k & 1), 2, 2, F[(i * 2 + k) % 5]); b.p(x + k * 2, 36 + (k & 1), '#ffffff', 0.55); } }
+    },
+    icecream(b, f, C) {
+      seller(b, 17, 29, { hair: '#5a3424', top: '#ffffff', topL: '#ffffff', cap: '#f088a8', capL: '#ffc0d0' });
+      for (const [x, c] of [[9, '#f8a0b8'], [13, '#a8dca0'], [27, '#8a5a3a'], [30, '#fff0b8']]) { b.r(x, 33, 2, 3, c); b.p(x, 33, '#ffffff'); b.p(x, 36, '#c08a50'); b.p(x + 1, 36, '#c08a50'); }
+      counter(b, C);
+      b.r(7, 41, 26, 4, '#e8f8fc'); b.hl(7, 41, 26, '#ffffff'); for (let i = 0; i < 6; i++) { b.r(9 + i * 4, 42, 3, 2, ['#f8a0b8', '#fff0b8', '#8a5a3a', '#a8dca0', '#f8f0e8', '#e05870'][i]); }
+    },
+  };
+  function sprite(type, f) {
+    const t = K[type] ? type : null; if (!t) return null;
+    f = (f | 0) & 3; const win = !!G.cfg.WINTER, key = t + f + (win ? 'w' : ''); if (cache[key]) return cache[key];
+    const A = G.kyivArt; if (!A || !A.Pix) return null;
+    const b = new A.Pix(W, H), C = K[t];
+    base(b, C); FRONT[t](b, f, C); awning(b, C); TOP[t](b, f);
+    if (win) { snow(b, 0, 21); for (let x = 3; x < 37; x++) if ((x * 5) % 7 < 4) b.p(x, 20, '#ffffff'); }
+    b.outline(INK);
+    return (cache[key] = b.canvas());
+  }
+  class Kiosk extends G.Entity {
+    constructor(p) { super((p.x + p.w / 2) * T, (p.y + p.h) * T - 0.5, p.w * T - 2, 2, 'decor'); this.body = 'manual'; this.prop = p; /* −0.5: поверх старого спрайта, якщо його теж малює сутність */ this.solidProp = true; this.kioskFx = true; }
+    get shadow() { return false; }
+    update() {}
+    draw(ctx) { drawAt(ctx, this.prop); }
+  }
+  function drawAt(ctx, p) {
+    const t = G.realTime + p.x * 1.7, img = sprite(p.type || 'coffee', Math.floor(t * 5)); if (!img) return;
+    const x = p.x * T - 4, y = (p.y + p.h) * T - H; ctx.drawImage(img, x, y);
+    if (p.type === 'coffee' || p.type === 'shawarma') for (let i = 0; i < 3; i++) { // пара зі стаканчика / димок з гриля, піксельні клубки
+      const a = (t * 0.5 + i / 3) % 1; ctx.fillStyle = 'rgba(255,250,244,' + (a < 0.6 ? 0.75 : 0.4) + ')';
+      const s = a < 0.5 ? 2 : 3; ctx.fillRect(x + (p.type === 'coffee' ? 19 : 27) + Math.round(Math.sin(a * 7 + i * 2) * 2), y + 1 - Math.round(a * 12), s, s - 1);
+    }
+  }
+  G.events.on('run:start', () => {
+    const P = (G.world && G.world.props) || [];
+    for (const p of P) {
+      if (p.kind !== 'kiosk' || !K[p.type || 'coffee']) continue;
+      G.addEntity(new Kiosk(p));
+    }
+  });
+  G.kioskArt = { sprite, W, H };
+})();
+
+// ───────── букет у руках: куплені в місії квіти герой справді несе (50_player, 72_cutscenes) ─────────
+(function () {
+  const G = __g.G;
+  const MAP = ['..a.b.a..', '.aAabBba.', 'abaAbaBab', 'aAabaabAa', 'gabBgaabg', '.gwwwwwg.', '..wWwww..', '..wWwwd..', '...rRr...', '...wWd...', '....g....', '....g....'];
+  const TUL = ['.a..b..a.', '.A.bB.aA.', '.a.bb.aa.', 'bg.gg.gbb', 'bBg.gg.Bb', '.gwwwwwg.', '..wWwww..', '..wWwwd..', '...rRr...', '...wWd...', '....g....', '....g....'];
+  const PAL = {
+    mix: { a: '#f05878', A: '#ffb0c0', b: '#ffd040', B: '#fff4b0', w: '#f8e4d0', W: '#ffffff', d: '#d8b8a0', r: '#b070e0', R: '#dcb0ff' },
+    tulip: { a: '#e83c50', A: '#ff8c90', b: '#ffc838', B: '#fff0a0', w: '#e4f0f8', W: '#ffffff', d: '#b0c4d4', r: '#4a8ad0', R: '#90c0f0' },
+    rose: { a: '#d02038', A: '#ff6070', b: '#a81430', B: '#e84858', w: '#3a2c38', W: '#6a5464', d: '#241a24', r: '#e8b848', R: '#fff0a0' },
+    white: { a: '#ffffff', A: '#f0c8d4', b: '#e8dcd0', B: '#ffffff', w: '#a8c8e8', W: '#dcecfc', d: '#7898c0', r: '#e898b0', R: '#ffd0dc' },
+  };
+  const cache = {};
+  function img(kind) {
+    const P = PAL[kind]; if (!P) return null; if (cache[kind]) return cache[kind];
+    const M = kind === 'tulip' ? TUL : MAP, c = G.util.makeCanvas(11, 14), g = c.getContext('2d'), on = (x, y) => M[y] && M[y][x] && M[y][x] !== '.';
+    for (let y = -1; y <= 12; y++) for (let x = -1; x <= 9; x++) {
+      if (on(x, y)) g.fillStyle = P[M[y][x]] || '#4c9a48'; else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) g.fillStyle = '#2a1a2e'; else continue;
+      g.fillRect(x + 1, y + 1, 1, 1);
+    }
+    return (cache[kind] = c);
+  }
+  const at = (ctx, kind, x, y) => { const im = img(kind); if (im) ctx.drawImage(im, Math.round(x) - 5, Math.round(y) - 13); }; // x, y — кінчик стебел
+  function pin(ctx, x, feet, dir) { // бутоньєрка на лацкані
+    if (dir === 'up') return; const px = Math.round(x) + (dir === 'left' ? -3 : 2), py = Math.round(feet) - 11;
+    ctx.fillStyle = '#4c9a48'; ctx.fillRect(px, py + 2, 1, 1); ctx.fillStyle = '#d02038'; ctx.fillRect(px, py, 2, 2); ctx.fillStyle = '#ff8c90'; ctx.fillRect(px, py, 1, 1);
+  }
+  function hand(ctx, kind, x, by, dir) {
+    if (kind === 'pin') { pin(ctx, x, by, dir); return; }
+    at(ctx, kind, x + (dir === 'left' ? -6 : dir === 'right' ? 6 : dir === 'up' ? 7 : 6), by - (dir === 'up' ? 7 : 5));
+  }
+  G.bouquet = { img, at, pin, hand, kind: (inRun) => (G.missions && G.missions.bouquet ? G.missions.bouquet(inRun) : null) };
 })();
 
 
@@ -24757,6 +24954,8 @@ G.RU = {
       if (this.scoot) { try { veh = G.sprites.get('rental', { variant: this.scoot.kind, state: 'ride', dir: this.dir, frame: Math.floor(this.walkDist / 6) & 1 }); } catch (e) { veh = null; } }
       const drawVeh = () => { if (veh && veh.width) ctx.drawImage(veh, bx - (veh.width >> 1), by + lift - veh.height + 1); };
       if (veh && this.dir === 'up') drawVeh();
+      const bq = G.bouquet && !this.tumble && G.bouquet.kind(true); // квіти, куплені в місії, — у руці до самого фіналу
+      if (bq && this.dir === 'up') G.bouquet.hand(ctx, bq, bx, by, 'up');
       // Round 14: падіння — кувирок
       if (this.tumble && img && img.width) {
         const tb = this.tumble, k = Math.min(1, tb.t / tb.T);
@@ -24779,12 +24978,13 @@ G.RU = {
         ctx.fillRect(bx - 5, by - 18, 10, 18);
       }
       if (veh && this.dir !== 'up') drawVeh();
+      if (bq && this.dir !== 'up') G.bouquet.hand(ctx, bq, bx, by, this.dir);
       // предмет у руці
       if (this.inventory && this.punchT <= 0 && this.throwT <= 0 && !this.scoot) {
         let it = null;
         try { it = G.sprites && G.sprites.get('item', { variant: this.inventory }); } catch (e) { it = null; }
         if (it && it.width && this.dir !== 'up') {
-          const side = this.dir === 'left' ? -1 : 1;
+          const side = (this.dir === 'left' ? -1 : 1) * (bq && bq !== 'pin' ? -1 : 1);
           const s = 0.6, w = Math.round(it.width * s), h = Math.round(it.height * s);
           ctx.drawImage(it, bx + side * 5 - w / 2, by - 12 - h / 2, w, h);
         }
@@ -35275,12 +35475,6 @@ G.RU = {
       b.rect(0, y0 - 4, 112, 2, '#8a5a32'); b.rect(136, y0 - 4, 104, 2, '#8a5a32'); b.rect(0, y0 + 3, 112, 2, '#8a5a32'); b.rect(136, y0 + 3, 104, 2, '#8a5a32');
       // хвіртка прочинена
       for (let k = 0; k < 4; k++) b.rect(136 + k * 3, y0 - 9 + k, 2, 15 - k, '#b8884a');
-      // табличка "Обережно, теща!"
-      const pw = Math.max(btextW('ОБЕРЕЖНО,'), btextW('ТЕЩА!')) + 8, px = 112 - pw - 2, py = y0 - 22;
-      b.rect(px, py, pw, 19, '#a01818'); b.rect(px + 1, py + 1, pw - 2, 17, '#f4e04a');
-      btext(b, 'ОБЕРЕЖНО,', px + pw / 2, py + 1, '#a01818', 'center');
-      btext(b, 'ТЕЩА!', px + pw / 2, py + 9, '#a01818', 'center');
-      b.vl(px + 4, py + 19, 3, '#6a4a2a'); b.vl(px + pw - 5, py + 19, 3, '#6a4a2a');
       // соняхи
       if (!WIN) for (const sx of [16, 30, 196]) {
         b.vl(sx, y0 - 30, 32, '#4a7a3a'); b.p(sx - 1, y0 - 16, '#5e9846'); b.p(sx + 1, y0 - 22, '#5e9846'); b.rect(sx - 3, y0 - 18, 3, 2, '#5e9846'); b.rect(sx + 1, y0 - 12, 3, 2, '#5e9846');
@@ -35344,8 +35538,8 @@ G.RU = {
         if (T.kiosk) { // кіоск, до якого прибіг герой: збільшений ×2, між ліхтарями (40 і 196), герой і співрозмовник стоять перед ним
           if (fb) x.drawImage(fb, 6, EX.base - 2);
           const bn = spr('prop', { variant: 'bench' }); if (bn) x.drawImage(bn, 58, EX.base - 4);
-          const k = (G.kyivArt && G.kyivArt.prop && G.kyivArt.prop('kiosk', { type: T.kiosk })) || spr('prop', { variant: 'kiosk', type: T.kiosk }); // той самий кіоск, що на мапі
-          if (k) { x.imageSmoothingEnabled = false; x.drawImage(k, 102, EX.base + 8 - k.height * 2, k.width * 2, k.height * 2); }
+          const k = (G.kioskArt && G.kioskArt.sprite(T.kiosk, 0)) || (G.kyivArt && G.kyivArt.prop && G.kyivArt.prop('kiosk', { type: T.kiosk })) || spr('prop', { variant: 'kiosk', type: T.kiosk }); // той самий кіоск, що на мапі
+          if (k) { x.imageSmoothingEnabled = false; x.drawImage(k, 134 - k.width, EX.base + 8 - k.height * 2, k.width * 2, k.height * 2); }
           return;
         }
         if (fb) { x.drawImage(fb, 70, EX.base - 2); x.drawImage(fb, 150, EX.base - 2); }
@@ -35688,6 +35882,9 @@ G.RU = {
       drawPerson(ctx, p.img, p.x, p.feet, p.a, !shDir);
       if (p.dress && p.img && G.lvDress) G.lvDress(ctx, Math.round(p.x), Math.round(p.feet - p.img.height), p.img.height, p.dir, p.dress);
       if (p.hero) drawHeroPet(ctx, c, h); // улюбленець поруч із героєм
+    }
+    if (G.bouquet && c._bq !== null) bouquetScene(ctx, c, h, (S.extra || []).find((o) => o.id === 'katya' && !o.hidden));
+    {
     }
     // піт і подих героя, що захекався
     if (h.state === 'pant' && h.alpha > 0) {
@@ -36235,7 +36432,7 @@ G.RU = {
           u.rect(ctx, '#4a4048', cx - 1, cy - 2, 1, 2); u.rect(ctx, '#4a4048', cx - 2 + tw, cy - 4, 1, 2); u.rect(ctx, '#4a4048', cx - 2 + Math.round(tw * 1.5), cy - 6, 1, 2);
         }
       },
-      heroItem(c) { return c.late ? null : 'flowers'; },
+      heroItem() { return G.bouquet && G.bouquet.kind() ? 'flowers' : null; },
     },
     office: {
       host: 'boss', names: { 'Начальник': 'boss', 'Начальниця': 'boss', 'Бос': 'boss', 'Колега': 'boss' },
@@ -36281,6 +36478,19 @@ G.RU = {
     for (const p of D.people) out.push(Object.assign({}, p));
     return out;
   }
+  // букет: герой заходить із ним, а за мить дарує тому, до кого йшов (теща, Катя)
+  const I_tesha = (c) => (c.I && c.I.people || []).find((p) => p.id === 'tesha');
+  function bouquetScene(ctx, c, h, to) {
+    const kind = c._bq === undefined ? (c._bq = G.bouquet.kind()) : c._bq; if (!kind || h.alpha <= 0) return;
+    if (h.state === 'walk' || h.state === 'enter' || Math.abs(h.x - (c._bqX == null ? -99 : c._bqX)) > 0.01) c._bqT = null; else if (c._bqT == null) c._bqT = c.T; // спершу дійшов — тоді дарує
+    c._bqX = h.x;
+    const w = c._bqT == null ? 0 : c.T - c._bqT, a = !to || kind === 'pin' ? 0 : Math.max(0, Math.min(1, (w - 1.3) / 0.45)), e = a * a * (3 - 2 * a);
+    const hs = h.dir === 'left' ? -1 : 1, ts = to && to.x > h.x ? -1 : 1;
+    const x0 = h.x + hs * 6, x1 = to ? to.x + ts * 6 : x0;
+    if (kind === 'pin') { G.bouquet.pin(ctx, h.x, h.feet, h.dir); return; }
+    G.bouquet.at(ctx, kind, x0 + (x1 - x0) * e, h.feet + ((to ? to.feet : h.feet) - h.feet) * e - 6 - Math.sin(a * Math.PI) * 8);
+    if (a >= 1 && w < 3.6) { const k = (w - 1.75) / 1.85, y = Math.round(to.feet - 30 - k * 9), x = Math.round(to.x), u = U(); ctx.globalAlpha = k > 0.7 ? 0.5 : 1; u.rect(ctx, '#e8385a', x - 3, y, 3, 2); u.rect(ctx, '#e8385a', x + 1, y, 3, 2); u.rect(ctx, '#e8385a', x - 3, y + 2, 7, 1); u.rect(ctx, '#e8385a', x - 2, y + 3, 5, 1); u.rect(ctx, '#e8385a', x - 1, y + 4, 3, 1); u.rect(ctx, '#e8385a', x, y + 5, 1, 1); u.rect(ctx, '#ff9cb0', x - 2, y, 1, 1); ctx.globalAlpha = 1; }
+  }
   function heroItemDraw(ctx, c, h) {
     const it = c.D.heroItem ? c.D.heroItem(c) : null, u = U();
     if (!it || h.alpha <= 0) return;
@@ -36288,6 +36498,7 @@ G.RU = {
     if (it === 'bread') { u.rect(ctx, '#c8843a', x + 1, y - 12, 7, 3); u.rect(ctx, '#e8a85a', x + 2, y - 12, 5, 1); u.rect(ctx, '#2a1a2e', x + 1, y - 9, 7, 1); }
     else if (it === 'lavash') { u.rect(ctx, '#f0e0b8', x + 2, y - 12, 6, 2); u.rect(ctx, '#d8c090', x + 3, y - 11, 1, 1); }
     else if (it === 'parcel') { const p = parcelBuf(false); if (p) ctx.drawImage(p, x - 2, y - 15); }
+    else if (it === 'flowers' && G.bouquet) bouquetScene(ctx, c, h, I_tesha(c));
     else if (it === 'flowers') { u.rect(ctx, '#4a7a3a', x + 4, y - 14, 1, 5); u.rect(ctx, '#d8443a', x + 3, y - 17, 2, 2); u.rect(ctx, '#f7c948', x + 5, y - 16, 2, 2); u.rect(ctx, '#e98fae', x + 2, y - 15, 2, 2); }
     else if (it === 'box') { const bx = boxBuf(); if (bx) ctx.drawImage(bx, x - 3, y - 17); }
   }
@@ -38547,6 +38758,7 @@ G.RU = {
     current: null,
     get fixed() { return isFixed(cs); },
     get active() { return !!cs; },
+    endCast: () => { const e = lvEnd(false, null); return e ? e.cast : []; }, // хто зустрічає у фіналі місії — ті самі люди мають чекати й на мапі
     get locked() { return !!(cs && cs.sc && cs.sc.locked); }, // фінальний мульт і титри — без «ПРОПУСТИТИ»
     get _c() { return cs; },          // round 14: стан поточної сцени (тести/рендери коміксів)
     play(name, onEnd) {
@@ -42427,12 +42639,12 @@ G.RU = {
     { n: 16, title: 'Дім', from: 58, to: 61, gate: 94, part: 2 },
   ];
   const CAMPAIGN = [null,
-    { tier: 1, title: 'Доберіться до роботи', short: 'На роботу', weekday: 'Вівторок', start: 7 * 60 + 40, fixedDeadline: 9 * 60,
+    { weather: 'fall', tier: 1, title: 'Доберіться до роботи', short: 'На роботу', weekday: 'Вівторок', start: 7 * 60 + 40, fixedDeadline: 9 * 60,
       brief: 'Катя з кіоску «Кава» усміхається тобі третій ранок поспіль. А поки — просто дійди до колл-центру до 9:00. Що може піти не так?',
       steps: [{ type: 'go', at: 'office', label: 'Дійди до колл-центру' }], star3: 'noPunch', place: 'office',
       win: ['Ти на роботі.', 'Начальник: «Знову запізнюєшся?»', 'Ти: «Ти не уявляєш...»'],
       late: ['Звільнений.', 'Але вільний.'] },
-    { tier: 2, title: 'Кава і посилка', short: 'Кава і посилка', weekday: 'Середа', start: 8 * 60 + 5, slack: 24,
+    { weather: 'clear', tier: 2, title: 'Кава і посилка', short: 'Кава і посилка', weekday: 'Середа', start: 8 * 60 + 5, slack: 24,
       brief: 'Сьогодні ти точно спитаєш у Каті номер. Забери чохол з поштомата, купи каву в Каті — і на лінію.',
       steps: [
         { type: 'hold', at: 'locker_home', label: 'Забери посилку з поштомата', hold: 1.5, doing: 'Вводиш код… з четвертої спроби' },
@@ -42441,7 +42653,7 @@ G.RU = {
       star3: 'noHit', place: 'office',
       win: ['Кава ще гаряча, на стаканчику — номер Каті.', 'Начальник: «Ти що, бігав?»', 'Ти: «Кросфіт. Вимушений.»'],
       late: ['Кава вихолола, начальник — теж.', 'Зате чохол класний.'] },
-    { tier: 2, title: 'Хрумка з газявою', short: 'Хрумка з газявою', weekday: 'Четвер', start: 12 * 60 + 30, slack: 22, sides: 1,
+    { weather: 'light', tier: 2, title: 'Хрумка з газявою', short: 'Хрумка з газявою', weekday: 'Четвер', start: 12 * 60 + 30, slack: 22, sides: 1,
       brief: 'Обідня перерва. Весь TikTok їсть хрумку з газявою, а ти що — гірший? Сходи в супермаркет, купи хрумку з газявою і не попадись ТЦК.',
       steps: [
         { type: 'hold', at: 'atb', label: 'Сходи в супермаркет і купи хрумку з газявою', hold: 1.4, doing: 'Хрумка — є. Газява — холодненька… каса №3 «тимчасово не працює»' },
@@ -42449,7 +42661,7 @@ G.RU = {
       star3: 'side', place: 'home',
       win: ['*хрум-хрум* *пшшш*', 'Мама: «Це що, весь обід?»', 'Ти: «Мам, це тренд. Хрумка з газявою.»'],
       late: ['Газява видихлась.', 'Хрумка відсиріла.', 'Тренд пройшов без тебе.'] },
-    { tier: 3, title: 'Черга в Новій Пішті', short: 'Нова Пішта', weekday: "Пʼятниця", start: 17 * 60 + 10, slack: 16,
+    { weather: 'storm', tier: 3, title: 'Черга в Новій Пішті', short: 'Нова Пішта', weekday: "Пʼятниця", start: 17 * 60 + 10, slack: 16,
       brief: 'У ТЦК уже знають твою сорочку. Пʼятниця, вечір, посилка чекає, а дорогою — блокпост і злива. Обійди їх.',
       steps: [{ type: 'hold', at: 'np', label: 'Відстій чергу в Новій Пішті', hold: 3, doing: 'Перед тобою 6 бабусь і чоловік з шиною…' }],
       events: [{ type: 'checkpoint', at: [2, 4], chance: 1 }, { type: 'rain', at: [6, 10], chance: 1 }],
@@ -42457,7 +42669,7 @@ G.RU = {
       win: ['Посилка твоя.', 'Всередині — зарядка, замовлена пів року тому.', 'Воно того варте.'],
       late: ['Посилку повернули відправнику.', 'Тебе — ні.', 'Нічия.'] },
     // ── Глава 2 ──
-    { tier: 3, title: 'Курʼєрська зміна', short: 'Курʼєр', weekday: 'Субота', start: 19 * 60 + 20, slack: 14,
+    { weather: 'fog', tier: 3, title: 'Курʼєрська зміна', short: 'Курʼєр', weekday: 'Субота', start: 19 * 60 + 20, slack: 14,
       brief: 'Майор оголосив тебе особистою ціллю, а оренду ніхто не скасовував. Курʼєрська зміна: три замовлення, таймери, чайові.',
       steps: [
         { type: 'hold', at: 'shawarma_kiosk', label: 'Забери шаурму', hold: 0.8, doing: 'Подвійний сир, без цибулі…' },
@@ -42469,16 +42681,16 @@ G.RU = {
       star3: 'tips', place: 'market',
       win: ['Рибна ятка: «Морозиво? Ми ж рибу продаємо.»', 'Ти: «Ну, для риби ж треба холод.»', 'Рейтинг курʼєра: 4.9. ТЦК: 0.'],
       late: ['Морозиво розтануло.', 'Клієнт поставив одну зірку.', 'Але ти вільний — і це пʼять зірок.'] },
-    { tier: 4, title: 'Квіти для тещі', short: 'Квіти тещі', weekday: 'Неділя', start: 15 * 60 + 30, slack: 16,
+    { weather: 'slush', tier: 4, title: 'Квіти для тещі', short: 'Квіти тещі', weekday: 'Неділя', start: 15 * 60 + 30, slack: 16,
       brief: 'Мама Каті кличе на день народження і вже називає тебе зятем. Букет — не хризантеми! Посеред дороги — тривога.',
       steps: [
-        { type: 'hold', at: 'flowers_shop', label: 'Купи букет (не хризантеми!)', hold: 1.2, doing: 'Флористка: «Вам на свято чи на похорон?»' },
+        { type: 'hold', at: 'flowers_shop', label: 'Купи букет (не хризантеми!)', hold: 1.2, bq: 'mix', doing: 'Флористка: «Вам на свято чи на похорон?»' },
         { type: 'go', at: 'tesha', label: 'Дійди до тещі' }],
       events: [{ type: 'air_raid', at: [14, 22], chance: 1 }],
       star3: 'noPunch', place: 'mother_in_law',
       win: ['Теща: «Ну нарешті, зятю! Де ти був?»', 'Ти: «Краще не питайте.»', 'Торт «Київський» — твій.'],
       late: ['Торт уже зʼїли.', 'Теща: «Тебе б і ТЦК не взяв.»', 'Образливо. Але вільно.'] },
-    { tier: 4, title: 'Фототур для інсти', short: 'Фототур', weekday: 'Понеділок', start: 18 * 60 + 10, slack: 18, sides: 1,
+    { weather: 'clear', tier: 4, title: 'Фототур для інсти', short: 'Фототур', weekday: 'Понеділок', start: 18 * 60 + 10, slack: 18, sides: 1,
       brief: 'Катя хоче спільне фото для інсти. Золота година: три локації, жодної погоні в кадрі. Встигни до темряви.',
       steps: [
         { type: 'photo', at: 'ilovekyiv', label: 'Сфоткай «Я ❤ Київ»', hold: 1.4, doing: 'Шукаєш ракурс…' },
@@ -42488,7 +42700,7 @@ G.RU = {
       star3: 'fast', place: 'motherland',
       win: ['47 лайків.', 'Коментар від «tck_kyiv_official»: «Гарне фото. Де ти зараз?»', 'Акаунт приватний. Назавжди.'],
       late: ['Сонце сіло, фото темні.', 'Підписав «нуар». 12 лайків.'] },
-    { tier: 4, title: 'Зустріти Васю', short: 'Вася', weekday: 'Вівторок', start: 10 * 60 + 40, slack: 20, sides: 1,
+    { weather: 'fall', tier: 4, title: 'Зустріти Васю', short: 'Вася', weekday: 'Вівторок', start: 10 * 60 + 40, slack: 20, sides: 1,
       brief: 'Вася не виходив з дому два роки, а Майор, здається, про це знає. Зустрінь друга біля метро і доведи до скверу.',
       steps: [
         { type: 'meet', at: 'metroA', label: 'Зустрінь Васю біля метро «Спальна»' },
@@ -42498,7 +42710,7 @@ G.RU = {
       win: ['Вася: «Ну, нормально погуляли.»', 'Вася: «Наступного разу — через два роки.»', 'Ти: «Домовились.»'],
       late: ['Вася: «Я ж казав, не треба було виходити.»', 'Але кава смачна.'] },
     // ── Глава 3 ──
-    { tier: 5, title: 'Блокпост біля церкви', short: 'Блокпост', weekday: 'Середа', start: 21 * 60 + 30, slack: 18,
+    { weather: 'frost', tier: 5, title: 'Блокпост біля церкви', short: 'Блокпост', weekday: 'Середа', start: 21 * 60 + 30, slack: 18,
       brief: 'Майор — тещин колишній, тепер це особисте. Дорогу до церкви перекрив блокпост; Вася по рації радить чекати відключення світла.',
       steps: [
         { type: 'stealth', at: 'church_front', label: 'Прослизни повз блокпост до церкви' },
@@ -42507,7 +42719,7 @@ G.RU = {
       star3: 'stealth', place: 'church',
       win: ['Свічка горить.', 'Батюшка: «Сину, ти від кого ховаєшся?»', 'Ти: «Від долі, отче.»'],
       late: ['Служба закінчилась.', 'Батюшка: «Приходь завтра. Якщо зможеш.»'] },
-    { tier: 5, title: 'Документи на вітрі', short: 'Документи', weekday: 'Четвер', start: 12 * 60 + 10, slack: 18,
+    { weather: 'light', tier: 5, title: 'Документи на вітрі', short: 'Документи', weekday: 'Четвер', start: 12 * 60 + 10, slack: 18,
       brief: 'Документи для відстрочки — у файлику, файлик — у руці, а вітер — у сквері. Пʼять аркушів розлетілися. Збери їх — і до нотаріуса завірити копії.',
       steps: [
         { type: 'collect', center: 'square', n: 5, radius: 300, label: 'Збери аркуші документів', item: 'page' },
@@ -42516,7 +42728,7 @@ G.RU = {
       star3: 'noHit', place: 'notary',
       win: ['Копії завірені.', 'Один аркуш — з відбитком голубиної лапки.', 'Нотаріус: «Підійде»'],
       late: ['Нотаріус уже на обіді.', 'До 15:00.', 'А документи — знову на вітрі.'] },
-    { tier: 5, title: 'Ранкова пробіжка', short: 'Пробіжка', weekday: "Пʼятниця", start: 6 * 60 + 10, slack: 16,
+    { weather: 'fog', tier: 5, title: 'Ранкова пробіжка', short: 'Пробіжка', weekday: "Пʼятниця", start: 6 * 60 + 10, slack: 16,
       brief: 'Майор завербував твого шаурмиста. Світанок, пробіжка, шаурма — і тебе здали. Протримайся і добіжи до парку.',
       steps: [
         { type: 'hold', at: 'shawarma_kiosk', label: 'Купи шаурму для сили', hold: 0.8, doing: 'Шаурмист підозріло дзвонить комусь…' },
@@ -42525,7 +42737,7 @@ G.RU = {
       star3: 'noHide', place: 'park',
       win: ['Пульс 180.', 'Фітнес-браслет: «Новий рекорд! Втеча від державного органу.»', 'Шаурма вистигла, але ти — ні.'],
       late: ['Пробіжка затяглась.', 'Ти тепер марафонець. Мимоволі.'] },
-    { tier: 6, title: 'Ринковий день', short: 'Ринок', weekday: 'Субота', start: 9 * 60 + 30, slack: 18, sides: 1,
+    { weather: 'slush', tier: 6, title: 'Ринковий день', short: 'Ринок', weekday: 'Субота', start: 9 * 60 + 30, slack: 18, sides: 1,
       brief: 'Галина Степанівна варить холодець і дивно розпитує про «Валерика». Риба, мед, яблука — з ринку. Ринок теж патрулюють.',
       steps: [
         { type: 'collect', pts: ['fish', 'honey', 'fruit'], hold: 0.8, label: 'Купи на ринку: рибу, мед, яблука', item: 'bag', names: ['Риба', 'Мед', 'Яблука'] },
@@ -42535,7 +42747,7 @@ G.RU = {
       win: ['Теща: «Риба несвіжа.»', 'Ти: «Я за неї ледь не пішов служити.»', 'Теща: «То краще б пішов, там годують.»'],
       late: ['Холодець не застиг.', 'Теща теж не в настрої.'] },
     // ── Глава 4 ──
-    { tier: 7, title: 'Тривожний четвер', short: 'Тривога', weekday: 'Четвер', start: 22 * 60 + 40, slack: 22,
+    { weather: 'frost', tier: 7, title: 'Тривожний четвер', short: 'Тривога', weekday: 'Четвер', start: 22 * 60 + 40, slack: 22,
       brief: 'Майор призначив зустріч на понеділок, а сьогодні — ніч без світла і тривога. Дід чекає ліки, нічна зміна — тебе.',
       steps: [
         { type: 'hold', at: 'pharmacy', label: 'Купи ліки для діда', hold: 1.2, doing: 'Фармацевтка: «Генерик чи оригінал?»' },
@@ -42545,7 +42757,7 @@ G.RU = {
       star3: 'noHit', place: 'office',
       win: ['Дід по телефону: «Онучок! А генератор полагодиш?»', 'Колл-центр без світла, але з тобою. Дзвінки — теж.', 'Начальник: «Ти чого такий мокрий?»'],
       late: ['Ліки дід отримав.', 'Роботу ти — ні.'] },
-    { tier: 6, title: 'Курʼєр-марафон', short: 'Марафон', weekday: 'Субота', start: 16 * 60, slack: 14,
+    { weather: 'fall', tier: 6, title: 'Курʼєр-марафон', short: 'Марафон', weekday: 'Субота', start: 16 * 60, slack: 14,
       brief: 'Останні вихідні перед зустріччю з Майором. Три замовлення через усе місто, злива, блокпости — і Вася на рації.',
       steps: [
         { type: 'hold', at: 'bakery', label: 'Забери круасани', hold: 0.8, doing: 'Круасани ще гарячі…' },
@@ -42558,7 +42770,7 @@ G.RU = {
       star3: 'tips', place: 'atb',
       win: ['Касирка: «Документи? А, це мої. Дякую!»', 'Касирка: «Пакетик треба?»', 'Рейтинг: 5.0. Розшук: теж 5.'],
       late: ['Касирка вже змінилась.', 'Документи прийняв охоронець.', 'Він теж ховається від ТЦК.'] },
-    { tier: 8, title: 'Майор з мегафоном', short: 'Майор', weekday: 'Понеділок', start: 20 * 60 + 30, slack: 16,
+    { weather: 'storm', tier: 8, title: 'Майор з мегафоном', short: 'Майор', weekday: 'Понеділок', start: 20 * 60 + 30, slack: 16,
       brief: 'Понеділок, вечір, сквер. Майор з мегафоном і двома бусами чекає особисто на тебе. Фінал. Метро зачиняють опівночі.',
       steps: [
         { type: 'go', at: 'square', label: 'Дійди до скверу (там щось кричать)' },
@@ -42571,7 +42783,7 @@ G.RU = {
     // ── Глава 5: після фіналу колл-центр втратив статус критичного — бронь Андрія анулювали ──
     // кожна місія глав 5–6 має свою механіку: обшук (mini), маскування (менше помічають), ВЛК (mini), крихкий вантаж (carry),
     // злодій (catch), квест із записками (collect), облава + вінчання (survive)
-    { tier: 4, title: 'Бронь злетіла', short: 'Бронь злетіла', weekday: 'Понеділок', start: 8 * 60 + 20, slack: 22,
+    { weather: 'slush', tier: 4, title: 'Бронь злетіла', short: 'Бронь злетіла', weekday: 'Понеділок', start: 8 * 60 + 20, slack: 22,
       brief: 'Колл-центр втратив статус критичного — бронь анулювали. Резерв+ лежить. Довідка з роботи, ксерокопії — і рекомендованим листом у ТЦК, поки тебе не спакували.',
       steps: [
         { type: 'hold', at: 'office', label: 'Візьми довідку з роботи', hold: 1.6, doing: 'Начальник шукає печатку… в шухляді з печивом' },
@@ -42581,7 +42793,7 @@ G.RU = {
       star3: 'noPunch', place: 'nova_poshta',
       win: ['Лист пішов.', 'Трекінг: «Прибуде за 1–2 дні».', 'Майор по рації: «А ми за 1–2 хвилини»'],
       late: ['Пошта зачинилась.', 'Документи ночують у тебе під подушкою.'] },
-    { tier: 4, title: 'Маскування', short: 'Маскування', weekday: 'Вівторок', start: 11 * 60 + 40, slack: 26,
+    { weather: 'clear', tier: 4, title: 'Маскування', short: 'Маскування', weekday: 'Вівторок', start: 11 * 60 + 40, slack: 26,
       brief: 'Твою сорочку знає кожен бус. Зачіска, окуляри, куртка з секонду — і тебе помічатимуть набагато гірше. Перевір маскування: пройди блокпост до Каті.',
       steps: [
         { type: 'hold', at: 'barber', label: 'Підстрижись у барбершопі', hold: 1.6, doing: 'Барбер: «Як у Майора, коротко?» — НІ.' },
@@ -42592,7 +42804,7 @@ G.RU = {
       star3: 'stealth', place: 'square',
       win: ['Катя: «Андрію, ти чого в окулярах?»', 'Маскування впізнали за 0.4 секунди.', 'Добре, що Катя — не ТЦК.'],
       late: ['Кіоск закритий.', 'Ти в окулярах, куртці і з новою зачіскою.', 'Тебе не впізнала навіть мама.'] },
-    { tier: 4, title: 'Вступ у бурсу', short: 'Бурса', weekday: 'Середа', start: 9 * 60 + 10, slack: 30,
+    { weather: 'light', tier: 4, title: 'Вступ у бурсу', short: 'Бурса', weekday: 'Середа', start: 9 * 60 + 10, slack: 30,
       brief: 'Студентам — відстрочка. Бурса бере на зварювальника. Склади документи в папку, подай їх до обіду — а біля бурси вже чатує бус. Пройди до метро непомітно.',
       steps: [
         { type: 'hold', at: 'press_prosp', label: 'Купи папку з файликами', hold: 0.8, doing: 'Продавчиня: «Вступаєте? У ваші роки?»' },
@@ -42602,7 +42814,7 @@ G.RU = {
       star3: 'stealth', place: 'metro',
       win: ['Тебе зарахували.', 'Група ЗВ-11: тобі 25, решті — по 15.', 'Староста — ти. Без голосування.'],
       late: ['Прийом документів закрито.', 'Вахтерка: «Приходь у серпні, синку».'] },
-    { tier: 5, title: 'Генератор для діда', short: 'Генератор', weekday: 'Четвер', start: 19 * 60 + 50, slack: 28,
+    { weather: 'deep', tier: 5, title: 'Генератор для діда', short: 'Генератор', weekday: 'Четвер', start: 19 * 60 + 50, slack: 28,
       brief: 'Ти обіцяв дідові полагодити генератор. Вживаний акумулятор — на ринку. Він важкий і з кислотою: не бігай, не бийся, не падай.',
       steps: [
         { type: 'hold', at: 'market', label: 'Купи вживаний акумулятор', hold: 1.0, doing: 'Продавець: «Живий. Майже.»' },
@@ -42613,7 +42825,7 @@ G.RU = {
       win: ['Генератор затарахкотів.', 'Дід: «Онучок! Тепер і чайник, і телевізор!»', 'Весь підʼїзд прийшов заряджати телефони.'],
       late: ['Світло дали раніше, ніж ти дійшов.', 'Дід: «Ну, приходь на чай. Генератор потім».'] },
     // ── Глава 6: Майор і Галина Степанівна женяться, Андрій — дружба ──
-    { tier: 5, title: 'Обручки', short: 'Обручки', weekday: 'Пʼятниця', start: 16 * 60 + 30, slack: 26,
+    { weather: 'clear', tier: 5, title: 'Обручки', short: 'Обручки', weekday: 'Пʼятниця', start: 16 * 60 + 30, slack: 26,
       brief: 'Майор і Галина Степанівна женяться, а ти — дружба. Обручки з гравіюванням — у ключника. Тримай коробочку міцно: на проспекті кишенькові злодії.',
       steps: [
         { type: 'hold', at: 'keys', label: 'Забери обручки з гравіюванням', hold: 1.4, doing: 'Майстер вигравіював «Валерик + Галя = ТЦК»' },
@@ -42623,7 +42835,7 @@ G.RU = {
       star3: 'tips', place: 'mother_in_law',
       win: ['Галина Степанівна: «Гравіювання переробити».', 'Галина Степанівна: «Але ти молодець, зятю»', 'Вперше — без іронії.'],
       late: ['Наречена вже нервує.', 'Обручки довелось купити в переході.', 'Блищать, як справжні.'] },
-    { tier: 5, title: 'Мальчишник', short: 'Мальчишник', weekday: 'Субота', start: 18 * 60 + 40, slack: 18,
+    { weather: 'fall', tier: 5, title: 'Мальчишник', short: 'Мальчишник', weekday: 'Субота', start: 18 * 60 + 40, slack: 18,
       brief: 'Костюм дружби — з секонду. А Вася влаштував мальчишник-квест: записки сховані по парку, остання веде до нього. Буси теж гуляють.',
       steps: [
         { type: 'hold', at: 'second', label: 'Купи костюм у секонді', hold: 1.4, doing: 'Костюм 1987 року. З плічками. Ідеально.' },
@@ -42634,10 +42846,10 @@ G.RU = {
       star3: 'noHit', place: 'park',
       win: ['Вася: «Найкращий мальчишник у моєму житті».', 'Вася: «Це мій перший мальчишник»', 'Пломбір на двох. Без бусів.'],
       late: ['Морозиво закінчилось.', 'Вася: «Нічого. Я приніс сухарики».'] },
-    { tier: 6, title: 'Весілля', short: 'Весілля', weekday: 'Неділя', start: 12 * 60 + 20, slack: 18,
+    { weather: 'light', tier: 6, title: 'Весілля', short: 'Весілля', weekday: 'Неділя', start: 12 * 60 + 20, slack: 18,
       brief: 'Вінчання о другій. Підлеглі Майора хочуть зробити йому «подарунок» — тебе. Обручки в кишені. Без бійки на весіллі!',
       steps: [
-        { type: 'hold', at: 'flowers_kiosk', label: 'Забери бутоньєрку дружби', hold: 0.8, doing: 'Флорист чіпляє троянду на лацкан. Криво.' },
+        { type: 'hold', at: 'flowers_kiosk', label: 'Забери бутоньєрку дружби', hold: 0.8, bq: 'pin', doing: 'Флорист чіпляє троянду на лацкан. Криво.' },
         { type: 'survive', dur: 40, label: 'Підлеглі Майора! Протримайся до вінчання', next: 'church_front' },
         { type: 'hold', at: 'church_front', label: 'Подай обручки', hold: 2.2, doing: 'Батюшка: «Хто дає обручки?» — Я. Вільний я.' }],
       events: [{ type: 'checkpoint', at: [8, 14], chance: 0.7 }],
@@ -42645,7 +42857,7 @@ G.RU = {
       win: ['«Гірко!»', 'Майор: «Андрію… дякую. І тікай. У хлопців план».', 'Галина Степанівна кинула букет. Впіймав Вася.'],
       late: ['Обручки подав Вася.', 'Майор: «А дружба де?»', 'Вася: «Тікає, як завжди»', 'Весілля вдалось. Без тебе.'] },
     // ── Глава 7: Катя ── (стеження, побачення-діалог, евакуація сусідів, військкомат з ВЛК і психіатром)
-    { tier: 3, title: 'Стукач', short: 'Стукач', weekday: 'Понеділок', start: 10 * 60 + 10, slack: 45,
+    { weather: 'slush', tier: 3, title: 'Стукач', short: 'Стукач', weekday: 'Понеділок', start: 10 * 60 + 10, slack: 45,
       brief: 'Катя помітила: клієнтів її кіоску один за одним пакують. Хтось бере американо і щось записує. Прослідкуй, куди він несе список, — тільки не підходь близько.',
       steps: [
         { type: 'hold', at: 'coffee_prosp', label: 'Розпитай Катю', hold: 1.0, doing: 'Катя: «Он він! У кепці. Вже йде…»' },
@@ -42655,17 +42867,17 @@ G.RU = {
       star3: 'unseen', place: 'pharmacy',
       win: ['Фото пішло в чат «Де ТЦК Київ».', 'За годину стукача знав увесь район.', 'Американо він тепер пʼє вдома.'],
       late: ['Стукач пішов.', 'Але фото ти встиг. Розмите, як твоє майбутнє.'] },
-    { tier: 3, title: 'Перше побачення', short: 'Побачення', weekday: 'Вівторок', start: 18 * 60 + 30, slack: 20,
+    { weather: 'fall', tier: 3, title: 'Перше побачення', short: 'Побачення', weekday: 'Вівторок', start: 18 * 60 + 30, slack: 20,
       brief: 'Справжнє побачення з Катею. Квіти, сквер, розмова. ТЦК — вистачить, сьогодні головне — не бовкнути дурницю.',
       steps: [
-        { type: 'hold', at: 'flowers_kiosk', label: 'Купи Каті тюльпани', hold: 0.8, doing: 'Не хризантеми. ТОЧНО не хризантеми.' },
+        { type: 'hold', at: 'flowers_kiosk', label: 'Купи Каті тюльпани', hold: 0.8, bq: 'tulip', doing: 'Не хризантеми. ТОЧНО не хризантеми.' },
         { type: 'go', at: 'coffee_sq', label: 'Зустрінь Катю в сквері' },
         { type: 'mini', game: 'date', at: 'fountain_sq', label: 'Розмова біля фонтану: не бовкни дурницю' }],
       events: [{ type: 'checkpoint', at: [6, 12], chance: 0.6 }],
       star3: 'clean', place: 'square',
       win: ['Катя: «Наступного разу — кіно?»', 'Ти: «Тільки якщо зал без вікон».', 'Вона сміється. Ти — теж. Вперше за рік.'],
       late: ['Катя чекала пів години.', 'Але дочекалась.', 'Це щось та значить.'] },
-    { tier: 4, title: 'Укриття', short: 'Укриття', weekday: 'Середа', start: 6 * 60 + 40, slack: 22,
+    { weather: 'fog', tier: 4, title: 'Укриття', short: 'Укриття', weekday: 'Середа', start: 6 * 60 + 40, slack: 22,
       brief: 'Тривога о шостій ранку, ринок тільки відкривається. Баба Ніна з медом, баба Зіна з яблуками і малий Тарасик самі до метро не дійдуть. Збери їх — і в укриття.',
       steps: [
         { type: 'gather', center: 'market', radius: 260, at: 'metroA', who: [['granny', 'Баба Ніна'], ['granny', 'Баба Зіна'], ['kid', 'Тарасик']],
@@ -42674,7 +42886,7 @@ G.RU = {
       star3: 'noHit', place: 'metro',
       win: ['Баба Ніна: «Синку, ти ж той, що від ТЦК бігає?»', 'Баба Ніна: «Ну то хоч раз побіг куди треба»', 'Тарасик: «А ти справжній герой?»', 'Ти: «Ні. Справжні — на фронті»'],
       late: ['Відбій тривоги застав вас на сходах.', 'Баба Ніна: «Ну, зате прогулялись»'] },
-    { tier: 5, title: 'Військкомат', short: 'Військкомат', weekday: 'Четвер', start: 9 * 60 + 0, slack: 22,
+    { weather: 'frost', tier: 5, title: 'Військкомат', short: 'Військкомат', weekday: 'Четвер', start: 9 * 60 + 0, slack: 22,
       brief: 'Ти вийшов за хлібом — і тебе спакували просто біля підʼїзду. Військкомат, обхідний лист, шість кабінетів ВЛК. Прослизни повз лікарів, вилізь через вікно коридору — і подалі від району, до Каті.',
       steps: [
         { type: 'mini', game: 'vlk_full', label: 'ВЛК: шість кабінетів — прослизни!' },
@@ -42686,7 +42898,7 @@ G.RU = {
       win: ['Катя: «Де ти був?!»', 'Ти: «У психіатра. Сказав, що бачу буси на плямах».', 'Катя: «А ти бачиш?»', 'Ти: «Я їх бачу всюди»'],
       late: ['Катя вже обдзвонила всі лікарні.', 'І всі ТЦК.', 'Тепер про тебе знає навіть той, хто не знав.'] },
     // ── Глава 8: Перемога ── (приманка, оборона кіоску, освідчення, перемога)
-    { tier: 6, title: 'Приманка', short: 'Приманка', weekday: 'Пʼятниця', start: 15 * 60 + 20, slack: 20,
+    { weather: 'storm', tier: 6, title: 'Приманка', short: 'Приманка', weekday: 'Пʼятниця', start: 15 * 60 + 20, slack: 20,
       brief: 'Вася везе трьох сусідів з приватного сектору на роботу, а на виїзді стоїть бус ТЦК. Покажись їм — і заведи погоню аж до ринку, щоб хлопці проїхали. Потім відірвись.',
       steps: [
         { type: 'go', at: 'house1', label: 'Дійди до приватного сектору' },
@@ -42695,7 +42907,7 @@ G.RU = {
       star3: 'noHit', place: 'market',
       win: ['Вася по рації: «Проїхали! Хлопці передають дякую».', 'Вася по рації: «Кажуть, з них шашлик»', 'ТЦК досі шукають тебе між яблуками.'],
       late: ['Вася виїхав сам, обʼїзною.', 'Ти бігав просто так.', 'Кардіо — теж непогано.'] },
-    { tier: 4, title: 'Кіоск Каті', short: 'Кіоск', weekday: 'Субота', start: 21 * 60 + 10, slack: 40,
+    { weather: 'deep', tier: 4, title: 'Кіоск Каті', short: 'Кіоск', weekday: 'Субота', start: 21 * 60 + 10, slack: 40,
       brief: 'Блекаут. Катя рахує касу в темному кіоску і боїться сама. Побудь поруч 30 секунд — навіть якщо навколо кружляють ТЦК.',
       steps: [
         { type: 'defend', at: 'coffee_prosp', dur: 30, label: 'Будь поруч з Катею, поки вона рахує касу' },
@@ -42704,21 +42916,21 @@ G.RU = {
       star3: 'noHide', place: 'square',
       win: ['Катя: «Ти стояв тут під ліхтарем, як мішень».', 'Катя: «Заради мене?»', 'Ти: «Ну… і заради кави».'],
       late: ['Катя зачинила кіоск сама.', 'Ти приніс їй ліхтарик.', 'Вона поцілувала тебе в щоку. Ліхтарик не знадобився.'] },
-    { tier: 4, title: 'Освідчення', short: 'Освідчення', weekday: 'Неділя', start: 20 * 60 + 40, slack: 22,
+    { weather: 'fall', tier: 4, title: 'Освідчення', short: 'Освідчення', weekday: 'Неділя', start: 20 * 60 + 40, slack: 22,
       brief: 'Ти вирішив: сьогодні. Троянди, свічки по парку — і питання, від якого страшніше, ніж від будь-якого буса.',
       steps: [
-        { type: 'hold', at: 'flowers_shop', label: 'Купи троянди', hold: 1.0, doing: 'Флорист: «Освідчення? Тоді — червоні».' },
+        { type: 'hold', at: 'flowers_shop', label: 'Купи троянди', hold: 1.0, bq: 'rose', doing: 'Флорист: «Освідчення? Тоді — червоні».' },
         { type: 'collect', center: 'park', n: 4, radius: 240, label: 'Розстав свічки в парку', item: 'page', names: ['Перша свічка', 'Друга свічка', 'Третя свічка', 'Остання свічка'] },
         { type: 'hold', at: 'fountain_sq', label: 'Освідчись Каті', hold: 3.0, doing: 'Встаєш на одне коліно… Катя: «ТАК!»' }],
       events: [{ type: 'blackout', at: [4, 8], chance: 1, dur: 70 }, { type: 'checkpoint', at: [14, 22], chance: 0.7 }],
       star3: 'noHit', place: 'square',
       win: ['Вона сказала «так».', 'Галина Степанівна по телефону: «НАРЕШТІ!»', 'Майор по рації: «Вітаю. Але бус — за планом».'],
       late: ['Свічки догоріли.', 'Катя сказала «так» при ліхтарику телефону.', 'Так навіть краще.'] },
-    { tier: 5, title: 'Наше весілля', short: 'Наше весілля', weekday: 'Субота', start: 10 * 60 + 0, slack: 30,
+    { weather: 'clear', tier: 5, title: 'Наше весілля', short: 'Наше весілля', weekday: 'Субота', start: 10 * 60 + 0, slack: 30,
       brief: 'Субота. Сьогодні весілля. Мама випрасувала сорочку, Вася тримає обручки, Катя вже біля церкви. Лишилось одне — дійти туди і не потрапити в бус. Майор на весілля не прийшов. Його хлопці — прийшли.',
       steps: [
         { type: 'hold', at: 'home', label: 'Мама поправляє тобі краватку', hold: 1.4, doing: 'Мама: «Обручки не загубив? Покажи! Ой, не показуй, ТЦК побачить».' },
-        { type: 'hold', at: 'flowers_shop', label: 'Забери букет для Каті', hold: 1.0, doing: 'Флорист: «Білі троянди. Щоб на фото гарно».' },
+        { type: 'hold', at: 'flowers_shop', label: 'Забери букет для Каті', hold: 1.0, bq: 'white', doing: 'Флорист: «Білі троянди. Щоб на фото гарно».' },
         { type: 'go', at: 'church_front', label: 'Біжи до церкви — Катя вже під аркою' },
         { type: 'hold', at: 'church_front', label: 'Скажи «так»', hold: 2.4, doing: 'Батюшка: «Чи береш ти…» — «ТАК!» Гості: «ГІРКО!»' }],
       events: [{ type: 'raid', at: [12, 22], chance: 1 }, { type: 'checkpoint', at: [30, 45], chance: 0.6 }],
@@ -43147,7 +43359,7 @@ G.RU = {
     { type: 'deliver', at: 'house1', label: 'Доставка → приватний сектор', tip: 25 },
     { type: 'hold', at: 'second', label: 'Купи светр у секонді', hold: 1.0 },
     { type: 'hold', at: 'icecream', label: 'Купи морозиво', hold: 0.8 },
-    { type: 'hold', at: 'flowers_kiosk', label: 'Купи квіти Каті', hold: 0.8 },
+    { type: 'hold', at: 'flowers_kiosk', label: 'Купи квіти Каті', hold: 0.8, bq: 'tulip' },
     { type: 'hold', at: 'keys', label: 'Зроби дублікат ключів', hold: 1.0 },
     { type: 'hold', at: 'press_prosp', label: 'Купи газету для діда', hold: 0.6 },
     { type: 'hold', at: 'bursa', label: 'Занеси довідку в бурсу', hold: 1.2 },
@@ -43276,7 +43488,7 @@ G.RU = {
     if (d.fixedDeadline) return d.fixedDeadline < st ? d.fixedDeadline + 1440 : d.fixedDeadline;
     const e = estimate(d);
     if (e == null) return st + ((G.cfg.DEADLINE_MIN || 9 * 60) - G.cfg.START_MIN);
-    return st + Math.ceil((e + (d.slack || 15)) / 5) * 5;
+    return st + Math.ceil((e * (d.weather === 'deep' && d.city !== 'lviv' ? 1.14 : 1) + (d.slack || 15)) / 5) * 5; // замети: бігти важче — і часу більше
   }
   // "ранку" / "дня" / "вечора" / "ночі"
   function dayPart(min) { const h = Math.floor(((min % 1440) + 1440) % 1440 / 60); return h >= 4 && h < 12 ? 'ранку' : h >= 12 && h < 17 ? 'дня' : h >= 17 && h < 23 ? 'вечора' : 'ночі'; }
@@ -43816,7 +44028,7 @@ G.RU = {
     if (!z || !z.target) return;
     const q = snap(z.target.x + 30, z.target.y + 34, 4);
     const g = new QuestNpc(q.x, q.y, 'man', { mark: '!', skin: 1 });
-    g.sk = 'sport'; g.fd = 'right'; g.ph = 1.1; g.lad = true;
+    g.sk = 'sport'; g.lk = 5; g.fd = 'right'; g.ph = 1.1; g.lad = true;
     const base = g.draw;
     if (G.brawl && G.brawl.drawLad) g.draw = function (ctx) {
       G.brawl.drawLad.call(this, ctx);
@@ -44120,6 +44332,45 @@ G.RU = {
       if (A.t > 2.2) goMini();
     }
   }
+  // ── поштомат у місії: екран, код, комірка відчиняється, коробка вилітає в руки ──
+  class ParcelFly extends G.Entity {
+    constructor(x, y, im) { super(x, y, 6, 2, 'decor'); this.body = 'manual'; this.im = im || null; this.x0 = x; this.y0 = y; this.t = 0; }
+    get shadow() { return false; }
+    update(dt) { this.t += dt; const p = G.player; if (p) { this.y = p.y + 2; this.x = p.x; } if (this.t > 1.5) this.alive = false; }
+    draw(ctx) {
+      const im = this.im || (G.itemArt && G.itemArt('box')), p = G.player; if (!im || !p) return;
+      const a = Math.min(1, Math.max(0, (this.t - 0.25) / 0.6)), e = a * a * (3 - 2 * a), up = this.t < 0.25 ? this.t * 4 : 1;
+      const x = Math.round(this.x0 + (p.x - this.x0) * e), y = Math.round(this.y0 - 6 * up + (p.y - 12 - this.y0 + 6) * e - Math.sin(a * Math.PI) * 24);
+      if (this.t < 1.1) ctx.drawImage(im, x - (im.width >> 1), y - (im.height >> 1));
+      if (this.t > 0.8) { const k = (this.t - 0.8) / 0.7, r = Math.round(6 + k * 14); ctx.fillStyle = k < 0.5 ? '#fff2a0' : '#f7c948'; for (let i = 0; i < 6; i++) { const g = i * 1.047; ctx.fillRect(x + Math.round(Math.cos(g) * r), y + Math.round(Math.sin(g) * r * 0.8), k < 0.6 ? 2 : 1, k < 0.6 ? 2 : 1); } }
+    }
+  }
+  function lockerTick(s, dt) {
+    if (s._lk === undefined) {
+      s._lk = null; const d = POI[s.at], q = poi(s.at); if (!d || d.prop !== 'np_locker' || !q || !G.lockerSpot) return;
+      let best = null, bd = 60; for (const p of G.world.props) if (p.kind === 'np_locker') { const m = Math.hypot((p.x + p.w / 2) * T - q.x, (p.y + p.h) * T - q.y); if (m < bd) { bd = m; best = p; } }
+      if (!best) return; s._lk = G.lockerSpot(best.x * T + 16, (best.y + best.h) * T); S.ents.push(s._lk); G.addEntity(s._lk);
+    }
+    const e = s._lk; if (!e) return;
+    e.vt = 1; e.k = Math.min(1, s.acc / (s.hold || 1)); e.on = s.acc > 0;
+    const n = Math.floor(e.k * 5); if (n > (e._n || 0)) sfx('type'); e._n = n;
+    if (s.done && !e.done) { e.done = true; e.on = false; e.vt = 900; sfx('unlock'); const f = new ParcelFly(e.sx + 9, e.sy - 10); S.ents.push(f); G.addEntity(f); }
+  }
+  // ── останній крок: ті, хто зустрічає у фіналі, вже стоять біля цілі (раніше мама бралась у мультику нізвідки) ──
+  const HOST_HI = { mama: 'Синку, ти де ходиш? Обід холоне!' };
+  function placeHosts(s) {
+    if (S.mode || S.meetNpc || !S.def || S.def.noFilm || !G.run || S.def.n !== G.run.day || !/^(go|hold|deliver|carry)$/.test(s.type) || s.who || s.npc || (G.coop && G.coop.inGame)) return;
+    const q = poi(s.at), C = G.cutscene && G.cutscene.endCast ? G.cutscene.endCast() : []; if (!q || !C.length) return;
+    if ((G.entities || []).some((e) => e instanceof QuestNpc && e.alive !== false && !e.lad && !e.cat && Math.hypot(e.x - q.x, e.y - q.y) < 90)) return; // тут уже хтось чекає
+    const tx = Math.floor(q.x / T), ty = Math.floor(q.y / T), P = [[1, 0], [-1, 0], [2, 0], [-2, 0], [1, 1], [-1, 1], [2, 1], [-2, 1], [3, 0], [-3, 0], [0, 2]]; S.meetNpc = [];
+    for (const c of C) {
+      const sp = String(c[2]).split(':'); if (sp[0] !== 'npc' || c[0].startsWith('vp_') || (S.friend && c[0] === 'vasya')) continue;
+      const k = P.findIndex((o) => npcSpotOk((tx + o[0]) * T + 8, (ty + o[1]) * T + 8)); if (k < 0) break;
+      const o = P.splice(k, 1)[0], n = new QuestNpc((tx + o[0]) * T + 8, (ty + o[1]) * T + 8, sp[1], { skin: +sp[2] || 0 });
+      n.home = { x: n.x, y: n.y }; n.host = c[0]; S.meetNpc.push(n); S.ents.push(n); G.addEntity(n);
+    }
+  }
+  function hostsTick() { const p = G.player; if (!p || !S.meetNpc) return; for (const n of S.meetNpc) if (!n.said && HOST_HI[n.host] && Math.hypot(n.x - p.x, n.y - p.y) < 110) { n.said = true; say(n, HOST_HI[n.host], 2400); } }
   function activate(i) {
     S.idx = i;
     const s = S.steps[i];
@@ -44166,6 +44417,7 @@ G.RU = {
     if (s.type === 'lure') { s.lastChase = -99; s.reT = 0; s.lost = 0; spawnPursuers(3, 150, 230, ['rude', 'polite', 'tired'], null, true); toast('Нехай тебе побачать — і біжи, щоб не відстали!', 2600); }
     if (s.type === 'escape') { s.calm = 0; s.t0 = S.t; s.tries = 0; s.retry = 7; s.chased = realChase(); if (!s.chased) { const lv = G.city === 'lviv'; spawnPursuers(lv ? 4 : 3, 130, 210, ['rude', 'sprinter', 'polite'], null, true); s.tries = lv ? 3 : 1; } } // Львів: один бус на очах і одразу погоня, без доспавну хвилями
     if (s.type === 'defend') { s.left = s.dur || 40; s.wave = 3; s.outT = 0; }
+    if (i === S.steps.length - 1) try { placeHosts(s); } catch (e) { console.error('hosts', e); }
     if (EXT[s.type] && EXT[s.type].start) { try { EXT[s.type].start(s, XAPI); } catch (e) { console.error('ext start', s.type, e); } }
     if (s.type === 'catch' && p && s.after) { s.wait = { x: p.x, y: p.y }; } // злодій вискочить, коли відійдеш на s.after px
     else if (s.type === 'catch' && p) spawnThief(s, p);
@@ -44189,6 +44441,10 @@ G.RU = {
     s.done = true;
     S.lastStepT = S.t;
     const p = G.player;
+    if (s.bq && p) { // квіти: флористка подає букет — він летить у руки й лишається там
+      S.bqAt = S.t; const q = poi(s.at), im = s.bq !== 'pin' && G.bouquet && G.bouquet.img(s.bq);
+      if (q && im) { const f = new ParcelFly(q.x, q.y - 14, im); S.ents.push(f); G.addEntity(f); }
+    }
     S.lastPt = p ? { x: p.x, y: p.y } : null;
     if (s.type === 'deliver') {
       S.deliveries++;
@@ -44218,7 +44474,7 @@ G.RU = {
     if (s.type === 'escape' || s.type === 'defend') squadsLeave();
     if (s.type === 'carry') { S.carried = true; if (!S.broken) toast((s.item || 'Вантаж') + ' донесено цілим!', 2200); }
     if (S.idx + 1 < S.steps.length) {
-      if (G.ui && G.ui.bigText && s.type !== 'deliver') G.ui.bigText('✓', 600, { size: 24, color: '#93c25b' });
+      if (G.ui && G.ui.bigText && s.type !== 'deliver' && !s._lk) G.ui.bigText('✓', 600, { size: 24, color: '#93c25b' });
       activate(S.idx + 1);
     } else finish();
   }
@@ -44511,6 +44767,8 @@ G.RU = {
     if (S.flash > 0) S.flash -= dt;
     if (G.story && G.story.update) G.story.update(dt); // round 14: рація Майора/Васі (72_cutscenes)
     for (const e of S.ents) if (e.alive) e.update(dt);
+    for (const q of S.steps) if (q._lk !== null && (q._lk || q === S.steps[S.idx]) && q.type === 'hold') lockerTick(q, dt);
+    hostsTick();
     updateEvents(dt);
     raidFxUpdate(dt);
     updateStrike();
@@ -44900,7 +45158,7 @@ G.RU = {
       const rx = 6 + pulse * 14, ry = 3 + pulse * 7;
       for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; ctx.fillRect(Math.round(tg.x + Math.cos(a) * rx), Math.round(tg.y + 2 + Math.sin(a) * ry), 1, 1); }
       ctx.restore();
-      const ax = Math.round(tg.x), ay = Math.round(tg.y - 30 + bob);
+      const ax = Math.round(tg.x), ay = Math.round(tg.y - 30 + bob - (s && s._lk ? 400 : 0)); // над поштоматом уже є коробка зі стрілкою
       ctx.fillStyle = '#1a0e20'; ctx.beginPath(); ctx.moveTo(ax - 6, ay - 1); ctx.lineTo(ax + 6, ay - 1); ctx.lineTo(ax, ay + 8); ctx.closePath(); ctx.fill();
       ctx.fillStyle = s && s.type === 'deliver' ? '#ef8a3b' : s && s.type === 'photo' ? '#8fc7e4' : '#f7c948';
       ctx.beginPath(); ctx.moveTo(ax - 4, ay); ctx.lineTo(ax + 4, ay); ctx.lineTo(ax, ay + 6); ctx.closePath(); ctx.fill();
@@ -45763,7 +46021,7 @@ G.RU = {
         const d = q && p ? Math.round(Math.hypot(q.x - p.x, q.y - p.y) / T) : 0;
         u.text(ctx, d + ' м', x, y, { size: 8, color: '#8c8494' });
       }
-      if (k > 0 && s.doing) {
+      if (k > 0 && s.doing && !s._lk) { // біля поштомата бульбашка закривала б комірку, що відчиняється
         // що відбувається — бульбашкою над гравцем
         if (G.ui && G.ui.bubble && (!s._said || G.realTime - s._said > 2.5)) { s._said = G.realTime; G.ui.bubble(p, s.doing, 2600, { style: 'think' }); }
       }
@@ -45891,6 +46149,7 @@ G.RU = {
     def, build, poi, routeSec, deadlineFor, startOf, dayPart, clock,
     get active() { return !!(S && S.inited && !S.done && G.run && !G.run.ended); },
     get state() { return S; },
+    bouquet(inRun) { if (!S || !S.steps || !G.run || (inRun && S.t - (S.bqAt || 0) < 0.85)) return null; let k = null; for (const s of S.steps) if (s.bq && s.done) k = s.bq; return k; },
     target, summary, update, drawWorld, drawHUD, drawFade, drawScreenFx, minimapMarks, shelters,
     forceEvent(type, dur) { if (S && S.inited) startEvent(type, dur); },
     completeStep() { if (S && S.inited) completeStep(); },
@@ -47935,6 +48194,9 @@ G.RU = {
       bar(-58);
     }
   }
+  // той самий поштомат із ВТЕЧІ для звичайних місій (82_missions сам оновлює й гасить)
+  G.lockerSpot = (x, y) => { const e = new SpotEnt('locker', x, y, 0); OBJT.splice(OBJT.indexOf(e), 1); return e; };
+  G.itemArt = (k) => itemSprite(k);
   // весілля, зірвані стенди не зникають на очах: лишаються, доки не вийдуть з кадру
   function leaveObj(v) {
     if (!v) return; const f = Object.assign({}, v, { ph: 0, prog: 0, mv: false, carried: false, ex: v.ex && v.ex.map ? v.ex.map((q) => (Array.isArray(q) ? q.slice() : q)) : v.ex });
@@ -50478,6 +50740,76 @@ G.RU = {
 })();
 
 
+/* ===== 84a_lads.js ===== */
+// 84a_lads — пацани з бурси та їхні мотоцикли, намальовані окремо (2026-12-26): раніше кепка малювалась поверх чужого
+// спрайта й висіла чорною лінією над зимовою шапкою. G.ladArt.lad({k,squat,sip}) / .bike(k) → canvas (дивляться праворуч).
+(function () {
+  'use strict';
+  const G = __g.G, INK = '#22142a', C = {};
+  const L = [
+    { top: '#23283a', tl: '#3c4560', td: '#161a28', st: '#f4f4f0', leg: '#23283a', hat: '#3a3440', hl: '#5c5462', hair: '#5a3a24', kind: 'cap' },
+    { top: '#a8283a', tl: '#d44c58', td: '#741828', st: '#f4f4f0', leg: '#2a2a36', hat: '#262b3a', hl: '#444c64', hair: '#2e2020', kind: 'beanie' },
+    { top: '#2f6a58', tl: '#4c9478', td: '#1e4a3e', st: '#ffd860', leg: '#34363f', hat: '#2f6a58', hl: '#4c9478', hair: '#c89048', kind: 'hood' },
+    { top: '#2c57a0', tl: '#4c80d0', td: '#1c3a70', st: '#f4f4f0', leg: '#2c57a0', hat: '#c8bca4', hl: '#e8dfc8', hair: '#40281c', kind: 'cap' },
+    { top: '#6a6e7c', tl: '#9298a8', td: '#464a58', st: '#e0402e', leg: '#23283a', hat: '#e0402e', hl: '#ff7a5a', hair: '#2e2020', kind: 'beanie' },
+    { top: '#6a3a86', tl: '#9660b4', td: '#46245c', st: '#f4f4f0', leg: '#23283a', hat: '#23283a', hl: '#444c64', hair: '#7a4a28', kind: 'cap' },
+  ];
+  function lad(o) {
+    const k = (o.k || 0) % L.length, key = 'l' + k + (o.squat ? 's' : '') + (o.sip ? 'p' : ''); if (C[key]) return C[key];
+    const A = G.kyivArt; if (!A || !A.Pix) return null;
+    const b = new A.Pix(22, 25), q = L[k], S = '#f2b890', SL = '#ffd4ac', SD = '#c8845f', y0 = o.squat ? 4 : 0, by = y0 + 12, hx = 5, hy = y0 + 4;
+    if (!o.squat) { // ноги: спортивки з лампасом, білі кросівки
+      b.r(6, 18, 3, 4, q.leg); b.r(10, 18, 3, 4, q.leg); b.vl(7, 18, 4, q.st); b.vl(9, 18, 4, INK);
+      b.r(6, 22, 4, 2, '#ffffff'); b.r(10, 22, 4, 2, '#ffffff'); b.hl(6, 23, 4, '#b8bcc8'); b.hl(10, 23, 4, '#b8bcc8'); b.p(9, 22, q.top); b.p(13, 22, q.top);
+    } else { // на кортах: коліна вперед, п'яти на землі
+      b.r(5, 20, 5, 3, q.leg); b.r(9, 18, 6, 3, q.leg); b.hl(9, 18, 6, q.tl); b.r(13, 20, 2, 3, q.leg); b.vl(13, 19, 3, q.st);
+      b.r(12, 22, 5, 2, '#ffffff'); b.hl(12, 23, 5, '#b8bcc8'); b.r(6, 22, 4, 2, '#ffffff'); b.hl(6, 23, 4, '#b8bcc8');
+    }
+    // куртка: світлий бік, комір, блискавка
+    b.r(5, by, 9, 6, q.top); b.vl(5, by, 6, q.td); b.hl(6, by, 7, q.tl); b.vl(13, by + 1, 5, q.st); b.hl(5, by + 5, 9, q.td);
+    // голова 9×8
+    b.r(hx, hy, 9, 8, S); b.r(hx, hy, 4, 6, q.hair); b.r(hx + 4, hy, 2, 2, q.hair); b.hl(hx + 5, hy + 3, 3, SL); b.r(hx + 3, hy + 3, 2, 2, S); b.p(hx + 3, hy + 4, SD);
+    b.hl(hx + 1, hy + 7, 8, SD); b.r(hx, hy + 6, 2, 1, SD); b.r(hx + 6, hy + 3, 1, 2, INK); b.p(hx + 9, hy + 4, S); b.p(hx + 9, hy + 5, SD);
+    if (!o.sip) b.hl(hx + 6, hy + 6, 2, '#a04a40');
+    if (q.kind === 'cap') { b.r(hx - 1, hy - 1, 9, 3, q.hat); b.hl(hx, hy - 2, 7, q.hl); b.hl(hx, hy - 1, 4, q.hl); b.r(hx + 7, hy + 1, 4, 1, q.hat); b.hl(hx + 7, hy, 3, q.hl); } // вісімка з козирком
+    else if (q.kind === 'beanie') { b.r(hx - 1, hy - 1, 10, 2, q.hat); b.hl(hx, hy - 2, 8, q.hat); b.hl(hx + 1, hy - 2, 5, q.hl); for (let i = 0; i < 10; i++) b.p(hx - 1 + i, hy + 1, i & 1 ? q.hat : q.hl); }
+    else { b.r(hx - 1, hy - 1, 7, 9, q.hat); b.hl(hx, hy - 2, 7, q.hl); b.vl(hx - 1, hy, 6, q.hl); b.r(hx + 6, hy - 1, 2, 1, q.hat); b.vl(hx + 5, hy, 7, q.td); b.hl(hx + 6, hy, 2, q.hair); b.r(hx + 6, hy + 1, 2, 1, q.hair); } // капюшон
+    // рука з банкою
+    const can = (x, y) => { b.r(x, y, 2, 4, '#15151c'); b.hl(x, y, 2, '#d8dce8'); b.p(x, y + 2, '#e0402e'); b.p(x + 1, y + 2, '#e0402e'); };
+    if (o.sip) { b.r(8, by + 1, 3, 2, q.tl); b.r(11, by, 3, 2, q.tl); b.r(13, by - 2, 2, 3, q.top); can(15, hy + 4); b.r(14, hy + 6, 2, 2, S); }
+    else { b.r(8, by + 1, 2, 3, q.tl); b.r(9, by + 3, 4, 2, q.tl); can(15, by + 1); b.r(13, by + 3, 2, 2, S); }
+    b.outline(INK);
+    return (C[key] = b.canvas());
+  }
+  const B = [{ c: '#d8302a', l: '#ff7a62', d: '#8c1820', s: '#fff0d8' }, { c: '#2a68d8', l: '#7ab4ff', d: '#183c90', s: '#fff0d8' }];
+  function bike(k) {
+    k = (k || 0) % B.length; const win = !!G.cfg.WINTER, key = 'b' + k + win; if (C[key]) return C[key];
+    const A = G.kyivArt; if (!A || !A.Pix) return null;
+    const b = new A.Pix(36, 24), q = B[k];
+    const wheel = (x, y) => { b.ell(x + 0.5, y + 0.5, 5.4, 5.4, '#1c1a22'); b.ell(x + 0.5, y + 0.5, 3.8, 3.8, '#9c9eac'); b.ell(x + 0.5, y + 0.5, 3, 3, '#2c2a34'); b.line(x - 2, y - 2, x + 2, y + 2, '#b4b8c6'); b.line(x - 2, y + 2, x + 2, y - 2, '#b4b8c6'); b.r(x, y, 1, 1, '#ffffff'); b.p(x - 3, y - 4, '#5c5a68'); b.p(x - 4, y - 3, '#5c5a68'); };
+    wheel(7, 17); wheel(28, 17);
+    // рама, двигун з ребрами
+    b.line(7, 17, 15, 15, '#a8acba'); b.hl(14, 19, 8, '#3c3a46'); b.line(23, 9, 20, 18, '#3c3a46');
+    b.r(14, 13, 7, 6, '#6a6e7c'); for (let y = 13; y < 19; y += 2) b.hl(14, y, 7, '#b4b8c6'); b.r(17, 16, 3, 3, '#8c8e9c'); b.p(18, 17, '#ffffff');
+    // вихлоп
+    b.line(19, 19, 13, 20, '#c8ccd8'); b.r(3, 19, 11, 2, '#dfe3ee'); b.hl(3, 20, 11, '#7c8090'); b.vl(3, 19, 2, '#2c2a34');
+    // вилка, крило
+    b.line(25, 7, 28, 17, '#dfe3ee'); b.line(26, 7, 29, 17, '#7c8090'); b.hl(25, 11, 7, q.l); b.hl(26, 12, 7, q.c);
+    // хвіст, сидіння, бак
+    b.r(3, 10, 8, 2, q.c); b.hl(3, 10, 7, q.l); b.r(1, 10, 2, 2, '#ff5040'); b.r(7, 12, 6, 2, q.d);
+    b.r(6, 7, 10, 3, '#221c26'); b.hl(6, 7, 9, '#4c4654'); b.r(4, 8, 3, 1, '#221c26');
+    b.r(15, 7, 9, 5, q.c); b.hl(16, 6, 6, q.l); b.r(16, 7, 3, 2, q.l); b.hl(15, 11, 9, q.d); b.vl(23, 8, 4, q.d); b.hl(17, 9, 5, q.s);
+    // кермо, фара, скло, дзеркало
+    b.r(24, 4, 2, 4, '#2c2a34'); b.line(20, 3, 25, 4, '#2c2a34'); b.r(19, 3, 2, 1, '#221c26'); b.r(26, 5, 4, 4, q.c); b.hl(26, 5, 3, q.l); b.r(28, 6, 2, 2, '#fff4b8'); b.p(29, 6, '#ffffff'); b.p(26, 2, '#a8dcf0'); b.p(26, 3, '#a8dcf0'); b.p(27, 4, '#a8dcf0'); b.p(27, 3, '#e8f8ff'); b.r(22, 1, 2, 1, '#c8ccd8'); b.p(23, 2, '#2c2a34');
+    b.line(13, 19, 11, 22, '#a8acba');
+    if (win) { b.hl(7, 6, 7, '#ffffff'); b.hl(17, 5, 3, '#ffffff'); b.hl(4, 9, 2, '#ffffff'); }
+    b.outline(INK);
+    return (C[key] = b.canvas());
+  }
+  G.ladArt = { lad, bike };
+})();
+
+
 /* ===== 84_brawl.js ===== */
 // 84_brawl.js — Round 22: живіша погоня.
 // G.brawl.grab      — поточний захват (null | {t, T, need, taps, dmg, t0, net}); під час захвату гравець стоїть і тапає УДАР
@@ -50804,34 +51136,19 @@ G.RU = {
   // ─── Пацани біля бурси: стоять, п'ють рево, поруч — їхні мопеди; ТЦК ставлять підніжку ───
   const LAD_LINES = ['Рево будеш?', 'Брат, ти з якого району?', 'Чьо такий бистрий?', 'ТЦК? Не, не бачили.', 'Ще по одній — і на пару.', 'Насіння будеш?', 'Стипендії нема, зате рево є.', 'Скинемось на рево?'];
   const LAD_SPOTS = [[46, 12, 0], [64, 8, 1], [84, 14, 0], [54, 30, 1], [74, 34, 0]];
-  function drawLad(ctx) {
-    const n = this, img = G.sprites.get('player', { skin: n.sk, dir: n.fd, frame: 0 });
-    if (!img) return;
-    const w = img.width, h = img.height, x = Math.round(n.x - w / 2), y = Math.round(n.y + 4 - h);
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(Math.round(n.x), Math.round(n.y + 3), 7, 3, 0, 0, Math.PI * 2); ctx.fill();
-    if (n.squat) { // на кортах: верх цілий, ноги стиснуті
-      const k = Math.round(h * 0.62);
-      ctx.drawImage(img, 0, 0, w, k, x, y + 7, w, k);
-      ctx.drawImage(img, 0, k, w, h - k, x - 2, y + 7 + k, w + 4, h - k - 7);
-    } else ctx.drawImage(img, x, y);
-    // банка рево: час від часу підносить до рота
-    const sip = Math.sin(G.realTime * 1.1 + (n.ph || 0)) > 0.55, side = n.fd === 'left' ? -1 : 1, cx = Math.round(n.x) + side * 6, cy = y + (n.squat ? 7 : 0) + (sip ? 5 : 13);
-    ctx.fillStyle = '#121216'; ctx.fillRect(cx - 1, cy, 4, 6); ctx.fillStyle = '#3a3a44'; ctx.fillRect(cx, cy + 1, 1, 4); ctx.fillStyle = '#c8ccd4'; ctx.fillRect(cx - 1, cy, 4, 1); // чорна банка рево
-    const hy = y + (n.squat ? 7 : 0); // кепка
-    ctx.fillStyle = '#17161c'; ctx.fillRect(x + Math.floor(w / 2) - 5, hy + 1, 10, 4); ctx.fillRect(x + Math.floor(w / 2) + (n.fd === 'left' ? -8 : 3), hy + 4, 5, 2);
+  function drawLad(ctx) { // свої спрайти (84a_lads): спортивки, кепки, банка рево
+    const n = this, sip = Math.sin(G.realTime * 1.1 + (n.ph || 0)) > 0.55;
+    const img = G.ladArt && G.ladArt.lad({ k: n.lk == null ? 3 : n.lk, squat: n.squat, sip }); if (!img) return;
+    const x = Math.round(n.x), y = Math.round(n.y);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y + 3, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.translate(x, y + 5 - img.height); if (n.fd === 'left') ctx.scale(-1, 1); ctx.drawImage(img, -10, 0); ctx.restore();
   }
-  // припаркований мопед (без звуку й руху): колеса, корпус, сидіння, фара; колір — свій у кожного
+  // припаркований мотоцикл (без звуку й руху), колір — свій у кожного
   function drawMoped(ctx) {
-    const n = this, x = Math.round(n.x), y = Math.round(n.y), L = n.faceL ? -1 : 1, C = n.col || ['#d8302a', '#a81e1a', '#ff6a5a'];
-    const R2 = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(x + (L > 0 ? a : -a - w), y + b, w, h); };
-    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(x, y + 4, 15, 3, 0, 0, Math.PI * 2); ctx.fill();
-    R2('#1a1418', -12, -2, 7, 7); R2('#3a3438', -11, -1, 5, 5); R2('#9a9aa4', -9, 1, 1, 1);   // заднє колесо
-    R2('#1a1418', 6, -2, 7, 7); R2('#3a3438', 7, -1, 5, 5); R2('#9a9aa4', 9, 1, 1, 1);        // переднє колесо
-    R2(C[1], -10, -6, 14, 5); R2(C[0], -10, -7, 13, 3); R2(C[2], -9, -7, 8, 1);                // корпус
-    R2('#17161c', -9, -10, 8, 3); R2('#2a2830', -9, -10, 8, 1);                                  // сидіння
-    R2('#5a5a6a', 5, -12, 2, 8); R2('#2a2830', 3, -13, 6, 2);                                    // кермо
-    R2(C[0], 6, -9, 4, 3); R2('#fff4c0', 9, -9, 2, 2);                                           // передок і фара
-    R2('#9a9aa4', -13, 1, 3, 1);                                                                 // вихлопна труба
+    const n = this, img = G.ladArt && G.ladArt.bike(n.bk || 0); if (!img) return;
+    const x = Math.round(n.x), y = Math.round(n.y);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(x, y + 4, 16, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.translate(x, y + 5 - img.height); if (n.faceL) ctx.scale(-1, 1); ctx.drawImage(img, -18, 0); ctx.restore();
   }
   B.drawLad = drawLad;
   function updateLads(dt, p) {
@@ -50847,14 +51164,14 @@ G.RU = {
           for (let k = 0; k < 6 && !ok(x, y); k++) { x += 8; y += 4; }
           if (!ok(x, y) || B.lads.some((o) => Math.hypot(o.x - x, o.y - y) < 12)) return;
           const n = G.npcs.spawn('man', x, y, 'idle'); if (!n) return;
-          n.lad = true; n.ph = i * 2.3; n.sk = skins[i]; n.fd = i % 2 ? 'left' : 'right'; n.squat = !!q[2]; n.draw = drawLad; n.update = function () {}; B.lads.push(n);
+          n.lad = true; n.ph = i * 2.3; n.sk = skins[i]; n.lk = i; n.fd = i % 2 ? 'left' : 'right'; n.squat = !!q[2]; n.draw = drawLad; n.update = function () {}; B.lads.push(n);
         });
         // поруч — двоє припаркованих мопедів (тихо стоять, не газують)
-        [[100, 22, false, ['#d8302a', '#a81e1a', '#ff6a5a']], [104, 40, true, ['#2a6ae8', '#1a4ab8', '#7aa8ff']]].forEach((q) => {
+        [[116, 16, false, 0], [112, 42, true, 1]].forEach((q) => {
           let x = tx + q[0], y = ty + q[1];
           for (let k = 0; k < 6 && !ok(x, y); k++) { x += 8; y += 4; }
           if (!ok(x, y)) return;
-          const m = G.npcs.spawn('man', x, y, 'idle'); if (m) { m.lad = true; m.faceL = q[2]; m.col = q[3]; m.draw = drawMoped; m.update = function () {}; }
+          const m = G.npcs.spawn('man', x, y, 'idle'); if (m) { m.lad = true; m.faceL = q[2]; m.bk = q[3]; m.draw = drawMoped; m.update = function () {}; }
         });
       }
     }
@@ -67054,6 +67371,7 @@ Object.assign(G.RU, {
   'Онлайн-ігри для тебе закриті, а твої рекорди прибрано з таблиці. Решта гри працює.': 'Онлайн-игры для тебя закрыты, а твои рекорды убраны из таблицы. Остальная игра работает.',
   'Це помилка? Напиши в підтримку й надішли свій код:': 'Это ошибка? Напиши в поддержку и пришли свой код:',
   'Оскаржити': 'Обжаловать',
+  'Синку, ти де ходиш? Обід холоне!': 'Сынок, ты где ходишь? Обед стынет!',
   'ПЕРЕМОЖИ БОСА': 'ПОБЕДИ БОССА',
   'ДІЙДИ ДО': 'ДОЙДИ ДО',
   'ТОЧКИ': 'ТОЧКИ',
