@@ -11779,10 +11779,9 @@ G.RU = {
   };
   R.slide_door = (v, t) => {
     const d = 0.55;
-    const n = noise(t, d), bf = filt('bandpass', 500, 2.5), g = gain(0);
-    bf.frequency.exponentialRampToValueAtTime(1500, t + d);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.35, t + 0.06);
-    g.gain.setValueAtTime(0.35, t + d - 0.08); g.gain.linearRampToValueAtTime(0, t + d);
+    const n = noise(t, d), bf = filt('bandpass', 420, 0.8), g = gain(0); // рівний глухий шурхіт: без «віу» знизу вгору (юзер 2026-12-26)
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.2, t + 0.06);
+    g.gain.setValueAtTime(0.2, t + d - 0.08); g.gain.linearRampToValueAtTime(0, t + d);
     chain(n, bf, g, v.out);
     const r = osc('square', 38, t), rf = filt('lowpass', 280), rg = gain(0);
     rg.gain.setValueAtTime(0, t); rg.gain.linearRampToValueAtTime(0.12, t + 0.05); rg.gain.linearRampToValueAtTime(0, t + d);
@@ -29350,12 +29349,19 @@ G.RU = {
     inJunction() { const R = roads(); return !!(R && R.nodes.some((n) => !n.edge && Math.abs(this.x - n.x) * 2 < this.w + 64 && Math.abs(this.y - n.y) * 2 < this.h + 64)); }
     // round 10: бус у кадрі, двері видно (не біля краю, не під HUD)
     // anyDoor — завдання «заведи погоню»: бус уже поруч — виходять, навіть якщо двері біля самого краю екрана
-    doorNear() { const p = P(); return !!(this.anyDoor && p && Math.hypot(p.x - this.x, p.y - this.y) < 170); }
+    // ВТЕЧА: бус з екіпажем стоїть поруч > 2.5 с, а дверей у кадрі не видно (край мапи, двір, черга) — все одно виходять (юзер 2026-12-26: у кутку мапи ТЦК не виходили зовсім)
+    stuckNear() { return (this.nearT || 0) > 2.5; }
+    nearTick(dt) {
+      const p = P(), k = modeOn() && this.crew + this.dropQueue > 0 && this.speed < 1 && (this.mode === 'yard' || this.mode === 'drop') && !!(G.tck && G.tck.chaseActive) && p && !p.hidden && !p.riding && (this.mode === 'yard' || !this.inJunction()) && Math.hypot(p.x - this.x, p.y - this.y) < 300;
+      this.nearT = k ? (this.nearT || 0) + dt : 0;
+    }
+    doorNear() { const p = P(); return !!(this.stuckNear() || (this.anyDoor && p && Math.hypot(p.x - this.x, p.y - this.y) < 170)); }
     doorVisible(m) { if (this.doorNear()) return true; const d = this.doorPoint(); return inCam(this.x, this.y, 4) && viewOk(d.x, d.y, m); }
     // можна висаджувати тут і зараз: стоїть (не в коробці перехрестя / на зебрі), двері на екрані
     // round 12: і не в черзі за машиною / біля стоп-лінії (там стоянка блокує смугу без можливості обгону)
     canDropHere() {
       if (!(this.speed < 1 && !this.C && this.doorVisible())) return false;
+      if (this.stuckNear()) return true;
       // round 13: ВТЕЧА — гравець поруч: висадити просто тут (навіть у черзі чи перед стоп-лінією — це 1–2 с)
       const pn = P(), dpn = pn ? Math.hypot(pn.x - this.x, pn.y - this.y) : 1e9;
       const near = modeOn() && pn && (dpn < 260 || ((this.sqStuckT || 0) > 1.5 && dpn < 460)); // застряг у черзі на очах — теж висаджує
@@ -29460,9 +29466,18 @@ G.RU = {
     }
 
     // висадити n ТЦК (по одному)
+    // ліміт ТЦК на вулиці вибрано (ВТЕЧА, зазвичай під час боса) — випускати нікого
+    capFull() {
+      const capM = modeOn() && G.run && G.run.mission && G.run.mission.tckCap;
+      if (!capM || (this.mode === 'post' && this.post) || !G.tck || !G.tck.list || (this.onCrew && this.onCrew.force && this.onCrew.force())) return false;
+      let alive = 0; for (const t of G.tck.list) if (t.alive && !t.ko) alive++;
+      const full = G.coop && G.coop.dropFull ? G.coop.dropFull(alive, capM) : null; // онлайн: ліміт — на кожного гравця окремо
+      return full == null ? alive >= capM : full;
+    }
     queueDrop(n) {
       n = Math.min(n, this.crew);
       if (n <= 0) return 0;
+      if (!this.doorOpen && this.capFull()) return 0; // двері не смикаємо: раніше бус відчиняв і зачиняв їх по колу («віу-віу» всю битву з босом)
       this.dropQueue += n;
       this.crew -= n;
       if (!this.doorOpen) { this.doorOpen = true; doorSfx(this, { x: this.x, y: this.y }); }
@@ -29486,12 +29501,7 @@ G.RU = {
             this.crew += this.dropQueue + 1; // запас 8 px: камера (look-ahead) ще посунеться за цей кадр
             this.dropQueue = 0; this.closeT = 0.5; this._dropped = false; return; }
           // Round 20: ВТЕЧА/щоденна — ліміт ТЦК на вулиці одночасно (mission.tckCap); решта лишається в бусі
-          const capM = modeOn() && G.run && G.run.mission && G.run.mission.tckCap;
-          if (!post && capM && !bossIn && G.tck && G.tck.list) {
-            let alive = 0; for (const t of G.tck.list) if (t.alive && !t.ko) alive++;
-            const full = G.coop && G.coop.dropFull ? G.coop.dropFull(alive, capM) : null; // онлайн: ліміт — на кожного гравця окремо
-            if (full == null ? alive >= capM : full) { this.crew += this.dropQueue + 1; this.dropQueue = 0; this.closeT = 0.5; return; }
-          }
+          if (this.capFull()) { this.crew += this.dropQueue + 1; this.dropQueue = 0; this.closeT = 0.5; return; }
           const types = this.crewTypes && this.crewTypes.length ? [this.crewTypes.shift()] : null;
           if (G.tck && G.tck.spawnGroup) {
             const k = this.dropped = (this.dropped || 0) + 1;
@@ -29525,6 +29535,7 @@ G.RU = {
         }
       }
       this.hardBrake = modeOn() && this.mode === 'drop' && !!(this.dropSpot && this.dropSpot.quick);
+      this.nearTick(dt);
       this._update(dt);
       if (!this.alive) { NAV().releaseAll(this); return; }
       // застряг у погоні за машинами > 3 с — висадити екіпаж пішки
@@ -35503,7 +35514,7 @@ G.RU = {
   };
   const KIOSK_Z = { kiosk_coffee: 1, kiosk_ice: 1 };
   // Київ: остання ціль місії → фон фіналу (null — лишити зону місії) і підпис
-  const KY_FIN = { coffee_sq: ['kiosk_coffee', 'Кава у сквері'], coffee_prosp: ['kiosk_coffee', 'Кіоск «Кава»'], icecream: ['kiosk_ice', 'Морозиво в парку'], t_m1: [null, '16-поверхівка діда'] };
+  const KY_FIN = { metroA: [null, 'Метро «Спальна»'], metroB: [null, 'Метро «Хрещатик»'], coffee_sq: ['kiosk_coffee', 'Кава у сквері'], coffee_prosp: ['kiosk_coffee', 'Кіоск «Кава»'], icecream: ['kiosk_ice', 'Морозиво в парку'], t_m1: [null, '16-поверхівка діда'] };
   function streetLayer(zone, place, tod) {
     const village = zone === 'mother_in_law' || zone === 'lv_house';
     const T = EXT_TARGET[zone] || EXT_TARGET.generic;
@@ -35857,9 +35868,10 @@ G.RU = {
       if (Math.floor(c.T * 1.1) % 2) { ctx.fillStyle = '#ff4030'; ctx.fillRect(150, 37, 1, 1); ctx.globalCompositeOperation = 'lighter'; spot(ctx, '#ff3020', 150.5, 37.5, 9, 9, 0.6); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
     }
     for (const cl of S.clouds) { const im = cloudBuf(cl.i, late, tod.key); if (im) { ctx.globalAlpha = tod.ph === 'night' ? 0.6 : 1; ctx.drawImage(im, Math.round(cl.x), cl.y); ctx.globalAlpha = 1; } }
+    if (c.wx && c.wx.sky > 0) { ctx.globalAlpha = c.wx.sky; ctx.fillStyle = night ? '#1b2440' : tod.ph === 'day' ? '#b4bfce' : '#a89cb0'; ctx.fillRect(0, 0, EX.W, EX.H); ctx.globalAlpha = 1; } // хмарне небо
     if (st.cv) ctx.drawImage(st.cv, 0, 0);
     // довгі тіні: увечері сонце справа (тіні вліво), зранку — зліва (вправо)
-    const shDir = tod.ph === 'eve' ? -1 : tod.ph === 'dawn' && tod.m >= 372 ? 1 : 0, shLen = tod.ph === 'eve' ? 1.5 : 1.7;
+    const shDir = c.wx && c.wx.sky > 0.5 ? 0 : tod.ph === 'eve' ? -1 : tod.ph === 'dawn' && tod.m >= 372 ? 1 : 0, shLen = tod.ph === 'eve' ? 1.5 : 1.7;
     const fr = frontLayer(c.zone);
     if (shDir && !st.village) { // дерева, ліхтарі, урна переднього плану
       if (c.zone !== 'lv_cemetery' && c.zone !== 'lv_garages') for (const tx of [14, 226]) longShadow(ctx, tx, EX.curb + 1, 58, 4, 22, shDir, shLen, 0.5);
@@ -36003,7 +36015,8 @@ G.RU = {
       else gradeAt(ctx, c, { vignette: tod.dark ? 0.95 : 0.75 });
     }
     if (late && tod.ph === 'day') { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#d4d8e4'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
-    if (WIN && G.winter && G.winter.drawSnow) G.winter.drawSnow(ctx, 0.55, { cam: false, bliz: 0 });
+    if (c.wx) G.weather.filmFx(ctx, c.wx, h.x * EXT_S, h.feet * EXT_S, night ? 1 : 0);
+    else if (WIN && G.winter && G.winter.drawSnow) G.winter.drawSnow(ctx, 0.55, { cam: false, bliz: 0 });
   }
   function tw0(T) { return T.spr ? (T.spr.w || 8) * 16 : 0; }
   // G.lighting.grade у "ігровому" режимі (без opts.warm) — рахує пору доби з G.time; підставляємо час прибуття
@@ -36173,8 +36186,8 @@ G.RU = {
       b.rect(6, 12, 30, 32, '#f8f4ec'); band(b, 8, 14, 26, 28, WINSKY[ph] || WINSKY.day);
       const dk = ph === 'night' || ph === 'dusk';
       if (dk) { for (let k = 0; k < 9; k++) b.p(9 + ((hh(k, 1, 61) * 24) | 0), 15 + ((hh(k, 2, 61) * 12) | 0), k & 1 ? '#c8d0f0' : '#ffffff'); if (ph === 'night') { b.ell(14, 18, 2.5, 2.5, '#f4f0d8'); b.p(15, 17, '#fffbe8'); } }
-      const lf = dk ? ['#1a2a2a', '#24382e', '#3a2028'] : ph === 'eve' ? ['#6a7a3a', '#8a9a46', '#c8443a'] : ph === 'dawn' ? ['#5a6a5a', '#7a8a6a', '#b84a4a'] : ['#5e9846', '#7ab84e', '#d8443a'];
-      b.ell(26, 30, 8, 7, lf[0]); b.ell(24, 28, 5, 4, lf[1]); b.p(23, 31, lf[2]); b.p(28, 27, lf[2]); b.p(27, 33, lf[2]);
+      const lf = WIN ? (dk ? ['#3a4666', '#5a6a90', '#5a6a90'] : ph === 'day' ? ['#b4c4d8', '#f4f8ff', '#d8443a'] : ['#a89ab8', '#e8dcec', '#c8443a']) : dk ? ['#1a2a2a', '#24382e', '#3a2028'] : ph === 'eve' ? ['#6a7a3a', '#8a9a46', '#c8443a'] : ph === 'dawn' ? ['#5a6a5a', '#7a8a6a', '#b84a4a'] : ['#5e9846', '#7ab84e', '#d8443a'];
+      b.ell(26, 30, 8, 7, lf[0]); b.ell(24, 28, 5, 4, lf[1]); b.p(23, 31, lf[2]); b.p(28, 27, lf[2]); b.p(27, 33, lf[2]); if (WIN) { b.rect(8, 37, 26, 5, dk ? '#4a5880' : '#e4ecf6'); b.hl(8, 37, 26, dk ? '#6a7aa4' : '#ffffff'); } // зима за вікном: сніг у саду
       if (dk && !tk.endsWith('B')) { b.rect(30, 36, 3, 2, '#ffc870'); b.rect(10, 37, 2, 2, '#ffc870'); } // вікна сусідів за садом
       b.vl(21, 14, 28, '#f8f4ec'); b.hl(8, 26, 26, '#f8f4ec');
       for (let y = 13; y < 44; y++) for (const x0 of [7, 28]) for (let x = x0; x < x0 + 7; x++) b.p(x, y, (x & 1) ? '#fbf8f2' : '#e8e0d2', 0.9);
@@ -36802,6 +36815,7 @@ G.RU = {
         c.ending = endingData(late ? 'late_win' : 'win', custom);
         c.place = (custom && custom.place) || kyPlace || c.ending.placeLabel || m.placeLabel || m.targetLabel || 'Колл-центр';
         c.arrive = typeof G.time === 'number' ? G.time : null;
+        c.wx = WIN && G.weather && G.weather.film ? G.weather.film(m) : null; // мультик продовжує погоду місії
         const bo = custom && custom.blackout != null ? custom.blackout : (G.lighting && G.lighting.blackout > 0.5);
         c.tod = endTod(c.arrive, bo);
         const tm = c.arrive != null && G.util.fmtTime ? G.util.fmtTime(c.arrive) : null;
@@ -42871,7 +42885,7 @@ G.RU = {
       brief: 'Справжнє побачення з Катею. Квіти, сквер, розмова. ТЦК — вистачить, сьогодні головне — не бовкнути дурницю.',
       steps: [
         { type: 'hold', at: 'flowers_kiosk', label: 'Купи Каті тюльпани', hold: 0.8, bq: 'tulip', doing: 'Не хризантеми. ТОЧНО не хризантеми.' },
-        { type: 'go', at: 'coffee_sq', label: 'Зустрінь Катю в сквері' },
+        { type: 'go', at: 'coffee_sq', host: 'katya', label: 'Зустрінь Катю в сквері' },
         { type: 'mini', game: 'date', at: 'fountain_sq', label: 'Розмова біля фонтану: не бовкни дурницю' }],
       events: [{ type: 'checkpoint', at: [6, 12], chance: 0.6 }],
       star3: 'clean', place: 'square',
@@ -44358,16 +44372,32 @@ G.RU = {
   }
   // ── останній крок: ті, хто зустрічає у фіналі, вже стоять біля цілі (раніше мама бралась у мультику нізвідки) ──
   const HOST_HI = { mama: 'Синку, ти де ходиш? Обід холоне!' };
+  // вільне місце біля цілі: спершу ідеальне (не під деревом, не край дороги), тоді — хоч якесь пішохідне
+  function hostSpot(q, used) {
+    const tx = Math.floor(q.x / T), ty = Math.floor(q.y / T), P = [[1, 0], [-1, 0], [2, 0], [-2, 0], [1, 1], [-1, 1], [2, 1], [-2, 1], [3, 0], [-3, 0], [0, 2], [2, 2], [-2, 2]];
+    const walk = (x, y) => { const W = G.world, k = W.typeAt ? W.typeAt(x, y) : ''; return W.isWalkable(Math.floor(x / T), Math.floor(y / T)) && !G.physics.rectSolid(x, y, 8, 6) && k !== 'road' && k !== 'crosswalk' && k !== 'rails'; };
+    for (const ok of [npcSpotOk, (x, y) => walk(x, y) && openSpot(x, y), walk]) for (const o of P) {
+      const x = (tx + o[0]) * T + 8, y = (ty + o[1]) * T + 8; if (used.some((u) => Math.hypot(u.x - x, u.y - y) < 12) || !ok(x, y)) continue; return { x, y };
+    }
+    return null;
+  }
+  function addHost(c, p, follow) {
+    const sp = String(c[2]).split(':'), n = new QuestNpc(p.x, p.y, sp[1], { skin: +sp[2] || 0, follow });
+    n.home = { x: n.x, y: n.y }; n.host = c[0]; S.ents.push(n); G.addEntity(n); return n;
+  }
+  // люди з фінального мультика стоять біля цілі ще ДО приходу гравця (щойно лишилась тільки ця ціль), а не зʼявляються перед носом
   function placeHosts(s) {
-    if (S.mode || S.meetNpc || !S.def || S.def.noFilm || !G.run || S.def.n !== G.run.day || !/^(go|hold|deliver|carry)$/.test(s.type) || s.who || s.npc || (G.coop && G.coop.inGame)) return;
-    const q = poi(s.at), C = G.cutscene && G.cutscene.endCast ? G.cutscene.endCast() : []; if (!q || !C.length) return;
-    if ((G.entities || []).some((e) => e instanceof QuestNpc && e.alive !== false && !e.lad && !e.cat && Math.hypot(e.x - q.x, e.y - q.y) < 90)) return; // тут уже хтось чекає
-    const tx = Math.floor(q.x / T), ty = Math.floor(q.y / T), P = [[1, 0], [-1, 0], [2, 0], [-2, 0], [1, 1], [-1, 1], [2, 1], [-2, 1], [3, 0], [-3, 0], [0, 2]]; S.meetNpc = [];
+    if (S.mode || !S.def || S.def.noFilm || !G.run || S.def.n !== G.run.day || (G.coop && G.coop.inGame)) return;
+    if (S.hostWalk) { S.hostWalk.following = true; S.hostWalk = null; } // далі йде поруч
+    const C = G.cutscene && G.cutscene.endCast ? G.cutscene.endCast() : [], q = s.at && poi(s.at); if (!q || !C.length || S.meetNpc) return;
+    if (s.host) { const c = C.find((k) => k[0] === s.host), p = c && hostSpot(q, []); if (p) { S.hostWalk = addHost(c, p, true); S.meetNpc = [S.hostWalk]; } return; }
+    if (!/^(go|hold|deliver|carry|stealth|mini|defend)$/.test(s.type) || s.who || s.npc || S.steps.slice(S.idx).some((k) => k.at !== s.at || k.who || k.npc)) return;
+    S.meetNpc = [];
     for (const c of C) {
       const sp = String(c[2]).split(':'); if (sp[0] !== 'npc' || c[0].startsWith('vp_') || (S.friend && c[0] === 'vasya')) continue;
-      const k = P.findIndex((o) => npcSpotOk((tx + o[0]) * T + 8, (ty + o[1]) * T + 8)); if (k < 0) break;
-      const o = P.splice(k, 1)[0], n = new QuestNpc((tx + o[0]) * T + 8, (ty + o[1]) * T + 8, sp[1], { skin: +sp[2] || 0 });
-      n.home = { x: n.x, y: n.y }; n.host = c[0]; S.meetNpc.push(n); S.ents.push(n); G.addEntity(n);
+      if ((G.entities || []).some((e) => e instanceof QuestNpc && e.alive !== false && !e.host && e.variant === sp[1] && Math.hypot(e.x - q.x, e.y - q.y) < 90)) continue; // ця людина тут уже стоїть
+      if (sp[1] === 'priest' && S.priest && Math.hypot(S.priest.x - q.x, S.priest.y - q.y) < 160) continue;
+      const p = hostSpot(q, S.meetNpc); if (p) S.meetNpc.push(addHost(c, p));
     }
   }
   function hostsTick() { const p = G.player; if (!p || !S.meetNpc) return; for (const n of S.meetNpc) if (!n.said && HOST_HI[n.host] && Math.hypot(n.x - p.x, n.y - p.y) < 110) { n.said = true; say(n, HOST_HI[n.host], 2400); } }
@@ -44417,7 +44447,7 @@ G.RU = {
     if (s.type === 'lure') { s.lastChase = -99; s.reT = 0; s.lost = 0; spawnPursuers(3, 150, 230, ['rude', 'polite', 'tired'], null, true); toast('Нехай тебе побачать — і біжи, щоб не відстали!', 2600); }
     if (s.type === 'escape') { s.calm = 0; s.t0 = S.t; s.tries = 0; s.retry = 7; s.chased = realChase(); if (!s.chased) { const lv = G.city === 'lviv'; spawnPursuers(lv ? 4 : 3, 130, 210, ['rude', 'sprinter', 'polite'], null, true); s.tries = lv ? 3 : 1; } } // Львів: один бус на очах і одразу погоня, без доспавну хвилями
     if (s.type === 'defend') { s.left = s.dur || 40; s.wave = 3; s.outT = 0; }
-    if (i === S.steps.length - 1) try { placeHosts(s); } catch (e) { console.error('hosts', e); }
+    try { placeHosts(s); } catch (e) { console.error('hosts', e); }
     if (EXT[s.type] && EXT[s.type].start) { try { EXT[s.type].start(s, XAPI); } catch (e) { console.error('ext start', s.type, e); } }
     if (s.type === 'catch' && p && s.after) { s.wait = { x: p.x, y: p.y }; } // злодій вискочить, коли відійдеш на s.after px
     else if (s.type === 'catch' && p) spawnThief(s, p);
@@ -48964,7 +48994,7 @@ G.RU = {
       if (!p || !S || S.caught) { this.sp = Math.max(0, this.sp - 300 * dt); this.move(dt); return; }
       const dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy);
       if (this.st === 'enter') {
-        if (!this.sirenOn) { this.sirenOn = true; sfx('horn'); sfx('police_siren', { vol: 0.35, dur: 3 }); }
+        if (!this.sirenOn) { this.sirenOn = true; sfx('horn'); } // сирену прибрано (юзер 2026-12-26)
         this.turnTo(p.x, p.y, 2.5, dt); this.sp = Math.min(150, this.sp + 200 * dt);
         if (!this.move(dt)) this.unstick(dt);
         if (d < 150 || this.t > 3) { this.go('aim'); sfx('brakes'); }
@@ -61341,9 +61371,9 @@ drawHeads(ctx);
   // погода за порою року: [вид, вага]
   const BAGS = {
     winter: [['fall', 3], ['light', 2], ['clear', 2], ['storm', 2], ['fog', 1.6], ['frost', 1.4], ['slush', 1], ['deep', 0.8]],
-    spring: [['sun', 3], ['rain', 2.5], ['thunder', 1.6], ['wind', 1.6], ['fog', 1.4]],
-    summer: [['sun', 2.5], ['heat', 1.6], ['thunder', 2.2], ['rain', 1.6], ['dust', 1.6]],
-    autumn: [['rain', 3.6], ['wind', 2.4], ['fog', 2.2], ['sun', 2], ['thunder', 1.2]],
+    spring: [['sun', 3], ['rain', 2.5], ['thunder', 0.7], ['wind', 1.6], ['fog', 1.4]],
+    summer: [['sun', 2.5], ['heat', 1.6], ['thunder', 0.9], ['rain', 1.6], ['dust', 1.6]],
+    autumn: [['rain', 3.6], ['wind', 2.4], ['fog', 2.2], ['sun', 2], ['thunder', 0.5]],
   };
   W.name = (k, night) => (night && (k === 'sun' || k === 'clear') ? 'ЯСНА НІЧ' : NAME[k] || '');
   const isNight = () => ((G.lighting && G.lighting.night) || 0) > 0.5;
@@ -61369,9 +61399,9 @@ drawHeads(ctx);
       if (!k) k = 'fall';
     }
     const E = m && m.mode === 'escape' && G._escEnv; // ВТЕЧА з порами року: погода задана і міняється під час забігу
-    W.auto = !!E; W.season = E ? E.season : null; W.prev = null; W.mix = 1; W.plate = null; W.nextT = 45 + Math.random() * 15; W.bolt = 0; W.boltT = 4;
+    W.auto = !!E; W.season = E ? E.season : null; W.prev = null; W.mix = 1; W.plate = null; W.nextT = 45 + Math.random() * 15; W.bolt = 0; W.boltT = 15 + Math.random() * 45;
     if (E) k = E.weather;
-    W.kind = k; told = !!E;
+    W.kind = k; W.last = k; told = !!E;
     for (const q in LV) LV[q] = 0;
     if (k && LAY[k]) Object.assign(LV, LAY[k]);
     G.weatherMul = (k && MUL[k]) || 1; G.weatherSight = E ? SIGHT[k] || 1 : 1;
@@ -61385,7 +61415,7 @@ drawHeads(ctx);
   // зміна погоди посеред забігу
   W.set = (k) => {
     if (!NAME[k] || k === W.kind) return;
-    W.prev = W.kind; W.mix = 0; W.kind = k;
+    W.prev = W.kind; W.mix = 0; W.kind = k; W.last = k;
     G.weatherMul = MUL[k] || 1; G.weatherSight = SIGHT[k] || 1;
     const WN = G.winter; if (WN && WN.on) { WN.base = FALL[k] || 0; WN.blizzardOn = k === 'storm'; }
     W.plate = { k, t: 0 };
@@ -61406,22 +61436,23 @@ drawHeads(ctx);
       const tt = tileType(Math.floor(x / T), Math.floor(y / T)); // спершу дорога чи площа — там дерева не затуляють
       if (tt === 'road' || tt === 'plaza' || tt === 'crosswalk' || (i > 12 && OPEN[tt]) || i > 20) { q = { x: Math.round(x), y: Math.round(y), t: 0 }; break; }
     }
-    W.boltT = 28 + Math.random() * 27; /* рідко: раз на 28–55 с (юзер 2026-12-26) */ W.bolt = 1; W.boltS = (Math.random() * 1e6) | 0; W.boltFar = !q; if (q) W.hit = q;
+    W.boltT = 80 + Math.random() * 70; /* рідкість: раз на 80–150 с грози (юзер двічі просив рідше, 2026-12-26) */ W.bolt = 1; W.boltS = (Math.random() * 1e6) | 0; W.boltFar = !q; if (q) W.hit = q;
     setTimeout(() => { if (G.state === 'play') sfx('thunder', { far: !q }); }, q ? 180 + Math.random() * 250 : 1300 + Math.random() * 900);
   };
   G.updateWeather = (dt) => {
     if (!W.auto || !W.kind) return;
     W.drift += (16 + 150 * LV.wind) * dt;
-    W.mix = Math.min(1, W.mix + dt / 3); if (W.mix >= 1) W.prev = null;
+    W.mix = Math.min(1, W.mix + dt / 9); // погода перетікає плавно, без різкого перемикання
+    if (W.mix >= 1) W.prev = null;
     const er = G.state === 'play' ? evRain() : null;
     if (er && W.kind !== 'rain' && W.kind !== 'thunder') { W.set('rain'); W.nextT = Math.max(W.nextT, er.dur - er.t + 4); } // злива і спека / туман разом не бувають
     const T0 = LAY[W.kind] || {};
-    for (const q in LV) LV[q] += ((T0[q] || 0) - LV[q]) * Math.min(1, dt * 0.7);
+    for (const q in LV) LV[q] += ((T0[q] || 0) - LV[q]) * Math.min(1, dt * 0.35);
     if (W.plate && (W.plate.t += dt) > 3.6) W.plate = null;
     if (G.state !== 'play') return;
     lp('rain', LV.rain * 0.8); lp('wind', Math.max(LV.wind * 0.7, LV.dust * 0.9) - 0.1);
     W.nextT -= dt;
-    if (W.nextT <= 0) { W.nextT = 35 + Math.random() * 25; W.set(er ? (W.kind === 'rain' ? 'thunder' : 'rain') : W.pick(W.season, W.kind, isNight())); }
+    if (W.nextT <= 0) { W.nextT = 55 + Math.random() * 35; W.set(er ? (W.kind === 'rain' && Math.random() < 0.25 ? 'thunder' : 'rain') : W.pick(W.season, W.kind, isNight())); }
     W.bolt = Math.max(0, W.bolt - dt / 0.62);
     if (W.hit && (W.hit.t += dt) > 7) W.hit = null;
     if (LV.bolt > 0.6) { W.boltT -= dt; if (W.boltT <= 0) W.strike(Math.random() < 0.3); }
@@ -61433,6 +61464,23 @@ drawHeads(ctx);
   });
   // дощ місії (подія rain) у хуртовину не вимикає хуртовину
   G.events.on('mission:event', (e) => { if (W.kind === 'storm' && G.winter && e && e.type === 'rain' && e.state === 'end') setTimeout(() => { if (W.kind === 'storm') G.winter.blizzardOn = true; }, 0); });
+
+  // ── фінальний мультик: та сама погода, що була надворі, коли гравець дійшов (72_cutscenes) ──
+  const SKY = { fall: 0.7, light: 0.35, deep: 0.8, storm: 0.92, slush: 0.8, fog: 0.9 };
+  W.film = (m) => {
+    const WN = G.winter, k = (m && m.weather) || W.last || null, bl = WN ? WN.blizzard || 0 : 0;
+    const fall = k && FALL[k] != null ? FALL[k] : WN ? WN.base || 0 : 0;
+    return { k, fall: Math.max(fall, bl), bliz: k === 'storm' ? Math.max(0.8, bl) : bl, sky: Math.max((k ? SKY[k] : fall > 0.2 ? 0.6 : 0) || 0, bl * 0.92) };
+  };
+  const NOCAM = { x: 0, y: 0, zoom: 1 };
+  W.filmFx = (ctx, w, hx, hy, nt) => {
+    const c0 = G.camera; G.camera = NOCAM; ctx.save();
+    try {
+      if (w.k === 'fog') drawFog(ctx, G.cfg.VIEW_W, G.cfg.VIEW_H, rt(), 0.85, { x: hx, y: hy, nt });
+      else drawScreenK(ctx, w.k, 1);
+      if (G.winter && w.fall > 0) G.winter.drawSnow(ctx, w.fall, { cam: false, bliz: w.bliz });
+    } finally { G.camera = c0; ctx.restore(); }
+  };
 
   // ── земля: калюжі (відлига) і замети (deep) ──
   const OPEN = { road: 1, sidewalk: 1, plaza: 1, yard: 1, parking: 1, crosswalk: 1 };
@@ -61738,8 +61786,8 @@ for (let j = 0; j < n; j++) { const X = Math.floor(x + j * sl) % w, yy = (Math.f
     const f = fogTexture(), c = G.util.makeCanvas(f.width, f.height), g = c.getContext('2d'); g.drawImage(f, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(206,160,98,0.88)'; g.fillRect(0, 0, c.width, c.height);
     return (warmTex = c);
   }
-  function drawFog(ctx, VW, VH, t, al) {
-    const lite = (G.fxLite && G.fxLite()) || 0, q = lite ? 4 : 2, w = Math.ceil(VW / q), h = Math.ceil(VH / q), tex = fogTexture(), cam = G.camera || { x: 0, y: 0 }, z = cam.zoom || 1, nt = (G.lighting && G.lighting.night) || 0;
+  function drawFog(ctx, VW, VH, t, al, o) { // o {x, y, nt} — мультик: де стоїть герой на екрані
+    const lite = (G.fxLite && G.fxLite()) || 0, q = lite ? 4 : 2, w = Math.ceil(VW / q), h = Math.ceil(VH / q), tex = fogTexture(), cam = G.camera || { x: 0, y: 0 }, z = cam.zoom || 1, nt = o ? o.nt : (G.lighting && G.lighting.night) || 0;
     if (!fogB || fogB.width !== w || fogB.height !== h) fogB = G.util.makeCanvas(w, h);
     const g = fogB.getContext('2d'), mod = (v, m) => ((v % m) + m) % m;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, w, h); g.imageSmoothingEnabled = true;
@@ -61750,7 +61798,7 @@ for (let j = 0; j < n; j++) { const X = Math.floor(x + j * sl) % w, yy = (Math.f
     }
     g.globalAlpha = 1;
     if (nt > 0.05) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(58,72,116,' + (0.62 * nt).toFixed(3) + ')'; g.fillRect(0, 0, w, h); }
-    const p = G.player, X = p ? ((p.x - cam.x) * z + VW / 2) / q : w / 2, Y = p ? ((p.y - 8 - cam.y) * z + VH / 2) / q : h / 2, r = 185 / q, k = g.createRadialGradient(X, Y, 0, X, Y, r);
+    const p = G.player, X = o ? o.x / q : p ? ((p.x - cam.x) * z + VW / 2) / q : w / 2, Y = o ? o.y / q : p ? ((p.y - 8 - cam.y) * z + VH / 2) / q : h / 2, r = 185 / q, k = g.createRadialGradient(X, Y, 0, X, Y, r);
     k.addColorStop(0, 'rgba(0,0,0,0.85)'); k.addColorStop(0.35, 'rgba(0,0,0,0.62)'); k.addColorStop(0.7, 'rgba(0,0,0,0.22)'); k.addColorStop(1, 'rgba(0,0,0,0)');
     g.globalCompositeOperation = 'destination-out'; g.fillStyle = k; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over';
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.88 * al; ctx.drawImage(fogB, 0, 0, w, h, 0, 0, w * q, h * q); ctx.restore();
