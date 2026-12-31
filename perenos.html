@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Бусифікація — перенести прогрес</title>
+<style>html,body{margin:0;height:100%;background:#1c2140;color:#fbf6ea;font:bold 16px/1.45 monospace}body{display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;box-sizing:border-box}h1{color:#fde98f;font-size:22px;margin:0 0 8px}a{display:none;margin:16px auto 0;max-width:320px;padding:15px;background:#4f9a36;color:#fff;text-decoration:none;border:2px solid #fde98f}</style></head>
+<body><div><h1 id="h">ПЕРЕНОСИМО ПРОГРЕС</h1><div id="t">Зачекай секунду…</div><a id="b">ПОВЕРНУТИСЬ У ГРУ</a></div>
+<script>
+// Стара версія гри жила в браузері. Ця сторінка віддає її збереження новому додатку — і лише йому (package нижче). Нікуди в інтернет нічого не йде.
+(async function () {
+  'use strict';
+  const q = new URLSearchParams(location.hash.slice(1)), n = q.get('n') || '', $ = (i) => document.getElementById(i);
+  history.replaceState(null, '', location.pathname);
+  const say = (h, t) => { $('h').textContent = h; $('t').textContent = t; };
+  if (!/^[0-9a-f]{32}$/.test(n)) { say('ВІДКРИЙ ГРУ', 'Ця сторінка працює лише з додатка «Бусифікація».'); return; }
+  let pkg = 'ua.busyfikatsiya.game'; const t = q.get('t');
+  if (t && t !== 'null') { const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))).map((x) => x.toString(16).padStart(2, '0')).join(''); if (h === 'eae5b5561047c67dcb8806cd63137a20aff5d81c6656bbc76af3042c2466d5a6') pkg += '.test'; }
+  try {
+    let d = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^tck/.test(k)) d[k] = localStorage.getItem(k); }
+    // друга копія (IndexedDB) буває новіша, якщо гру змахнули одразу після гри
+    const v = await new Promise((ok) => { const to = setTimeout(() => ok(null), 3000), end = (x) => { clearTimeout(to); ok(x); }; try { const r = indexedDB.open('tck_vault', 1); r.onupgradeneeded = () => { r.transaction.abort(); }; r.onerror = () => end(null); r.onsuccess = () => { try { const g = r.result.transaction('s').objectStore('s').get('v'); g.onsuccess = () => end(g.result || null); g.onerror = () => end(null); } catch (e) { end(null); } }; } catch (e) { end(null); } });
+    if (v && v.d && v.t > (+d.tck_vt || 0)) d = Object.assign({}, v.d);
+    for (const k of ['tck_vt', 'tck_wipe', 'tck_gpu', 'tck_sw', 'tck_perf', 'tck_swr']) delete d[k];
+    if (!Object.keys(d).length) { say('ПРОГРЕСУ НЕ ЗНАЙДЕНО', 'У цьому браузері гри ще не було. Повернись у гру: можна почати з нуля або увійти в акаунт.'); }
+    const z = new Uint8Array(await new Response(new Blob([JSON.stringify(d)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    let s = ''; for (let i = 0; i < z.length; i += 8192) s += String.fromCharCode.apply(null, z.subarray(i, i + 8192));
+    const b = btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const u = 'intent://perenos#Intent;scheme=busyfikatsiya;package=' + pkg + ';S.n=' + n + ';S.d=' + b + ';end';
+    $('b').href = u; $('b').style.display = 'block'; if (Object.keys(d).length) { say('ПРОГРЕС ГОТОВИЙ', 'Якщо гра не відкрилась сама, натисни кнопку.'); location.href = u; }
+    window.__len = b.length; window.__n = Object.keys(d).length;
+  } catch (e) { say('НЕ ВИЙШЛО', 'Онови браузер Chrome і спробуй ще раз із гри.'); window.__err = String(e); }
+})();
+</script></body></html>
